@@ -39,7 +39,7 @@ public class CarrinhoTool implements AgentTool {
             throw new IllegalArgumentException("Parâmetro obrigatório ausente: quantidade.");
         }
         return paraResponse(carrinho.adicionar(ContextoTool.empresaId(ctx), ContextoTool.clienteId(ctx),
-                ProdutoTool.idDeVariante(varianteId), quantidade));
+                IdVariante.de(varianteId), quantidade));
     }
 
     @Tool(name = "remover_do_carrinho", description = DESCRICAO_REMOVER)
@@ -49,7 +49,7 @@ public class CarrinhoTool implements AgentTool {
             Integer quantidade,
             ToolContext ctx) {
         return paraResponse(carrinho.remover(ContextoTool.empresaId(ctx), ContextoTool.clienteId(ctx),
-                ProdutoTool.idDeVariante(varianteId), quantidade));
+                IdVariante.de(varianteId), quantidade));
     }
 
     @Tool(name = "ver_carrinho",
