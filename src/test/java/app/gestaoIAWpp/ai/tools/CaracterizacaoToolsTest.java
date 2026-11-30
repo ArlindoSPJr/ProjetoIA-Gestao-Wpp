@@ -191,14 +191,14 @@ class CaracterizacaoToolsTest {
     }
 
     @Test
-    @DisplayName("Review Focus: varianteId que não é UUID responde 'Variante <id> não encontrada.'")
+    @DisplayName("Review Focus: varianteId que não é UUID responde 'varianteId inválido.'")
     void deveResponderVarianteNaoEncontrada_quandoIdNaoEhUuid() {
         assertThatThrownBy(() -> callback("consultar_estoque").call("{\"varianteId\":\"P001\"}", ctx))
                 .isInstanceOf(ToolExecutionException.class)
-                .hasMessage("Variante P001 não encontrada.");
+                .hasMessage("varianteId inválido. Use um id retornado por consultar_produto.");
         assertThatThrownBy(() -> callback("adicionar_ao_carrinho").call("{\"varianteId\":\"\",\"quantidade\":1}", ctx))
                 .isInstanceOf(ToolExecutionException.class)
-                .hasMessage("Variante  não encontrada.");
+                .hasMessage("varianteId inválido. Use um id retornado por consultar_produto.");
     }
 
     @Test
@@ -207,7 +207,7 @@ class CaracterizacaoToolsTest {
         assertThatThrownBy(() -> callback("adicionar_ao_carrinho")
                 .call("{\"varianteId\":\"" + outra + "\",\"quantidade\":1}", ctx))
                 .isInstanceOf(ToolExecutionException.class)
-                .hasMessage("Variante " + outra + " não encontrada.");
+                .hasMessage("Variante não encontrada.");
     }
 
     @Test
@@ -215,7 +215,7 @@ class CaracterizacaoToolsTest {
         String pretaG = id("Camisa Básica (Preta / G)");
         assertThatThrownBy(() -> callback("remover_do_carrinho").call("{\"varianteId\":\"" + pretaG + "\"}", ctx))
                 .isInstanceOf(ToolExecutionException.class)
-                .hasMessage("Variante " + pretaG + " não está no carrinho.");
+                .hasMessage("Este item não está no carrinho.");
     }
 
     @Test

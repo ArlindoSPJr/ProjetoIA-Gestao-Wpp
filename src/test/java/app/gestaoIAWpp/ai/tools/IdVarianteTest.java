@@ -2,7 +2,6 @@ package app.gestaoIAWpp.ai.tools;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import app.gestaoIAWpp.produto.VarianteNaoEncontradaException;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -12,9 +11,9 @@ import org.junit.jupiter.api.Test;
 class IdVarianteTest {
 
     @Test
-    void deveLancarVarianteNaoEncontrada_quandoTextoEhNulo() {
+    void deveLancarArgumentoInvalido_quandoTextoEhNulo() {
         assertThatThrownBy(() -> IdVariante.de(null))
-                .isInstanceOf(VarianteNaoEncontradaException.class)
-                .hasMessage("Variante null não encontrada.");
+                .isInstanceOf(ArgumentoInvalidoException.class)
+                .hasMessage("varianteId inválido. Use um id retornado por consultar_produto.");
     }
 }

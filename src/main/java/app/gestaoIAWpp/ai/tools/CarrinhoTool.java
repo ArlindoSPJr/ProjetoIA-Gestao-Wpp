@@ -35,9 +35,6 @@ public class CarrinhoTool implements AgentTool {
             @ToolParam(description = ProdutoTool.DESCRICAO_VARIANTE_ID) String varianteId,
             @ToolParam(description = "Quantidade a adicionar, no mínimo 1.") Integer quantidade,
             ToolContext ctx) {
-        if (quantidade == null) {
-            throw new IllegalArgumentException("Parâmetro obrigatório ausente: quantidade.");
-        }
         return paraResponse(carrinho.adicionar(ContextoTool.empresaId(ctx), ContextoTool.clienteId(ctx),
                 IdVariante.de(varianteId), quantidade));
     }

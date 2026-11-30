@@ -1,10 +1,10 @@
 package app.gestaoIAWpp.carrinho;
 
-import java.util.UUID;
+import app.gestaoIAWpp.comum.ErroDeNegocio;
 
-public class ItemNaoEstaNoCarrinhoException extends RuntimeException {
+public class ItemNaoEstaNoCarrinhoException extends RuntimeException implements ErroDeNegocio {
 
-    public ItemNaoEstaNoCarrinhoException(UUID varianteId) {
-        super("Variante " + varianteId + " não está no carrinho.");
+    public ItemNaoEstaNoCarrinhoException() {
+        super("Este item não está no carrinho.");
     }
 }
