@@ -1,9 +1,11 @@
 package app.gestaoIAWpp.ai;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -154,7 +156,8 @@ class AgenteSpringAiTest {
         IteracaoTurnoResponse primeira = r.iteracoes().get(0);
         assertThat(primeira.finishReason()).isEqualTo("tool_use");
         assertThat(primeira.toolsPedidas())
-                .containsExactly(new ToolPedidaResponse("consultar_produto", "{\"termo\":\"camisa preta\"}"));
+                .containsExactly(new ToolPedidaResponse("consultar_produto", "{\"termo\":\"camisa preta\"}",
+                        StatusTool.OK, null));
         assertThat(primeira.tokensEntrada()).isEqualTo(10);
         assertThat(primeira.tokensSaida()).isEqualTo(5);
         assertThat(r.iteracoes().get(1).finishReason()).isEqualTo("end_turn");
@@ -268,6 +271,120 @@ class AgenteSpringAiTest {
 
         assertThat(r.texto()).isEqualTo("Quantas unidades?");
         verify(produtos, never()).baixarEstoque(any(), anyInt());
+    }
+
+    @Test
+    @DisplayName("T01 erro de negócio volta ao modelo com status ERRO_NEGOCIO")
+    void deveVoltarAoModeloComStatusErroNegocio_quandoEstoqueInsuficiente() {
+        String mensagem = "Estoque insuficiente para Camisa Básica (Preta / M): solicitado 13, disponível 12.";
+        when(chatModel.call(any(Prompt.class))).thenReturn(
+                comTool("t1", "adicionar_ao_carrinho", "{\"varianteId\":\"" + pretaM + "\",\"quantidade\":13}"),
+                texto("Só temos 12."));
+
+        AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "quero 13");
+
+        assertThat(r.texto()).isEqualTo("Só temos 12.");
+        assertThat(toolResult(prompts(2).get(1)).getResponses().get(0).responseData()).contains(mensagem);
+        assertThat(r.iteracoes().get(0).toolsPedidas()).singleElement().satisfies(t -> {
+            assertThat(t.status()).isEqualTo(StatusTool.ERRO_NEGOCIO);
+            assertThat(t.erro()).isEqualTo(mensagem);
+        });
+    }
+
+    @Test
+    @DisplayName("T02 argumento que não converte volta ao modelo com mensagem fixa")
+    void deveVoltarMensagemFixa_quandoArgumentoNaoConverte() {
+        String mensagem = "Os argumentos de adicionar_ao_carrinho são inválidos. Confira o formato e tente de novo.";
+        when(chatModel.call(any(Prompt.class))).thenReturn(
+                comTool("t1", "adicionar_ao_carrinho", "{\"varianteId\":\"" + pretaM + "\",\"quantidade\":\"dois\"}"),
+                texto("Quantas unidades?"));
+
+        AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "quero duas");
+
+        assertThat(toolResult(prompts(2).get(1)).getResponses().get(0).responseData()).contains(mensagem);
+        verify(produtos, never()).baixarEstoque(any(), anyInt());
+        assertThat(r.iteracoes().get(0).toolsPedidas()).singleElement().satisfies(t -> {
+            assertThat(t.status()).isEqualTo(StatusTool.ERRO_NEGOCIO);
+            assertThat(t.erro()).isEqualTo(mensagem);
+        });
+    }
+
+    @Test
+    @DisplayName("T03 exceção sem marcador interrompe o turno como falha técnica")
+    void deveInterromperTurno_quandoToolLancaExcecaoSemMarcador() {
+        doThrow(new RuntimeException("segredo")).when(produtos).baixarEstoque(any(), anyInt());
+        when(chatModel.call(any(Prompt.class))).thenReturn(
+                comTool("t1", "adicionar_ao_carrinho", "{\"varianteId\":\"" + pretaM + "\",\"quantidade\":1}"),
+                texto("tudo certo"));
+
+        AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "quero uma");
+
+        verify(chatModel, times(1)).call(any(Prompt.class));
+        assertThat(r.texto()).isEqualTo(AgenteSpringAi.MENSAGEM_FALLBACK);
+        IteracaoTurnoResponse primeira = r.iteracoes().get(0);
+        assertThat(primeira.toolsPedidas()).singleElement().satisfies(t -> {
+            assertThat(t.status()).isEqualTo(StatusTool.FALHA_TECNICA);
+            assertThat(t.erro()).isEqualTo("RuntimeException");
+        });
+        assertThat(primeira.observacao()).isEqualTo("Falha técnica na tool adicionar_ao_carrinho: RuntimeException");
+        assertThat(r.iteracoes().toString()).doesNotContain("segredo");
+
+        agente.responder(EMPRESA, CLIENTE, "e agora?");
+        Prompt seguinte = prompts(2).get(1);
+        semToolUse(seguinte);
+        assertThat(resumo(seguinte)).containsExactly("user:e agora?");
+    }
+
+    @Test
+    @DisplayName("T04 IllegalArgumentException sem marcador também é falha técnica")
+    void deveInterromperTurno_quandoToolLancaIllegalArgumentSemMarcador() {
+        doThrow(new IllegalArgumentException("x")).when(produtos).baixarEstoque(any(), anyInt());
+        when(chatModel.call(any(Prompt.class))).thenReturn(
+                comTool("t1", "adicionar_ao_carrinho", "{\"varianteId\":\"" + pretaM + "\",\"quantidade\":1}"),
+                texto("tudo certo"));
+
+        AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "quero uma");
+
+        verify(chatModel, times(1)).call(any(Prompt.class));
+        assertThat(r.texto()).isEqualTo(AgenteSpringAi.MENSAGEM_FALLBACK);
+        IteracaoTurnoResponse primeira = r.iteracoes().get(0);
+        assertThat(primeira.toolsPedidas()).singleElement().satisfies(t -> {
+            assertThat(t.status()).isEqualTo(StatusTool.FALHA_TECNICA);
+            assertThat(t.erro()).isEqualTo("IllegalArgumentException");
+        });
+        assertThat(primeira.observacao())
+                .isEqualTo("Falha técnica na tool adicionar_ao_carrinho: IllegalArgumentException");
+    }
+
+    @Test
+    @DisplayName("T06 falha técnica na 1ª tool deixa a 2ª NAO_EXECUTADA")
+    void deveMarcarSegundaComoNaoExecutada_quandoPrimeiraFalha() {
+        doThrow(new RuntimeException("segredo")).when(produtos).baixarEstoque(any(), anyInt());
+        when(chatModel.call(any(Prompt.class))).thenReturn(comTools(List.of(
+                new AssistantMessage.ToolCall("t1", "function", "adicionar_ao_carrinho",
+                        "{\"varianteId\":\"" + pretaM + "\",\"quantidade\":1}"),
+                new AssistantMessage.ToolCall("t2", "function", "ver_carrinho", "{}"))));
+
+        AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "quero uma e mostra o carrinho");
+
+        assertThat(r.texto()).isEqualTo(AgenteSpringAi.MENSAGEM_FALLBACK);
+        assertThat(r.iteracoes().get(0).toolsPedidas())
+                .extracting(ToolPedidaResponse::nome, ToolPedidaResponse::status)
+                .containsExactly(
+                        tuple("adicionar_ao_carrinho", StatusTool.FALHA_TECNICA),
+                        tuple("ver_carrinho", StatusTool.NAO_EXECUTADA));
+    }
+
+    @Test
+    @DisplayName("T09 falha na chamada da API observa só a classe da exceção")
+    void deveObservarSoAClasse_quandoChamadaDaApiFalha() {
+        when(chatModel.call(any(Prompt.class))).thenThrow(new RuntimeException("segredo"));
+
+        AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "oi");
+
+        assertThat(r.texto()).isEqualTo(AgenteSpringAi.MENSAGEM_FALLBACK);
+        assertThat(r.iteracoes()).last().extracting(IteracaoTurnoResponse::observacao)
+                .isEqualTo("Falha técnica: RuntimeException");
     }
 
     @Test
