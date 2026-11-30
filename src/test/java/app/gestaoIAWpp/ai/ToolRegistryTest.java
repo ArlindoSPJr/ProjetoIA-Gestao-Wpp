@@ -59,10 +59,10 @@ class ToolRegistryTest {
     }
 
     @Test
-    void nomeDuplicadoEntreClassesFalha() {
+    void deveFalhar_quandoDuasToolsTemOMesmoNome() {
         assertThatThrownBy(() -> new ToolRegistry(List.of(new ToolA(), new OutraToolA())))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Tool duplicada: a");
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Multiple tools with the same name");
     }
 
     @Test
