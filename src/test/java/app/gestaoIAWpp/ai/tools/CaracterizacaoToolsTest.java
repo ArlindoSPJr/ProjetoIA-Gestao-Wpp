@@ -192,7 +192,7 @@ class CaracterizacaoToolsTest {
 
     @Test
     @DisplayName("Review Focus: varianteId que não é UUID responde 'varianteId inválido.'")
-    void deveResponderVarianteNaoEncontrada_quandoIdNaoEhUuid() {
+    void deveResponderArgumentoInvalido_quandoIdNaoEhUuid() {
         assertThatThrownBy(() -> callback("consultar_estoque").call("{\"varianteId\":\"P001\"}", ctx))
                 .isInstanceOf(ToolExecutionException.class)
                 .hasMessage("varianteId inválido. Use um id retornado por consultar_produto.");

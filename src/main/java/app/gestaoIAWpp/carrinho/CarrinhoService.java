@@ -60,9 +60,9 @@ public class CarrinhoService {
             throw new QuantidadeInvalidaException();
         }
         Carrinho carrinho = carrinhoAbertoTravado(empresaId, clienteId)
-                .orElseThrow(() -> new ItemNaoEstaNoCarrinhoException());
+                .orElseThrow(ItemNaoEstaNoCarrinhoException::new);
         ItemCarrinho item = carrinho.item(varianteId)
-                .orElseThrow(() -> new ItemNaoEstaNoCarrinhoException());
+                .orElseThrow(ItemNaoEstaNoCarrinhoException::new);
         int removida = (quantidade == null || quantidade >= item.getQuantidade()) ? item.getQuantidade() : quantidade;
         if (removida == item.getQuantidade()) {
             carrinho.tirar(item);
