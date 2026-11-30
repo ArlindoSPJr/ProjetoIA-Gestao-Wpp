@@ -445,6 +445,17 @@ class AgenteSpringAiTest {
     }
 
     @Test
+    void deveRetornarFallbackSemTexto_quandoChatModelDevolveRespostaNula() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(null);
+
+        AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "oi");
+
+        assertThat(r.texto()).isEqualTo(AgenteSpringAi.MENSAGEM_FALLBACK);
+        assertThat(r.iteracoes()).last().extracting(IteracaoTurnoResponse::observacao)
+                .isEqualTo("O modelo terminou sem texto.");
+    }
+
+    @Test
     void limiteDeToolsSomandoRodadasRetornaFallback() {
         when(chatModel.call(any(Prompt.class))).thenReturn(
                 comTools(verCarrinho(0, 4)), comTools(verCarrinho(4, 4)), comTools(verCarrinho(8, 3)));

@@ -1,27 +1,15 @@
 package app.gestaoIAWpp.ai.tools;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import app.gestaoIAWpp.produto.VarianteNaoEncontradaException;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
+/**
+ * UUID válido e texto que não é UUID ("P001", "") já são cobertos pelo {@code CaracterizacaoToolsTest},
+ * que passa pelas tools. Aqui fica a partição que ele não exercita: texto nulo.
+ */
 class IdVarianteTest {
-
-    @Test
-    void deveDevolverOUuid_quandoTextoEhUuid() {
-        UUID id = UUID.randomUUID();
-
-        assertThat(IdVariante.de(id.toString())).isEqualTo(id);
-    }
-
-    @Test
-    void deveLancarVarianteNaoEncontrada_quandoTextoNaoEhUuid() {
-        assertThatThrownBy(() -> IdVariante.de("P001"))
-                .isInstanceOf(VarianteNaoEncontradaException.class)
-                .hasMessage("Variante P001 não encontrada.");
-    }
 
     @Test
     void deveLancarVarianteNaoEncontrada_quandoTextoEhNulo() {
