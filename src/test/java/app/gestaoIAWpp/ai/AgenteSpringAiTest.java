@@ -186,6 +186,12 @@ class AgenteSpringAiTest {
         assertThat(r.iteracoes()).hasSize(5);
         assertThat(r.iteracoes()).last().extracting(IteracaoTurnoResponse::observacao).asString()
                 .contains("Atingiu o limite de 5 chamadas à API");
+        List<ToolPedidaResponse> naoExecutadas = r.iteracoes().get(4).toolsPedidas();
+        assertThat(naoExecutadas).isNotEmpty();
+        assertThat(naoExecutadas).allSatisfy(t -> {
+            assertThat(t.status()).isEqualTo(StatusTool.NAO_EXECUTADA);
+            assertThat(t.erro()).isNull();
+        });
     }
 
     @Test

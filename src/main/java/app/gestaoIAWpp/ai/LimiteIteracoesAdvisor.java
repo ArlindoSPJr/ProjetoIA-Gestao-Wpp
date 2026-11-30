@@ -55,6 +55,7 @@ public class LimiteIteracoesAdvisor extends ToolCallingAdvisor {
         List<ToolPedidaResponse> pedidas = new ArrayList<>();
         for (Generation g : chatResponse.getResults()) {
             for (AssistantMessage.ToolCall tc : g.getOutput().getToolCalls()) {
+                // nasce NAO_EXECUTADA; só muda quando a tool roda (RegistroTurno#registrarExecucao)
                 pedidas.add(new ToolPedidaResponse(tc.name(), tc.arguments()));
             }
         }

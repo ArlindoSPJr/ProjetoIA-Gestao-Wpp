@@ -63,6 +63,76 @@ class RegistroTurnoTest {
     }
 
     @Test
+    void deveAtualizarAPrimeiraNaoExecutada_quandoDuasToolsTemOMesmoNome() {
+        RegistroTurno registro = registroComTools(
+                new ToolPedidaResponse("ver_carrinho", "{\"a\":1}"),
+                new ToolPedidaResponse("ver_carrinho", "{\"a\":2}"));
+
+        registro.registrarExecucao("ver_carrinho", StatusTool.OK, null);
+        assertThat(registro.iteracoes().get(0).toolsPedidas()).containsExactly(
+                new ToolPedidaResponse("ver_carrinho", "{\"a\":1}", StatusTool.OK, null),
+                new ToolPedidaResponse("ver_carrinho", "{\"a\":2}"));
+
+        registro.registrarExecucao("ver_carrinho", StatusTool.ERRO_NEGOCIO, "motivo");
+        assertThat(registro.iteracoes().get(0).toolsPedidas()).containsExactly(
+                new ToolPedidaResponse("ver_carrinho", "{\"a\":1}", StatusTool.OK, null),
+                new ToolPedidaResponse("ver_carrinho", "{\"a\":2}", StatusTool.ERRO_NEGOCIO, "motivo"));
+    }
+
+    @Test
+    void deveIgnorar_quandoNaoHaToolNaoExecutadaComONome() {
+        RegistroTurno registro = registroComTools(new ToolPedidaResponse("ver_carrinho", "{}"));
+        registro.registrarExecucao("ver_carrinho", StatusTool.OK, null);
+        List<IteracaoTurnoResponse> antes = registro.iteracoes();
+
+        registro.registrarExecucao("ver_carrinho", StatusTool.FALHA_TECNICA, "RuntimeException");
+        registro.registrarExecucao("consultar_produto", StatusTool.OK, null);
+
+        assertThat(registro.iteracoes()).isEqualTo(antes);
+    }
+
+    @Test
+    void deveIgnorar_quandoNaoHaIteracao() {
+        RegistroTurno registro = new RegistroTurno();
+
+        registro.registrarExecucao("ver_carrinho", StatusTool.OK, null);
+
+        assertThat(registro.iteracoes()).isEmpty();
+    }
+
+    @Test
+    void deveGuardarStatusEErro() {
+        RegistroTurno registro = registroComTools(new ToolPedidaResponse("ver_carrinho", "{}"));
+
+        registro.registrarExecucao("ver_carrinho", StatusTool.FALHA_TECNICA, "RuntimeException");
+
+        ToolPedidaResponse tool = registro.iteracoes().get(0).toolsPedidas().get(0);
+        assertThat(tool.status()).isEqualTo(StatusTool.FALHA_TECNICA);
+        assertThat(tool.erro()).isEqualTo("RuntimeException");
+    }
+
+    @Test
+    void deveAtualizarSoAUltimaIteracao_quandoHaVarias() {
+        RegistroTurno registro = new RegistroTurno();
+        registro.iniciarIteracao();
+        registro.concluirIteracao("tool_use", 1, 1, List.of(new ToolPedidaResponse("ver_carrinho", "{}")));
+        registro.iniciarIteracao();
+        registro.concluirIteracao("tool_use", 1, 1, List.of(new ToolPedidaResponse("ver_carrinho", "{}")));
+
+        registro.registrarExecucao("ver_carrinho", StatusTool.OK, null);
+
+        assertThat(registro.iteracoes().get(0).toolsPedidas().get(0).status()).isEqualTo(StatusTool.NAO_EXECUTADA);
+        assertThat(registro.iteracoes().get(1).toolsPedidas().get(0).status()).isEqualTo(StatusTool.OK);
+    }
+
+    private static RegistroTurno registroComTools(ToolPedidaResponse... tools) {
+        RegistroTurno registro = new RegistroTurno();
+        registro.iniciarIteracao();
+        registro.concluirIteracao("tool_use", 1, 1, List.of(tools));
+        return registro;
+    }
+
+    @Test
     void deDevolveRegistroOuNull() {
         RegistroTurno registro = new RegistroTurno();
 

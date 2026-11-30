@@ -35,6 +35,29 @@ public final class RegistroTurno {
                 atual.toolsPedidas(), texto));
     }
 
+    /**
+     * Registra o desfecho de uma tool na iteração atual (a última): troca a primeira tool
+     * {@code NAO_EXECUTADA} de mesmo nome, então duas chamadas iguais são marcadas na ordem.
+     * Sem iteração ou sem correspondência, não faz nada.
+     */
+    public void registrarExecucao(String nome, StatusTool status, String erro) {
+        if (iteracoes.isEmpty()) {
+            return;
+        }
+        IteracaoTurnoResponse atual = ultima();
+        List<ToolPedidaResponse> tools = new ArrayList<>(atual.toolsPedidas());
+        for (int i = 0; i < tools.size(); i++) {
+            ToolPedidaResponse tool = tools.get(i);
+            if (tool.status() == StatusTool.NAO_EXECUTADA && tool.nome().equals(nome)) {
+                tools.set(i, new ToolPedidaResponse(tool.nome(), tool.entradaJson(), status, erro));
+                iteracoes.set(iteracoes.size() - 1, new IteracaoTurnoResponse(
+                        atual.numero(), atual.finishReason(), atual.tokensEntrada(), atual.tokensSaida(),
+                        List.copyOf(tools), atual.observacao()));
+                return;
+            }
+        }
+    }
+
     public int iteracoesIniciadas() {
         return iteracoes.size();
     }
