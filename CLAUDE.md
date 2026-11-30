@@ -88,7 +88,7 @@ Demo do simulador (precisa de `ANTHROPIC_API_KEY`): copie `.env.example` para `.
 
 Se o bot só responder "vou chamar um atendente", confira a ANTHROPIC_API_KEY e os logs (o `log.warn` do `AgenteSpringAi` mostra o erro).
 
-Cada iteração do loop (chamada à API: finish reason, tokens, tools pedidas) é registrada no `RegistroTurno` pelo `LimiteIteracoesAdvisor` e volta em `AgenteResponse.iteracoes`; a página mostra isso na seção "Iterações do último turno". A resposta do simulador é `{texto, iteracoes}`. Para ver o JSON de requisição e resposta de cada rodada no terminal, troque o `SimpleLoggerAdvisor` para DEBUG em `logging.level` no `application.yaml`.
+Cada iteração do loop (chamada à API: finish reason, tokens, tools pedidas) é registrada no `RegistroTurno` pelo `LimiteIteracoesAdvisor` e volta em `AgenteResponse.iteracoes`; a página mostra isso na seção "Iterações do último turno", com um selo de status (`OK`, `ERRO_NEGOCIO`, `FALHA_TECNICA`, `NAO_EXECUTADA`) e o erro de cada tool. A resposta do simulador é `{texto, iteracoes}`. Para ver o JSON de requisição e resposta de cada rodada no terminal, troque o `SimpleLoggerAdvisor` para DEBUG em `logging.level` no `application.yaml`.
 
 Modelo, effort e limite de iterações do agente ficam no bloco `agente:` do `application.yaml`. O `OutputConfig` (effort) vem do SDK da Anthropic que o Spring AI traz transitivamente; não há dependência direta de `anthropic-java` no `pom.xml`.
 
@@ -100,11 +100,12 @@ Histórico do fluxo anterior: o plano da demo está em `docs/superpowers/plans/2
 
 Cada classe fica no pacote do seu módulo (sem pacotes técnicos como `entity/` ou `service/`); testes no pacote espelho. Regras de fronteira entre módulos: seção "Arquitetura: monolito modular".
 
+- `comum/`: `ErroDeNegocio`, interface marcadora das exceções de domínio cuja mensagem o cliente pode ler (pedido recusado por uma regra, sistema saudável); exceção sem o marcador é falha técnica. Não tem lógica nem depende de ninguém (ver `docs/adr/0001-erro-de-negocio-marcado-no-dominio.md`).
 - `empresa/`: `NumeroWhatsapp` + `NumeroWhatsappRepository` (o número de atendimento, `phone_number_id`, aponta para a empresa), `NumeroWhatsappService` (`empresaDoNumero`: devolve o id da empresa do número ativo) e `NumeroNaoCadastradoException`.
 - `cliente/`: `Cliente` (interna), `ClienteRepository` e `ClienteService` (identifica o cliente por empresa e `user_id`, criando-o com `INSERT ... ON CONFLICT DO NOTHING`). `identificar` e `buscar` devolvem `ClienteResumo` (`id`, `userId`, `telefone`), nunca a entidade.
 - `produto/`: entidades do catálogo (`Produto`, `Opcao`, `ValorOpcao`, `Variante`: o que se vende é a variante, com preço e estoque próprios), `ProdutoRepository`, `VarianteRepository` (`daEmpresa`, e `baixarEstoque`/`devolverEstoque` como `UPDATE` nativo atômico), exceções e records de domínio. `ProdutoService` (busca por pontuação tolerante a acento e disponibilidade; a regra de negócio dos produtos mora aqui, não nas tools) é a única porta de estoque e de dados de variante para fora do módulo: `buscar`, `consultarDisponibilidade`, `listarVariantes`, `baixarEstoque`, `devolverEstoque`, `resumirVariantes`. Entidades e repositórios são internos.
 - `carrinho/`: `Carrinho`, `ItemCarrinho` (guarda só o `varianteId`, sem `@ManyToOne` para `Variante`), `StatusCarrinho`, `CarrinhoRepository` (criação do carrinho `ABERTO` e upsert do item em SQL nativo com `ON CONFLICT`) e `CarrinhoService`: carrinho persistido no banco, no máximo um `ABERTO` por cliente; adicionar baixa o estoque e grava o item na mesma transação, remover devolve, o resumo usa o preço atual da variante e o reset da demo devolve o estoque e apaga os carrinhos abertos da empresa. Estoque e dados de variante vêm da API do `ProdutoService`. As queries nativas de escrita limpam o contexto de persistência (`clearAutomatically`): leia de novo o que precisar depois delas.
-- `ai/`: `AgenteAtendimento` (a porta da IA); `AgenteSpringAi` (monta o `ChatClient` com os advisors e roda o turno: memória por cliente, snapshot/restauração em caso de falha, fallback); `LimiteIteracoesAdvisor` (o `ToolCallingAdvisor` com teto de chamadas à API); `RegistroTurno` (iterações do turno); `ToolRegistry` (junta os `AgentTool` na ordem do `@Order`); `AgentTool` (interface marcadora das tools); `ContextoTool` (lê `empresaId` e `clienteId` do `ToolContext`); `AgenteResponse`, `IteracaoTurnoResponse` e `ToolPedidaResponse` na raiz (API do módulo). `ai/tools/`: `ProdutoTool` (`consultar_produto`, `consultar_estoque`) e `CarrinhoTool`, adaptadores do `ProdutoService` e do `CarrinhoService`; `ai/tools/dto/`: as respostas das tools. Guia em "Como criar uma tool"; prompt em `src/main/resources/prompts/sistema-atendimento.txt`. A memória de conversa de um cliente fica no `ChatMemory` compartilhado durante o turno; qualquer código futuro que limpe a memória de um cliente (handoff, `ENCERRADA`, expiração) precisa segurar o lock desse cliente (como o `responder` faz). O reset do simulador hoje não segura, o que é aceito na demo.
+- `ai/`: `AgenteAtendimento` (a porta da IA); `AgenteSpringAi` (monta o `ChatClient` com os advisors e roda o turno: memória por cliente, snapshot/restauração em caso de falha, fallback); `LimiteIteracoesAdvisor` (o `ToolCallingAdvisor` com teto de chamadas à API); `RegistroTurno` (iterações do turno e o desfecho de cada tool); `ToolCallbackMonitorado` (decorator package-private que o `AgenteSpringAi` monta em volta de `tools.callbacks()`: classifica o desfecho de cada tool, registra no `RegistroTurno` e devolve ao modelo a mensagem do erro de negócio, ou lança `FalhaTecnicaNaToolException` e interrompe o turno em falha técnica); `StatusTool` (`OK`, `ERRO_NEGOCIO`, `FALHA_TECNICA`, `NAO_EXECUTADA`); `ToolRegistry` (junta os `AgentTool` na ordem do `@Order`); `AgentTool` (interface marcadora das tools); `ContextoTool` (lê `empresaId` e `clienteId` do `ToolContext`); `AgenteResponse`, `IteracaoTurnoResponse` e `ToolPedidaResponse` (`nome`, `entradaJson`, `status`, `erro`) na raiz (API do módulo). `ai/tools/`: `ProdutoTool` (`consultar_produto`, `consultar_estoque`) e `CarrinhoTool`, adaptadores do `ProdutoService` e do `CarrinhoService`; `IdVariante` (texto do modelo → UUID, lança `ArgumentoInvalidoException`, que implementa `ErroDeNegocio`); `ai/tools/dto/`: as respostas das tools. Guia em "Como criar uma tool"; prompt em `src/main/resources/prompts/sistema-atendimento.txt`. A memória de conversa de um cliente fica no `ChatMemory` compartilhado durante o turno; qualquer código futuro que limpe a memória de um cliente (handoff, `ENCERRADA`, expiração) precisa segurar o lock desse cliente (como o `responder` faz). O reset do simulador hoje não segura, o que é aceito na demo.
 - `atendimento/`: `AtendimentoService.processarMensagem(phoneNumberId, userId, telefone, texto)`, entrada agnóstica de canal (o futuro webhook do WhatsApp chama o mesmo serviço): resolve número → empresa (via `NumeroWhatsappService`) → cliente e chama o agente com `empresaId` e `clienteId`.
 - `simulador/`: endpoints REST `/api/simulador/*` (`/mensagens`, `/estado` com o carrinho e as variantes, `/reset`) e a página `src/main/resources/static/index.html`. Usa o número `simulador.phone-number-id` do seed e `user_id = "BR.SIM" + telefone só com dígitos`. Chama `NumeroWhatsappService` e recebe `ClienteResumo`.
 
@@ -116,11 +117,12 @@ Cada pacote de primeiro nível sob `app.gestaoIAWpp` é um módulo do Spring Mod
 
 | Módulo | `allowedDependencies` | O que é |
 |---|---|---|
+| `comum` | nenhum | marcador `ErroDeNegocio` compartilhado pelos domínios e pelo `ai` |
 | `empresa` | nenhum | número de atendimento → empresa |
 | `cliente` | nenhum | identificação do cliente por empresa e `user_id` |
-| `produto` | nenhum | catálogo, busca, disponibilidade e estoque |
-| `carrinho` | `produto` | carrinho persistido; reserva estoque pela API do produto |
-| `ai` | `produto`, `carrinho` | agente, advisor, registry e as tools (`ai/tools/`) |
+| `produto` | `comum` | catálogo, busca, disponibilidade e estoque |
+| `carrinho` | `produto`, `comum` | carrinho persistido; reserva estoque pela API do produto |
+| `ai` | `produto`, `carrinho`, `comum` | agente, advisor, registry e as tools (`ai/tools/`) |
 | `atendimento` | `empresa`, `cliente`, `ai` | entrada agnóstica de canal |
 | `simulador` | todos os outros | interface da demo (REST + página) |
 
@@ -145,6 +147,8 @@ Regra fixa: `empresa`, `cliente`, `produto` e `carrinho` (os módulos de gestão
 1. Classe `@Component` em `ai/tools/`, implementando `AgentTool`, com `@Order`; DTOs em `ai/tools/dto/`.
 2. A tool só delega à API pública do domínio; nenhuma regra de negócio fica nela.
 3. Se o domínio ainda não está no `allowedDependencies` do `ai`, acrescente-o (e a tabela acima).
+4. Exceção que o cliente deve entender implementa `ErroDeNegocio` (do `comum`): a mensagem dela volta ao modelo e o turno continua. Qualquer outra exceção é falha técnica e interrompe o turno.
+5. A tool só traduz a entrada do modelo (ex.: texto → UUID, com `ArgumentoInvalidoException`); validação de negócio (ex.: quantidade) fica no serviço do domínio.
 
 ### Quando evoluir a estrutura
 

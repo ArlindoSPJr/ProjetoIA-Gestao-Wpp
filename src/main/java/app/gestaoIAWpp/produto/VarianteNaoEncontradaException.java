@@ -1,9 +1,11 @@
 package app.gestaoIAWpp.produto;
 
-/** Variante inexistente, inativa, de produto inativo ou de outra empresa: para quem pergunta, é a mesma coisa. */
-public class VarianteNaoEncontradaException extends RuntimeException {
+import app.gestaoIAWpp.comum.ErroDeNegocio;
 
-    public VarianteNaoEncontradaException(String varianteId) {
-        super("Variante " + varianteId + " não encontrada.");
+/** Variante inexistente, inativa, de produto inativo ou de outra empresa: para quem pergunta, é a mesma coisa. */
+public class VarianteNaoEncontradaException extends RuntimeException implements ErroDeNegocio {
+
+    public VarianteNaoEncontradaException() {
+        super("Variante não encontrada.");
     }
 }

@@ -27,7 +27,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CarrinhoService {
 
-    private static final String QUANTIDADE_INVALIDA = "Quantidade deve ser maior que zero.";
     private static final CarrinhoResumo VAZIO = new CarrinhoResumo(List.of(), BigDecimal.ZERO.setScale(2));
 
     private final ProdutoService produtos;
@@ -39,9 +38,9 @@ public class CarrinhoService {
     }
 
     @Transactional
-    public CarrinhoResumo adicionar(UUID empresaId, UUID clienteId, UUID varianteId, int quantidade) {
-        if (quantidade < 1) {
-            throw new IllegalArgumentException(QUANTIDADE_INVALIDA);
+    public CarrinhoResumo adicionar(UUID empresaId, UUID clienteId, UUID varianteId, Integer quantidade) {
+        if (quantidade == null || quantidade < 1) {
+            throw new QuantidadeInvalidaException();
         }
         // Só valida que a variante existe, está ativa e é da empresa; falha com VarianteNaoEncontradaException.
         produtos.consultarDisponibilidade(empresaId, varianteId);
@@ -58,12 +57,12 @@ public class CarrinhoService {
     @Transactional
     public CarrinhoResumo remover(UUID empresaId, UUID clienteId, UUID varianteId, Integer quantidade) {
         if (quantidade != null && quantidade < 1) {
-            throw new IllegalArgumentException(QUANTIDADE_INVALIDA);
+            throw new QuantidadeInvalidaException();
         }
         Carrinho carrinho = carrinhoAbertoTravado(empresaId, clienteId)
-                .orElseThrow(() -> new ItemNaoEstaNoCarrinhoException(varianteId));
+                .orElseThrow(ItemNaoEstaNoCarrinhoException::new);
         ItemCarrinho item = carrinho.item(varianteId)
-                .orElseThrow(() -> new ItemNaoEstaNoCarrinhoException(varianteId));
+                .orElseThrow(ItemNaoEstaNoCarrinhoException::new);
         int removida = (quantidade == null || quantidade >= item.getQuantidade()) ? item.getQuantidade() : quantidade;
         if (removida == item.getQuantidade()) {
             carrinho.tirar(item);

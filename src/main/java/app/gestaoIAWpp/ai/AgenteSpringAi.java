@@ -75,7 +75,7 @@ public class AgenteSpringAi implements AgenteAtendimento {
                         .model(props.modelo())
                         .maxTokens(MAX_TOKENS)
                         .effort(OutputConfig.Effort.of(props.effort())))
-                .defaultToolCallbacks(tools.callbacks())
+                .defaultToolCallbacks(ToolCallbackMonitorado.envolver(tools.callbacks()))
                 .defaultAdvisors(
                         new LimiteIteracoesAdvisor(manager, props.maxIteracoes()),
                         MessageChatMemoryAdvisor.builder(memoria).order(ToolCallingAdvisor.DEFAULT_ORDER + 100).build(),
@@ -115,8 +115,7 @@ public class AgenteSpringAi implements AgenteAtendimento {
                     .call()
                     .chatResponse();
         } catch (RuntimeException e) {
-            log.warn("Falha no turno do cliente {}.", clienteId, e);
-            registro.observar("Falha: " + e.getMessage());
+            registrarFalha(e, clienteId, registro);
             return fallback(conversa, snapshot, geracaoDoTurno, registro);
         }
 
@@ -133,6 +132,20 @@ public class AgenteSpringAi implements AgenteAtendimento {
             memoria.clear(conversa);
         }
         return new AgenteResponse(textoDe(resposta), registro.iteracoes());
+    }
+
+    /**
+     * Loga a falha com o stack trace e a observa no registro só pela classe da exceção: a mensagem dela
+     * pode ter dado interno e não vai para a observação (RN07).
+     */
+    private static void registrarFalha(RuntimeException e, UUID clienteId, RegistroTurno registro) {
+        if (e instanceof FalhaTecnicaNaToolException f) {
+            log.warn("Falha técnica na tool {} no turno do cliente {}.", f.nomeTool(), clienteId, f.getCause());
+            registro.observar("Falha técnica na tool " + f.nomeTool() + ": " + f.getCause().getClass().getSimpleName());
+        } else {
+            log.warn("Falha no turno do cliente {}.", clienteId, e);
+            registro.observar("Falha técnica: " + e.getClass().getSimpleName());
+        }
     }
 
     /**

@@ -85,7 +85,7 @@ class ToolsAgenteTest {
     void quantidadeAusenteLancaSemBaixa() {
         assertThatThrownBy(() -> carrinhoTool.adicionarAoCarrinho(pretaMTexto, null, ctx))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Parâmetro obrigatório ausente: quantidade.");
+                .hasMessage("Quantidade deve ser maior que zero.");
         verify(produtos, never()).baixarEstoque(any(), anyInt());
     }
 

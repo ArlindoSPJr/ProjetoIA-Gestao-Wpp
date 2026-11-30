@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import app.gestaoIAWpp.comum.ErroDeNegocio;
 import app.gestaoIAWpp.produto.CatalogoTeste;
 import app.gestaoIAWpp.produto.VarianteNaoEncontradaException;
 import app.gestaoIAWpp.produto.ProdutoService;
@@ -85,7 +86,17 @@ class CarrinhoServiceTest {
     @DisplayName("T18 adicionar com 0 é recusado antes de tocar os repositórios")
     void deveRecusarAdicionar_quandoQuantidadeZero() {
         assertThatThrownBy(() -> carrinho.adicionar(EMPRESA, CLIENTE, pretaM, 0))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(QuantidadeInvalidaException.class)
+                .isInstanceOf(ErroDeNegocio.class)
+                .hasMessage("Quantidade deve ser maior que zero.");
+        verifyNoInteractions(produtos, carrinhos);
+    }
+
+    @Test
+    @DisplayName("CA05 adicionar com quantidade nula é recusado antes de tocar os repositórios")
+    void deveRecusarAdicionar_quandoQuantidadeNula() {
+        assertThatThrownBy(() -> carrinho.adicionar(EMPRESA, CLIENTE, pretaM, null))
+                .isInstanceOf(QuantidadeInvalidaException.class)
                 .hasMessage("Quantidade deve ser maior que zero.");
         verifyNoInteractions(produtos, carrinhos);
     }
@@ -94,7 +105,7 @@ class CarrinhoServiceTest {
     @DisplayName("T18 remover com 0 é recusado antes de tocar os repositórios")
     void deveRecusarRemover_quandoQuantidadeZero() {
         assertThatThrownBy(() -> carrinho.remover(EMPRESA, CLIENTE, pretaM, 0))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(QuantidadeInvalidaException.class)
                 .hasMessage("Quantidade deve ser maior que zero.");
         verifyNoInteractions(produtos, carrinhos);
     }
@@ -126,7 +137,8 @@ class CarrinhoServiceTest {
 
         assertThatThrownBy(() -> carrinho.remover(EMPRESA, CLIENTE, brancaM, 1))
                 .isInstanceOf(ItemNaoEstaNoCarrinhoException.class)
-                .hasMessage("Variante " + brancaM + " não está no carrinho.");
+                .isInstanceOf(ErroDeNegocio.class)
+                .hasMessage("Este item não está no carrinho.");
         verify(produtos, never()).devolverEstoque(any(), anyInt());
     }
 
@@ -144,7 +156,7 @@ class CarrinhoServiceTest {
     void deveRecusarRemover_quandoClienteNaoTemCarrinhoAberto() {
         assertThatThrownBy(() -> carrinho.remover(EMPRESA, CLIENTE, pretaM, null))
                 .isInstanceOf(ItemNaoEstaNoCarrinhoException.class)
-                .hasMessage("Variante " + pretaM + " não está no carrinho.");
+                .hasMessage("Este item não está no carrinho.");
         verify(produtos, never()).devolverEstoque(any(), anyInt());
     }
 
@@ -165,7 +177,8 @@ class CarrinhoServiceTest {
 
         assertThatThrownBy(() -> carrinho.adicionar(EMPRESA, CLIENTE, inexistente, 1))
                 .isInstanceOf(VarianteNaoEncontradaException.class)
-                .hasMessage("Variante " + inexistente + " não encontrada.");
+                .isInstanceOf(ErroDeNegocio.class)
+                .hasMessage("Variante não encontrada.");
         verify(produtos, never()).baixarEstoque(any(), anyInt());
         verifyNoInteractions(carrinhos);
     }

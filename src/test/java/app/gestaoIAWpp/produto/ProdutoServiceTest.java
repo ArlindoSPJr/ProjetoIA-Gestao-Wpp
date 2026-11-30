@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import app.gestaoIAWpp.comum.ErroDeNegocio;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
@@ -166,7 +167,7 @@ class ProdutoServiceTest {
 
         assertThatThrownBy(() -> service.consultarDisponibilidade(EMPRESA, id))
                 .isInstanceOf(VarianteNaoEncontradaException.class)
-                .hasMessage("Variante " + id + " não encontrada.");
+                .hasMessage("Variante não encontrada.");
         assertThatThrownBy(() -> service.varianteDaEmpresa(EMPRESA, id))
                 .isInstanceOf(VarianteNaoEncontradaException.class);
     }
@@ -231,6 +232,7 @@ class ProdutoServiceTest {
 
         assertThatThrownBy(() -> service.baixarEstoque(v.getId(), 2))
                 .isInstanceOfSatisfying(EstoqueInsuficienteException.class, e -> {
+                    assertThat(e).isInstanceOf(ErroDeNegocio.class);
                     assertThat(e).hasMessage("Estoque insuficiente para Camisa: solicitado 2, disponível 1.");
                     assertThat(e.getDisponivel()).isEqualTo(1);
                     assertThat(e.getSolicitado()).isEqualTo(2);
@@ -245,7 +247,7 @@ class ProdutoServiceTest {
 
         assertThatThrownBy(() -> service.baixarEstoque(id, 1))
                 .isInstanceOf(VarianteNaoEncontradaException.class)
-                .hasMessage("Variante " + id + " não encontrada.");
+                .hasMessage("Variante não encontrada.");
     }
 
     @Test

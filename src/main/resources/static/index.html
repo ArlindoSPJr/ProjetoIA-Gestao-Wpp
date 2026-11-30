@@ -40,6 +40,11 @@
   .etiqueta { font-weight: normal; font-size: 12px; background: #eceff1; border-radius: 10px; padding: 1px 8px; }
   .etiqueta.tool_use { background: #fff3cd; }
   .etiqueta.end_turn { background: #d9fdd3; }
+  .etiqueta.status { margin-left: 6px; }
+  .etiqueta.status.OK { background: #d9fdd3; }
+  .etiqueta.status.ERRO_NEGOCIO { background: #fff3cd; }
+  .etiqueta.status.FALHA_TECNICA { background: #fde2e2; color: #b3261e; }
+  .etiqueta.status.NAO_EXECUTADA { background: #e0e0e0; color: #555; }
   .etapa { margin: 6px 0 0; padding-left: 8px; border-left: 2px solid #eee; }
   .etapa h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #607d8b; margin: 0 0 4px; }
   .etapa .linha { margin: 2px 0; }
@@ -151,7 +156,9 @@ function caixaIteracao(it) {
     it.toolsPedidas.forEach(t => {
       const linha = el('div', null, 'linha');
       linha.appendChild(el('strong', t.nome));
+      if (t.status) linha.appendChild(el('span', t.status, 'etiqueta status ' + t.status));
       linha.appendChild(el('pre', t.entradaJson));
+      if (t.erro) linha.appendChild(el('div', t.erro, 'observacao'));
       tools.appendChild(linha);
     });
     box.appendChild(tools);

@@ -92,7 +92,7 @@ public class ProdutoService {
 
     Variante varianteDaEmpresa(UUID empresaId, UUID varianteId) {
         return variantes.daEmpresa(varianteId, empresaId)
-                .orElseThrow(() -> new VarianteNaoEncontradaException(varianteId.toString()));
+                .orElseThrow(VarianteNaoEncontradaException::new);
     }
 
     /**
@@ -103,7 +103,7 @@ public class ProdutoService {
     public void baixarEstoque(UUID varianteId, int quantidade) {
         if (variantes.baixarEstoque(varianteId, quantidade) == 0) {
             Variante v = variantes.findById(varianteId)
-                    .orElseThrow(() -> new VarianteNaoEncontradaException(varianteId.toString()));
+                    .orElseThrow(VarianteNaoEncontradaException::new);
             throw new EstoqueInsuficienteException(varianteId, v.nomeCompleto(), quantidade, v.getQuantidadeEstoque());
         }
     }

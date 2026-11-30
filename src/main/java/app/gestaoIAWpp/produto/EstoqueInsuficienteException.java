@@ -1,8 +1,9 @@
 package app.gestaoIAWpp.produto;
 
+import app.gestaoIAWpp.comum.ErroDeNegocio;
 import java.util.UUID;
 
-public class EstoqueInsuficienteException extends RuntimeException {
+public class EstoqueInsuficienteException extends RuntimeException implements ErroDeNegocio {
 
     private final UUID varianteId;
     private final int solicitado;
