@@ -93,7 +93,7 @@ class CarrinhoServiceTest {
     }
 
     @Test
-    @DisplayName("CA13 adicionar com quantidade nula é recusado antes de tocar os repositórios")
+    @DisplayName("CA05 adicionar com quantidade nula é recusado antes de tocar os repositórios")
     void deveRecusarAdicionar_quandoQuantidadeNula() {
         assertThatThrownBy(() -> carrinho.adicionar(EMPRESA, CLIENTE, pretaM, null))
                 .isInstanceOf(QuantidadeInvalidaException.class)
