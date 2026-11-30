@@ -23,6 +23,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.anthropic.AnthropicChatOptions;
 import org.springframework.ai.chat.client.ChatClient;
@@ -420,6 +422,26 @@ class AgenteSpringAiTest {
         assertThat(r.texto()).isEqualTo(AgenteSpringAi.MENSAGEM_FALLBACK);
         assertThat(r.iteracoes()).last().extracting(IteracaoTurnoResponse::observacao).asString().contains("max_tokens");
         assertThat(resumo(prompts(3).get(2))).containsExactly("user:oi", "assistant:olá", "user:e agora?");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void deveEntregarOTexto_quandoFinishNuloOuVazio(String finish) {
+        when(chatModel.call(any(Prompt.class))).thenReturn(resposta(new AssistantMessage("olá"), finish));
+
+        AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "oi");
+
+        assertThat(r.texto()).isEqualTo("olá");
+    }
+
+    @Test
+    void deveRetornarFallback_quandoModeloNaoDevolveGeneration() {
+        ChatResponse semGeneration = ChatResponse.builder().generations(List.of()).build();
+        when(chatModel.call(any(Prompt.class))).thenReturn(semGeneration);
+
+        AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "oi");
+
+        assertThat(r.texto()).isEqualTo(AgenteSpringAi.MENSAGEM_FALLBACK);
     }
 
     @Test
