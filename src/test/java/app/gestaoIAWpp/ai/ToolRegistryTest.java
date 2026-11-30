@@ -50,19 +50,20 @@ class ToolRegistryTest {
 
     @Test
     void respeitaAOrdemDaLista() {
-        ToolRegistry registry = new ToolRegistry(List.of(new ToolA(), new ToolBC()));
+        // A lista começa por ToolBC, então a ordem esperada (b, c, a) difere da alfabética.
+        ToolRegistry registry = new ToolRegistry(List.of(new ToolBC(), new ToolA()));
 
         List<String> nomes = nomes(registry.callbacks());
 
-        assertThat(nomes.indexOf("a")).isLessThan(nomes.indexOf("b"));
-        assertThat(nomes.indexOf("a")).isLessThan(nomes.indexOf("c"));
+        assertThat(nomes.indexOf("b")).isLessThan(nomes.indexOf("a"));
+        assertThat(nomes.indexOf("c")).isLessThan(nomes.indexOf("a"));
     }
 
     @Test
-    void nomeDuplicadoEntreClassesFalha() {
+    void deveFalhar_quandoDuasToolsTemOMesmoNome() {
         assertThatThrownBy(() -> new ToolRegistry(List.of(new ToolA(), new OutraToolA())))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Tool duplicada: a");
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Multiple tools with the same name");
     }
 
     @Test

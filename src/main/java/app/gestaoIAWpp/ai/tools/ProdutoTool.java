@@ -9,8 +9,6 @@ import app.gestaoIAWpp.ai.tools.dto.VarianteResponse;
 import app.gestaoIAWpp.produto.DisponibilidadeVariante;
 import app.gestaoIAWpp.produto.ProdutoService;
 import app.gestaoIAWpp.produto.ResultadoBusca;
-import app.gestaoIAWpp.produto.VarianteNaoEncontradaException;
-import java.util.UUID;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
@@ -43,18 +41,6 @@ public class ProdutoTool implements AgentTool {
         this.produtoService = produtoService;
     }
 
-    /**
-     * O modelo manda o id como texto. Texto que não é UUID (ex.: "P001", "") é tratado como variante
-     * inexistente, com a mesma mensagem, em vez de vazar um erro de conversão.
-     */
-    public static UUID idDeVariante(String texto) {
-        try {
-            return UUID.fromString(String.valueOf(texto));
-        } catch (IllegalArgumentException e) {
-            throw new VarianteNaoEncontradaException(texto);
-        }
-    }
-
     @Tool(name = "consultar_produto", description = DESCRICAO_CONSULTAR_PRODUTO)
     public ConsultarProdutoResponse consultarProduto(
             @ToolParam(description = "Palavras-chave do produto extraídas da mensagem do cliente. "
@@ -68,7 +54,7 @@ public class ProdutoTool implements AgentTool {
             @ToolParam(description = DESCRICAO_VARIANTE_ID) String varianteId,
             ToolContext ctx) {
         DisponibilidadeVariante d = produtoService.consultarDisponibilidade(
-                ContextoTool.empresaId(ctx), idDeVariante(varianteId));
+                ContextoTool.empresaId(ctx), IdVariante.de(varianteId));
         return new ConsultarEstoqueResponse(d.varianteId(), d.nome(), d.opcoes(), d.emEstoque(),
                 d.quantidadeDisponivel());
     }

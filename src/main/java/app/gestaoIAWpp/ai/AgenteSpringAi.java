@@ -6,6 +6,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
@@ -45,6 +46,9 @@ public class AgenteSpringAi implements AgenteAtendimento {
 
     /** Valor de {@code StopReason.toString()} do SDK da Anthropic para um fim de turno normal. */
     private static final String FINISH_NORMAL = "end_turn";
+
+    /** Motivo de falha sem observação a registrar: o advisor já a registrou. */
+    private static final String OBSERVACAO_JA_REGISTRADA = "";
 
     private static final Logger log = LoggerFactory.getLogger(AgenteSpringAi.class);
     private static final int MAX_TOKENS = 16000;
@@ -116,26 +120,11 @@ public class AgenteSpringAi implements AgenteAtendimento {
             return fallback(conversa, snapshot, geracaoDoTurno, registro);
         }
 
-        String finish = resposta == null || resposta.getResult() == null
-                ? null : resposta.getResult().getMetadata().getFinishReason();
-        if (LimiteIteracoesAdvisor.FINISH_LIMITE.equals(finish)) {
-            // A observação já foi registrada pelo advisor.
-            return fallback(conversa, snapshot, geracaoDoTurno, registro);
-        }
-        if (ToolCallLimitExceededException.FINISH_REASON.equals(finish)) {
-            registro.observar("Atingiu o limite de tools por turno; o turno foi interrompido.");
-            return fallback(conversa, snapshot, geracaoDoTurno, registro);
-        }
-        String texto = resposta == null || resposta.getResult() == null
-                ? null : resposta.getResult().getOutput().getText();
-        if (texto == null || texto.isBlank()) {
-            registro.observar("O modelo terminou sem texto.");
-            return fallback(conversa, snapshot, geracaoDoTurno, registro);
-        }
-        // Só "end_turn" é fim normal. finish nulo ou vazio (a Anthropic não informou o motivo) não é
-        // tratado como falha: o texto não vazio, checado acima, é a garantia.
-        if (finish != null && !finish.isBlank() && !FINISH_NORMAL.equalsIgnoreCase(finish)) {
-            registro.observar("O modelo parou com finish " + finish + ".");
+        Optional<String> motivo = motivoDeFalha(resposta);
+        if (motivo.isPresent()) {
+            if (!motivo.get().isEmpty()) {
+                registro.observar(motivo.get());
+            }
             return fallback(conversa, snapshot, geracaoDoTurno, registro);
         }
 
@@ -143,7 +132,42 @@ public class AgenteSpringAi implements AgenteAtendimento {
         if (geracao.get() != geracaoDoTurno) {
             memoria.clear(conversa);
         }
-        return new AgenteResponse(texto, registro.iteracoes());
+        return new AgenteResponse(textoDe(resposta), registro.iteracoes());
+    }
+
+    /**
+     * Diz se o turno terminou mal. Vazio = turno ok. Presente = falha, com o texto da observação a
+     * registrar; {@link #OBSERVACAO_JA_REGISTRADA} quando o advisor já a registrou. A ordem das
+     * checagens é a do fim de turno: limite de iterações, limite de tools, texto vazio e finish.
+     */
+    private static Optional<String> motivoDeFalha(ChatResponse resposta) {
+        String finish = finishDe(resposta);
+        if (LimiteIteracoesAdvisor.FINISH_LIMITE.equals(finish)) {
+            return Optional.of(OBSERVACAO_JA_REGISTRADA);
+        }
+        if (ToolCallLimitExceededException.FINISH_REASON.equals(finish)) {
+            return Optional.of("Atingiu o limite de tools por turno; o turno foi interrompido.");
+        }
+        String texto = textoDe(resposta);
+        if (texto == null || texto.isBlank()) {
+            return Optional.of("O modelo terminou sem texto.");
+        }
+        // Só "end_turn" é fim normal. finish nulo ou vazio (a Anthropic não informou o motivo) não é
+        // tratado como falha: o texto não vazio, checado acima, é a garantia.
+        if (finish != null && !finish.isBlank() && !FINISH_NORMAL.equalsIgnoreCase(finish)) {
+            return Optional.of("O modelo parou com finish " + finish + ".");
+        }
+        return Optional.empty();
+    }
+
+    private static String finishDe(ChatResponse resposta) {
+        return resposta == null || resposta.getResult() == null
+                ? null : resposta.getResult().getMetadata().getFinishReason();
+    }
+
+    private static String textoDe(ChatResponse resposta) {
+        return resposta == null || resposta.getResult() == null
+                ? null : resposta.getResult().getOutput().getText();
     }
 
     private AgenteResponse fallback(String conversa, List<Message> snapshot, long geracaoDoTurno,
