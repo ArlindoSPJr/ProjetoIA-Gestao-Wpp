@@ -184,6 +184,8 @@ class AgenteSpringAiTest {
         verify(chatModel, times(5)).call(any(Prompt.class));
         verify(produtos, times(4)).baixarEstoque(UUID.fromString(pretaM), 1);
         assertThat(r.iteracoes()).hasSize(5);
+        assertThat(r.iteracoes()).last().extracting(IteracaoTurnoResponse::observacao).asString()
+                .contains("Atingiu o limite de 5 chamadas à API");
     }
 
     @Test
