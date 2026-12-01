@@ -75,11 +75,7 @@ public class ConhecimentoService {
                 .similarityThreshold(propriedades.busca().similaridadeMinima())
                 .filterExpression(new FilterExpressionBuilder().eq("empresaId", empresaId.toString()).build())
                 .build();
-        List<Document> encontrados = vectorStore.similaritySearch(pedido);
-        if (encontrados == null) {
-            return List.of();
-        }
-        return encontrados.stream()
+        return vectorStore.similaritySearch(pedido).stream()
                 .map(trecho -> new TrechoEncontrado(
                         (String) trecho.getMetadata().get("titulo"),
                         (String) trecho.getMetadata().get("secao"),

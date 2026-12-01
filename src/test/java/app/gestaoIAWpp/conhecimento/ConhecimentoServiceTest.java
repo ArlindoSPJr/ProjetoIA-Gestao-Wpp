@@ -313,12 +313,4 @@ class ConhecimentoServiceTest {
 
 		assertThat(service.buscar(EMPRESA, "pergunta")).isEmpty();
 	}
-
-	@Test
-	@DisplayName("RN12 trata resultado nulo do VectorStore como lista vazia")
-	void deveDevolverVazio_quandoOVectorStoreDevolveNulo() {
-		when(vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(null);
-
-		assertThat(service.buscar(EMPRESA, "pergunta")).isEmpty();
-	}
 }
