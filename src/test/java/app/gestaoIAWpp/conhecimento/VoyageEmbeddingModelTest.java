@@ -134,7 +134,10 @@ class VoyageEmbeddingModelTest {
 				Arguments.of("index repetido", resposta(item(0, 1024, 0.1), item(0, 1024, 0.2))),
 				Arguments.of("index fora da faixa", resposta(item(0, 1024, 0.1), item(2, 1024, 0.2))),
 				Arguments.of("index negativo", resposta(item(0, 1024, 0.1), item(-1, 1024, 0.2))),
-				Arguments.of("data ausente", "{}"));
+				Arguments.of("data ausente", "{}"),
+				Arguments.of("embedding ausente", resposta(item(0, 1024, 0.1), "{\"index\":1}")),
+				Arguments.of("embedding com null", resposta(item(0, 1024, 0.1),
+						"{\"index\":1,\"embedding\":" + vetor(1023, 0.2).replace("]", ",null]") + "}")));
 	}
 
 	@ParameterizedTest(name = "{0}")

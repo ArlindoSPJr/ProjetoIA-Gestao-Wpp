@@ -105,10 +105,22 @@ class VoyageEmbeddingModel implements EmbeddingModel {
         if (item.index() < 0 || item.index() >= ordenados.length || ordenados[item.index()] != null) {
             throw new FalhaEmbeddingException("A Voyage devolveu um index repetido ou fora da faixa");
         }
-        if (item.embedding() == null || item.embedding().length != configuracao.dimensoes()) {
+        ordenados[item.index()] = paraVetor(item.embedding());
+    }
+
+    private float[] paraVetor(List<Float> numeros) {
+        if (numeros == null || numeros.size() != configuracao.dimensoes()) {
             throw new FalhaEmbeddingException("A Voyage devolveu um vetor com tamanho diferente de " + configuracao.dimensoes());
         }
-        ordenados[item.index()] = item.embedding();
+        float[] vetor = new float[numeros.size()];
+        for (int i = 0; i < vetor.length; i++) {
+            Float numero = numeros.get(i);
+            if (numero == null) {
+                throw new FalhaEmbeddingException("A Voyage devolveu um vetor com valor nulo");
+            }
+            vetor[i] = numero;
+        }
+        return vetor;
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -116,6 +128,6 @@ class VoyageEmbeddingModel implements EmbeddingModel {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    private record Item(int index, float[] embedding) {
+    private record Item(int index, List<Float> embedding) {
     }
 }
