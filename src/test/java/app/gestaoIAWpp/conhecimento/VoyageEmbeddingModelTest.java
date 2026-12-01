@@ -150,6 +150,14 @@ class VoyageEmbeddingModelTest {
 	}
 
 	@Test
+	@DisplayName("T47 resposta 200 sem corpo")
+	void deveLancarFalhaEmbedding_quandoRespostaVemSemCorpo() {
+		servidor.expect(requestTo(URL)).andRespond(withSuccess());
+
+		assertThatThrownBy(() -> modelo.embed("pergunta")).isInstanceOf(FalhaEmbeddingException.class);
+	}
+
+	@Test
 	@DisplayName("T48 vetor com dimensão errada")
 	void deveLancarFalhaEmbedding_quandoVetorTemDimensaoDiferente() {
 		esperaPost(resposta(item(0, 512, 0.1)));
