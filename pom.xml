@@ -77,7 +77,12 @@
 			<groupId>org.flywaydb</groupId>
 			<artifactId>flyway-database-postgresql</artifactId>
 		</dependency>
-		<!-- Spring AI 2.1 (starter Anthropic): ChatClient e tool calling. pgvector e o advisor de RAG continuam fora (etapa de RAG). -->
+		<!-- Spring AI 2.1 (starter Anthropic): ChatClient e tool calling. O advisor de RAG continua fora (etapa de RAG). -->
+		<!-- Base de conhecimento (RAG): PgVectorStore sobre o mesmo DataSource. Versão gerenciada pelo spring-ai-bom. -->
+		<dependency>
+			<groupId>org.springframework.ai</groupId>
+			<artifactId>spring-ai-starter-vector-store-pgvector</artifactId>
+		</dependency>
 		<dependency>
 			<groupId>org.springframework.ai</groupId>
 			<artifactId>spring-ai-starter-model-anthropic</artifactId>
