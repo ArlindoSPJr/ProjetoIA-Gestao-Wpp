@@ -205,10 +205,10 @@ class ConhecimentoServiceTest {
 	}
 
 	@Test
-	@DisplayName("RN09 recusa texto só com títulos, que não gera trecho, antes de salvar")
+	@DisplayName("T59 recusa texto só com títulos (RN06), que não gera trecho, sem gravar nada")
 	void deveRecusar_quandoTextoSoTemTitulos() {
 		assertThatThrownBy(() -> service.cadastrar(EMPRESA,
-				new NovoDocumento("Frete", "# Só título\n## Outro", OrigemDocumento.TEXTO)))
+				new NovoDocumento("Frete", "# Política\n## Prazo", OrigemDocumento.TEXTO)))
 				.isInstanceOf(DocumentoInvalidoException.class)
 				.hasMessage("O texto não tem conteúdo além dos títulos.");
 
