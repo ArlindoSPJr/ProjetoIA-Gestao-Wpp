@@ -53,7 +53,8 @@ class ModulosTest {
 	void deveGerarDiagrama_quandoModulosVerificados() throws IOException {
 		ApplicationModules modulos = ApplicationModules.of(GestaoIaWppApplication.class).verify();
 
-		new Documenter(modulos, Documenter.Options.defaults().withOutputFolder(PASTA_DIAGRAMA.toString()))
+		// withoutClean: o padrão apaga a pasta inteira e levaria junto os outros docs de docs/arquitetura (ex.: rag.md).
+		new Documenter(modulos, Documenter.Options.defaults().withOutputFolder(PASTA_DIAGRAMA.toString()).withoutClean())
 				.writeModulesAsPlantUml();
 
 		Path visaoGeral = PASTA_DIAGRAMA.resolve("components.puml");
