@@ -17,18 +17,20 @@ top to bottom direction
 
 System_Boundary("GestaoIaWppApplication_boundary", "GestaoIaWppApplication", $tags="") {
   Container_Boundary("GestaoIaWppApplication.GestaoIaWppApplication_boundary", "GestaoIaWppApplication", $tags="") {
+    Component(GestaoIaWppApplication.GestaoIaWppApplication.Atendimento, "Atendimento", $techn="Module", $descr="", $tags="", $link="")
     Component(GestaoIaWppApplication.GestaoIaWppApplication.Simulador, "Simulador", $techn="Module", $descr="", $tags="", $link="")
     Component(GestaoIaWppApplication.GestaoIaWppApplication.Cliente, "Cliente", $techn="Module", $descr="", $tags="", $link="")
     Component(GestaoIaWppApplication.GestaoIaWppApplication.Comum, "Comum", $techn="Module", $descr="", $tags="", $link="")
     Component(GestaoIaWppApplication.GestaoIaWppApplication.Empresa, "Empresa", $techn="Module", $descr="", $tags="", $link="")
+    Component(GestaoIaWppApplication.GestaoIaWppApplication.Conhecimento, "Conhecimento", $techn="Module", $descr="", $tags="", $link="")
     Component(GestaoIaWppApplication.GestaoIaWppApplication.Produto, "Produto", $techn="Module", $descr="", $tags="", $link="")
     Component(GestaoIaWppApplication.GestaoIaWppApplication.Carrinho, "Carrinho", $techn="Module", $descr="", $tags="", $link="")
     Component(GestaoIaWppApplication.GestaoIaWppApplication.Ai, "Ai", $techn="Module", $descr="", $tags="", $link="")
-    Component(GestaoIaWppApplication.GestaoIaWppApplication.Atendimento, "Atendimento", $techn="Module", $descr="", $tags="", $link="")
   }
 
 }
 
+Rel(GestaoIaWppApplication.GestaoIaWppApplication.Conhecimento, GestaoIaWppApplication.GestaoIaWppApplication.Comum, "depends on", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Produto, GestaoIaWppApplication.GestaoIaWppApplication.Comum, "depends on", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Carrinho, GestaoIaWppApplication.GestaoIaWppApplication.Comum, "depends on", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Carrinho, GestaoIaWppApplication.GestaoIaWppApplication.Produto, "uses", $techn="", $tags="", $link="")
