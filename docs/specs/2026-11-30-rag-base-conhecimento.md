@@ -1,5 +1,5 @@
 # Base de conhecimento da loja (RAG)
-Status: aprovada (2026-11-30)
+Status: aprovada (2026-11-30); emenda aprovada em 2026-12-01 (RN06: texto só com títulos; T59)
 
 ## Problema e objetivo
 Hoje o agente só responde sobre produtos, estoque, preço e carrinho. Perguntas como "posso trocar?", "qual o comprimento da M?" ou "qual o horário?" ficam sem resposta, porque essas regras só existem na cabeça do dono da loja ou em PDFs e imagens soltos. Esta feature deixa o dono da loja cadastrar documentos da loja (texto, PDF ou imagem), que viram uma base de conhecimento por empresa, e dá ao agente a tool `consultar_base_conhecimento` para buscar trechos dela quando a pergunta for sobre a loja. Preço e estoque continuam vindo só do catálogo.
@@ -244,7 +244,7 @@ Advisories do GitHub (`gh api advisories`) vazios para os três artefatos em 202
 - RN03: O arquivo aceito vai ao modelo de extração (`conhecimento.extracao.modelo`, padrão Haiku, com `conhecimento.extracao.max-tokens`) com o prompt de transcrição para Markdown, e o texto devolvido é o Markdown, sem gravar nada (aviso nulo). Se a resposta parar por limite de tokens, ou se a API recusar o arquivo como requisição inválida (HTTP 400), lança `DocumentoNaoLidoException` ("Não foi possível ler o documento inteiro. Ele pode ser grande demais ou estar protegido; divida em partes ou envie outro arquivo."). Qualquer outra falha do modelo lança `ServicoExternoIndisponivelException`.
 - RN04: Texto na preparação: em branco lança `DocumentoInvalidoException` ("O texto está vazio."); acima de 20.000 caracteres lança `DocumentoInvalidoException` ("O texto passa de 20.000 caracteres."); exatamente 20.000 é aceito. Texto que já tem ao menos uma linha de título Markdown (`#` a `######` seguido de espaço) volta como veio, sem chamar o modelo.
 - RN05: Texto sem título vai ao modelo de estruturação, que só pode inserir linhas de título. A saída é aceita se, depois de remover as linhas de título dela, a lista de parágrafos (blocos separados por linha em branco, com espaços internos colapsados e bordas aparadas) for igual à do original, na mesma ordem. Saída recusada gera uma 2ª chamada; se a 2ª também for recusada, volta o texto original com o aviso "Não consegui organizar o texto em seções. Você pode adicionar títulos começando a linha com #.". Falha técnica do modelo lança `ServicoExternoIndisponivelException`.
-- RN06: Cadastro: título obrigatório, de 1 a 200 caracteres depois de aparado; texto obrigatório (não em branco), até 20.000 caracteres; origem obrigatória (`TEXTO`, `PDF` ou `IMAGEM`). Violação lança `DocumentoInvalidoException` com a regra violada.
+- RN06: Cadastro: título obrigatório, de 1 a 200 caracteres depois de aparado; texto obrigatório (não em branco), até 20.000 caracteres; origem obrigatória (`TEXTO`, `PDF` ou `IMAGEM`). Violação lança `DocumentoInvalidoException` com a regra violada. Texto que não tem conteúdo além das linhas de título (geraria 0 trechos pela RN07) lança `DocumentoInvalidoException` ("O texto não tem conteúdo além dos títulos."), sem gravar nada.
 - RN07: Divisão em trechos:
   1. O texto é quebrado nas linhas de título (`#` a `######`); cada seção tem o caminho dos títulos acima dela, do mais alto ao mais baixo, separados por " > " (ex.: "Trocas e devoluções > Prazo").
   2. Conteúdo antes do primeiro título (ou o texto inteiro, se não houver título) forma uma seção com caminho vazio.
@@ -354,9 +354,10 @@ Seams confirmadas: S1 `ConhecimentoService` (unit com modelo de extração, `Emb
 | T56 | CA21, RN02, RN20 | estouro do limite de upload do Spring (S4) | erro | `MaxUploadSizeExceededException` → 413 | unit |
 | T57 | CA21, RN20 | falha técnica HTTP (S4) | erro | serviço lança `ServicoExternoIndisponivelException` e `FalhaEmbeddingException` → 503 com a mensagem fixa | unit |
 | T58 | CA22, RN14 | prompt com as regras (arquivo de prompt) | partição | prompt carregado contém os trechos-chave das quatro regras | unit |
+| T59 | RN06 | texto só com títulos no cadastro (S1) | partição / erro | `# Política\n## Prazo` → `DocumentoInvalidoException` "O texto não tem conteúdo além dos títulos.", nada gravado | unit |
 
 ## Casos de borda e erros
-- Vazio: arquivo de 0 bytes, texto em branco, título em branco, pergunta em branco, base sem documentos (busca e listagem vazias), título sem conteúdo.
+- Vazio: arquivo de 0 bytes, texto em branco, título em branco, pergunta em branco, base sem documentos (busca e listagem vazias), título sem conteúdo, documento só com títulos (recusado, RN06).
 - Limites: 10 MB exato e +1 byte; 20.000 caracteres exato e +1; título de 200 e 201; seção exatamente no limite de caracteres; top K com mais candidatos que K.
 - Tipo: extensão enganosa (GIF chamado `.pdf`); PDF protegido por senha (a API recusa → 422).
 - Modelo: saída de estruturação cercada por bloco de código, com acento corrigido ou com parágrafo resumido (a verificação recusa); extração cortada por limite de tokens.
