@@ -31,7 +31,7 @@ class VerificadorDeEstruturacaoTest {
 	@Test
 	@DisplayName("T19 palavra trocada é recusada")
 	void deveRecusar_quandoPalavraTrocada() {
-		String estruturado = "# Trocas\n\nAceitamos trocas em até 7 dias.\n\nO frete é por conta da cliente.\n\nFale conosco pelo WhatsApp.";
+		String estruturado = "# Trocas\n\nAceitamos trocas em até 7 dias.\n\nO frete é por conta do cliente.\n\nFale conosco pelo Telegram.";
 
 		assertThat(verificador.preservaOTexto(ORIGINAL, estruturado)).isFalse();
 	}
