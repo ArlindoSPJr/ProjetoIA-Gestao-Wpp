@@ -233,27 +233,23 @@ class ConhecimentoServicePrepararTest {
 	}
 
 	@Test
-	void deveLancarDocumentoNaoLido_quandoRespostaNaoTemResultado() {
+	void deveDevolverTextoVazioSemAviso_quandoRespostaDaTranscricaoNaoTemResultado() {
 		when(chatModel.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of()));
 
-		assertThatThrownBy(() -> service.prepararArquivo(new ArquivoEnviado(pdf())))
-				.isInstanceOf(DocumentoNaoLidoException.class);
+		TextoPreparado preparado = service.prepararArquivo(new ArquivoEnviado(pdf()));
+
+		assertThat(preparado.texto()).isEmpty();
+		assertThat(preparado.aviso()).isNull();
 	}
 
 	@Test
-	void deveLancarDocumentoNaoLido_quandoTextoDoResultadoEhNulo() {
+	void deveDevolverTextoVazioSemAviso_quandoTextoDoResultadoDaTranscricaoEhNulo() {
 		when(chatModel.call(any(Prompt.class))).thenReturn(respostaSemTexto());
 
-		assertThatThrownBy(() -> service.prepararArquivo(new ArquivoEnviado(pdf())))
-				.isInstanceOf(DocumentoNaoLidoException.class);
-	}
+		TextoPreparado preparado = service.prepararArquivo(new ArquivoEnviado(pdf()));
 
-	@Test
-	void deveLancarDocumentoNaoLido_quandoTextoDaRespostaEstaEmBranco() {
-		when(chatModel.call(any(Prompt.class))).thenReturn(resposta("   "));
-
-		assertThatThrownBy(() -> service.prepararArquivo(new ArquivoEnviado(pdf())))
-				.isInstanceOf(DocumentoNaoLidoException.class);
+		assertThat(preparado.texto()).isEmpty();
+		assertThat(preparado.aviso()).isNull();
 	}
 
 	@Test

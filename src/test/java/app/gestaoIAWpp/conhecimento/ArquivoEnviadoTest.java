@@ -23,6 +23,11 @@ class ArquivoEnviadoTest {
 	}
 
 	@Test
+	void deveSerDiferente_quandoComparadoComOutroTipo() {
+		assertThat(new ArquivoEnviado(new byte[] {1, 2, 3})).isNotEqualTo("outro tipo");
+	}
+
+	@Test
 	void deveMostrarSoOTamanho_quandoConvertidoParaTexto() {
 		assertThat(new ArquivoEnviado(new byte[] {1, 2, 3}).toString()).isEqualTo("ArquivoEnviado[3 bytes]");
 	}
