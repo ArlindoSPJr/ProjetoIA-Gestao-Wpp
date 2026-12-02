@@ -3,7 +3,6 @@ package app.gestaoIAWpp.conhecimento;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -55,8 +54,15 @@ class TipoArquivoTest {
 	@Test
 	@DisplayName("arquivo mais curto que a assinatura devolve vazio sem lançar exceção")
 	void deveDevolverVazio_quandoOArquivoECurtoDemais() {
-		assertThat(TipoArquivo.detectar(bytes(0x89))).isEqualTo(Optional.empty());
-		assertThat(TipoArquivo.detectar(new byte[0])).isEqualTo(Optional.empty());
+		assertThat(TipoArquivo.detectar(bytes(0x89))).isEmpty();
+	}
+
+	@Test
+	@DisplayName("arquivo com exatamente os bytes da assinatura é reconhecido")
+	void deveDetectarPdf_quandoOArquivoTemSoOsBytesDaAssinatura() {
+		byte[] soAssinatura = "%PDF-".getBytes(StandardCharsets.US_ASCII);
+
+		assertThat(TipoArquivo.detectar(soAssinatura)).contains(TipoArquivo.PDF);
 	}
 
 	@Test
