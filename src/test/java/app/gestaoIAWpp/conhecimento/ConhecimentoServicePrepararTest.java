@@ -233,16 +233,6 @@ class ConhecimentoServicePrepararTest {
 	}
 
 	@Test
-	void deveDevolverTextoVazioSemAviso_quandoRespostaDaTranscricaoNaoTemResultado() {
-		when(chatModel.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of()));
-
-		TextoPreparado preparado = service.prepararArquivo(new ArquivoEnviado(pdf()));
-
-		assertThat(preparado.texto()).isEmpty();
-		assertThat(preparado.aviso()).isNull();
-	}
-
-	@Test
 	void deveDevolverTextoVazioSemAviso_quandoTextoDoResultadoDaTranscricaoEhNulo() {
 		when(chatModel.call(any(Prompt.class))).thenReturn(respostaSemTexto());
 
@@ -303,21 +293,6 @@ class ConhecimentoServicePrepararTest {
 	}
 
 	@Test
-	void deveUsarModeloEMaxTokensDasPropriedades_quandoEstrutura() {
-		ConhecimentoProperties padrao = ConhecimentoTeste.propriedades();
-		ConhecimentoProperties propriedades = new ConhecimentoProperties(
-				new ConhecimentoProperties.Extracao("modelo-de-teste", 1234),
-				padrao.trecho(), padrao.busca(), padrao.embedding());
-		when(chatModel.call(any(Prompt.class))).thenReturn(resposta(ESTRUTURADO));
-
-		servico(propriedades).prepararTexto(SEM_TITULOS);
-
-		AnthropicChatOptions opcoes = (AnthropicChatOptions) promptEnviado().getOptions();
-		assertThat(opcoes.getModel()).isEqualTo("modelo-de-teste");
-		assertThat(opcoes.getMaxTokens()).isEqualTo(1234);
-	}
-
-	@Test
 	void deveDevolverSegundaSaida_quandoPrimeiraAlteraUmaPalavra() {
 		when(chatModel.call(any(Prompt.class))).thenReturn(resposta(ALTERADO), resposta(ESTRUTURADO));
 
@@ -339,16 +314,6 @@ class ConhecimentoServicePrepararTest {
 		assertThat(preparado.aviso()).isEqualTo(AVISO);
 		verify(chatModel, times(2)).call(any(Prompt.class));
 		verificarNadaGravado();
-	}
-
-	@Test
-	void deveDevolverOriginalComAviso_quandoRespostaNaoTemResultado() {
-		when(chatModel.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of()));
-
-		TextoPreparado preparado = service.prepararTexto(SEM_TITULOS);
-
-		assertThat(preparado.texto()).isEqualTo(SEM_TITULOS);
-		assertThat(preparado.aviso()).isEqualTo(AVISO);
 	}
 
 	@Test

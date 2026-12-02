@@ -6,7 +6,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Confere se a saída do modelo de estruturação só inseriu linhas de título (RN05): depois de tirar os títulos, a lista
- * de parágrafos tem de ser igual à do original, na mesma ordem. Função pura, sem estado.
+ * de parágrafos tem de ser igual à do original, na mesma ordem. Uma linha de título encerra o parágrafo, então um
+ * título no meio de um parágrafo o parte e é recusado. Função pura, sem estado.
  */
 @Component
 class VerificadorDeEstruturacao {
@@ -20,6 +21,7 @@ class VerificadorDeEstruturacao {
         List<String> linhas = new ArrayList<>();
         for (String linha : texto.split("\\R", -1)) {
             if (DivisorDeTrechos.TITULO.matcher(linha).matches()) {
+                fecharParagrafo(linhas, paragrafos);
                 continue;
             }
             if (linha.isBlank()) {

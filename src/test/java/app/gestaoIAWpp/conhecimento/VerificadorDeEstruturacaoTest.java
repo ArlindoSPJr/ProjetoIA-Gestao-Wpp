@@ -45,11 +45,18 @@ class VerificadorDeEstruturacaoTest {
 	}
 
 	@Test
-	@DisplayName("T21 título no meio de um parágrafo parte o parágrafo e é recusado")
-	void deveRecusar_quandoParagrafoPartidoPorTitulo() {
-		String estruturado = "Aceitamos trocas\n\n## Prazo\n\nem até 7 dias.\n\nO frete é por conta do cliente.\n\nFale conosco pelo WhatsApp.";
+	@DisplayName("T21 título no meio de um parágrafo, sem linhas em branco em volta, parte o parágrafo e é recusado")
+	void deveRecusar_quandoTituloEstaNoMeioDeUmParagrafo() {
+		String original = "Aceitamos trocas\nem até 7 dias.";
+		String estruturado = "Aceitamos trocas\n## Prazo\nem até 7 dias.";
 
-		assertThat(verificador.preservaOTexto(ORIGINAL, estruturado)).isFalse();
+		assertThat(verificador.preservaOTexto(original, estruturado)).isFalse();
+	}
+
+	@Test
+	@DisplayName("título entre dois parágrafos, sem linha em branco em volta, é aceito")
+	void deveAceitar_quandoTituloSeparaDoisParagrafosSemLinhaEmBranco() {
+		assertThat(verificador.preservaOTexto("A\n\nB", "A\n# T\nB")).isTrue();
 	}
 
 	@Test

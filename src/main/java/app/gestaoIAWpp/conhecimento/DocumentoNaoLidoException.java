@@ -2,7 +2,10 @@ package app.gestaoIAWpp.conhecimento;
 
 import app.gestaoIAWpp.comum.ErroDeNegocio;
 
-/** O modelo não conseguiu ler o documento inteiro: a resposta foi cortada, veio vazia ou a API recusou o arquivo (RN03). */
+/**
+ * O modelo não conseguiu ler o documento inteiro (RN03): a resposta foi cortada por limite de tokens ou a API recusou o
+ * arquivo com HTTP 400. Uma resposta sem texto não lança: a transcrição volta vazia.
+ */
 public class DocumentoNaoLidoException extends RuntimeException implements ErroDeNegocio {
 
     public DocumentoNaoLidoException() {
