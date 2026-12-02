@@ -20,20 +20,25 @@ public class ConhecimentoService {
     private static final int MAX_TITULO = 200;
     private static final int MAX_TEXTO = 20_000;
     private static final int MAX_ARQUIVO = 10 * 1024 * 1024;
+    private static final int TENTATIVAS_ESTRUTURACAO = 2;
+    private static final String AVISO_SEM_ESTRUTURA =
+            "Não consegui organizar o texto em seções. Você pode adicionar títulos começando a linha com #.";
 
     private final DocumentoLojaRepository repository;
     private final VectorStore vectorStore;
     private final DivisorDeTrechos divisor;
     private final ConhecimentoProperties propriedades;
     private final ExtratorDeTexto extrator;
+    private final VerificadorDeEstruturacao verificador;
 
     ConhecimentoService(DocumentoLojaRepository repository, VectorStore vectorStore, DivisorDeTrechos divisor,
-            ConhecimentoProperties propriedades, ExtratorDeTexto extrator) {
+            ConhecimentoProperties propriedades, ExtratorDeTexto extrator, VerificadorDeEstruturacao verificador) {
         this.repository = repository;
         this.vectorStore = vectorStore;
         this.divisor = divisor;
         this.propriedades = propriedades;
         this.extrator = extrator;
+        this.verificador = verificador;
     }
 
     /**
@@ -50,6 +55,25 @@ public class ConhecimentoService {
         }
         TipoArquivo tipo = TipoArquivo.detectar(bytes).orElseThrow(TipoArquivoNaoSuportadoException::new);
         return new TextoPreparado(extrator.transcrever(bytes, tipo), null);
+    }
+
+    /**
+     * Organiza em seções um texto sem títulos, sem gravar nada (RN04, RN05). Texto que já tem título volta como veio,
+     * sem chamar o modelo. Senão o modelo tem até duas tentativas, e só uma saída que apenas insere títulos é aceita;
+     * se as duas forem recusadas, volta o original com um aviso.
+     */
+    public TextoPreparado prepararTexto(String texto) {
+        validarTexto(texto);
+        if (texto.lines().anyMatch(linha -> DivisorDeTrechos.TITULO.matcher(linha).matches())) {
+            return new TextoPreparado(texto, null);
+        }
+        for (int tentativa = 0; tentativa < TENTATIVAS_ESTRUTURACAO; tentativa++) {
+            String estruturado = extrator.estruturar(texto);
+            if (verificador.preservaOTexto(texto, estruturado)) {
+                return new TextoPreparado(estruturado, null);
+            }
+        }
+        return new TextoPreparado(texto, AVISO_SEM_ESTRUTURA);
     }
 
     @Transactional

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -33,12 +34,23 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.content.Media;
 import org.springframework.ai.vectorstore.VectorStore;
 
-/** Preparação de arquivo (RN01 a RN03): o ChatModel é mockado; o extrator e a detecção de tipo são reais. */
+/**
+ * Preparação de arquivo (RN01 a RN03) e de texto (RN04, RN05): o ChatModel é mockado; o extrator, a detecção de tipo e o
+ * verificador de estruturação são reais.
+ */
 @ExtendWith(MockitoExtension.class)
 class ConhecimentoServicePrepararTest {
 
 	private static final int DEZ_MB = 10 * 1024 * 1024;
 	private static final String MARKDOWN = "# Trocas\nTroca em até 7 dias.";
+	private static final String SEM_TITULOS = "Entregamos em 3 dias.\nFrete grátis acima de 200 reais.\n\nTroca em até 7 dias.";
+	private static final String ESTRUTURADO = "# Entrega\nEntregamos em 3 dias.\nFrete grátis acima de 200 reais.\n\n"
+			+ "# Troca\nTroca em até 7 dias.";
+	private static final String ALTERADO = "# Entrega\nEntregamos em 5 dias.\nFrete grátis acima de 200 reais.\n\n"
+			+ "# Troca\nTroca em até 7 dias.";
+	private static final String AVISO = "Não consegui organizar o texto em seções. "
+			+ "Você pode adicionar títulos começando a linha com #.";
+	private static final int LIMITE_TEXTO = 20_000;
 
 	@Mock
 	private DocumentoLojaRepository repository;
@@ -60,7 +72,7 @@ class ConhecimentoServicePrepararTest {
 
 	private ConhecimentoService servico(ConhecimentoProperties propriedades) {
 		return new ConhecimentoService(repository, vectorStore, new DivisorDeTrechos(), propriedades,
-				new ExtratorDeTexto(chatModel, propriedades));
+				new ExtratorDeTexto(chatModel, propriedades), new VerificadorDeEstruturacao());
 	}
 
 	private static byte[] pdf() {
@@ -75,6 +87,11 @@ class ConhecimentoServicePrepararTest {
 
 	private static ChatResponse resposta(String texto) {
 		return new ChatResponse(List.of(new Generation(new AssistantMessage(texto))));
+	}
+
+	/** Resposta com um resultado cuja mensagem não traz texto (o texto é nulo, como numa mensagem só de tool call). */
+	private static ChatResponse respostaSemTexto() {
+		return new ChatResponse(List.of(new Generation(AssistantMessage.builder().build())));
 	}
 
 	private static ChatResponse respostaTruncada() {
@@ -224,6 +241,14 @@ class ConhecimentoServicePrepararTest {
 	}
 
 	@Test
+	void deveLancarDocumentoNaoLido_quandoTextoDoResultadoEhNulo() {
+		when(chatModel.call(any(Prompt.class))).thenReturn(respostaSemTexto());
+
+		assertThatThrownBy(() -> service.prepararArquivo(new ArquivoEnviado(pdf())))
+				.isInstanceOf(DocumentoNaoLidoException.class);
+	}
+
+	@Test
 	void deveLancarDocumentoNaoLido_quandoTextoDaRespostaEstaEmBranco() {
 		when(chatModel.call(any(Prompt.class))).thenReturn(resposta("   "));
 
@@ -255,5 +280,158 @@ class ConhecimentoServicePrepararTest {
 		Prompt prompt = promptEnviado();
 		assertThat(prompt.getSystemMessage().getText()).contains("Markdown");
 		assertThat(prompt.getInstructions()).anyMatch(UserMessage.class::isInstance);
+	}
+
+	@Test
+	void deveDevolverTextoEstruturadoSemAviso_quandoModeloSoInsereTitulos() {
+		when(chatModel.call(any(Prompt.class))).thenReturn(resposta(ESTRUTURADO));
+
+		TextoPreparado preparado = service.prepararTexto(SEM_TITULOS);
+
+		assertThat(preparado.texto()).isEqualTo(ESTRUTURADO);
+		assertThat(preparado.aviso()).isNull();
+		verify(chatModel).call(any(Prompt.class));
+		verificarNadaGravado();
+	}
+
+	@Test
+	void deveEnviarTextoComoMensagemDoUsuarioEPromptDeEstruturacao_quandoEstrutura() {
+		when(chatModel.call(any(Prompt.class))).thenReturn(resposta(ESTRUTURADO));
+
+		service.prepararTexto(SEM_TITULOS);
+
+		Prompt prompt = promptEnviado();
+		assertThat(prompt.getUserMessage().getText()).isEqualTo(SEM_TITULOS);
+		assertThat(prompt.getSystemMessage().getText()).contains("título");
+		assertThat(midiasDoUsuario(prompt)).isEmpty();
+	}
+
+	@Test
+	void deveUsarModeloEMaxTokensDasPropriedades_quandoEstrutura() {
+		ConhecimentoProperties padrao = ConhecimentoTeste.propriedades();
+		ConhecimentoProperties propriedades = new ConhecimentoProperties(
+				new ConhecimentoProperties.Extracao("modelo-de-teste", 1234),
+				padrao.trecho(), padrao.busca(), padrao.embedding());
+		when(chatModel.call(any(Prompt.class))).thenReturn(resposta(ESTRUTURADO));
+
+		servico(propriedades).prepararTexto(SEM_TITULOS);
+
+		AnthropicChatOptions opcoes = (AnthropicChatOptions) promptEnviado().getOptions();
+		assertThat(opcoes.getModel()).isEqualTo("modelo-de-teste");
+		assertThat(opcoes.getMaxTokens()).isEqualTo(1234);
+	}
+
+	@Test
+	void deveDevolverSegundaSaida_quandoPrimeiraAlteraUmaPalavra() {
+		when(chatModel.call(any(Prompt.class))).thenReturn(resposta(ALTERADO), resposta(ESTRUTURADO));
+
+		TextoPreparado preparado = service.prepararTexto(SEM_TITULOS);
+
+		assertThat(preparado.texto()).isEqualTo(ESTRUTURADO);
+		assertThat(preparado.aviso()).isNull();
+		verify(chatModel, times(2)).call(any(Prompt.class));
+		verificarNadaGravado();
+	}
+
+	@Test
+	void deveDevolverOriginalComAviso_quandoAsDuasSaidasAlteramOTexto() {
+		when(chatModel.call(any(Prompt.class))).thenReturn(resposta(ALTERADO), resposta(ALTERADO));
+
+		TextoPreparado preparado = service.prepararTexto(SEM_TITULOS);
+
+		assertThat(preparado.texto()).isEqualTo(SEM_TITULOS);
+		assertThat(preparado.aviso()).isEqualTo(AVISO);
+		verify(chatModel, times(2)).call(any(Prompt.class));
+		verificarNadaGravado();
+	}
+
+	@Test
+	void deveDevolverOriginalComAviso_quandoRespostaNaoTemResultado() {
+		when(chatModel.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of()));
+
+		TextoPreparado preparado = service.prepararTexto(SEM_TITULOS);
+
+		assertThat(preparado.texto()).isEqualTo(SEM_TITULOS);
+		assertThat(preparado.aviso()).isEqualTo(AVISO);
+	}
+
+	@Test
+	void deveDevolverOriginalComAviso_quandoRespostaNaoTemTexto() {
+		when(chatModel.call(any(Prompt.class))).thenReturn(respostaSemTexto());
+
+		TextoPreparado preparado = service.prepararTexto(SEM_TITULOS);
+
+		assertThat(preparado.texto()).isEqualTo(SEM_TITULOS);
+		assertThat(preparado.aviso()).isEqualTo(AVISO);
+	}
+
+	@Test
+	void deveDevolverOTextoSemChamarOModelo_quandoJaTemTitulo() {
+		String comTitulo = "Intro da loja.\n## Prazo\nEntregamos em 3 dias.";
+
+		TextoPreparado preparado = service.prepararTexto(comTitulo);
+
+		assertThat(preparado.texto()).isEqualTo(comTitulo);
+		assertThat(preparado.aviso()).isNull();
+		verifyNoInteractions(chatModel);
+		verificarNadaGravado();
+	}
+
+	@Test
+	void deveLancarDocumentoInvalido_quandoTextoEstaEmBranco() {
+		assertThatThrownBy(() -> service.prepararTexto("   "))
+				.isInstanceOf(DocumentoInvalidoException.class)
+				.hasMessage("O texto está vazio.");
+
+		verifyNoInteractions(chatModel);
+		verificarNadaGravado();
+	}
+
+	@Test
+	void deveAceitarTexto_quandoTemExatamente20MilCaracteres() {
+		String texto = "a".repeat(LIMITE_TEXTO);
+		String estruturado = "# Texto\n" + texto;
+		when(chatModel.call(any(Prompt.class))).thenReturn(resposta(estruturado));
+
+		TextoPreparado preparado = service.prepararTexto(texto);
+
+		assertThat(preparado.texto()).isEqualTo(estruturado);
+		assertThat(preparado.aviso()).isNull();
+	}
+
+	@Test
+	void deveLancarDocumentoInvalido_quandoTextoPassaDe20MilCaracteresPorUm() {
+		String texto = "a".repeat(LIMITE_TEXTO + 1);
+
+		assertThatThrownBy(() -> service.prepararTexto(texto))
+				.isInstanceOf(DocumentoInvalidoException.class)
+				.hasMessage("O texto passa de 20.000 caracteres.");
+
+		verifyNoInteractions(chatModel);
+	}
+
+	@Test
+	void deveLancarServicoIndisponivel_quandoModeloFalhaAoEstruturar() {
+		RuntimeException falha = new IllegalStateException("rede caiu");
+		when(chatModel.call(any(Prompt.class))).thenThrow(falha);
+
+		assertThatThrownBy(() -> service.prepararTexto(SEM_TITULOS))
+				.isInstanceOf(ServicoExternoIndisponivelException.class)
+				.isNotInstanceOf(ErroDeNegocio.class)
+				.hasCause(falha);
+		verificarNadaGravado();
+	}
+
+	@Test
+	void deveLancarServicoIndisponivel_quandoApiRecusaARequisicaoAoEstruturar() {
+		BadRequestException recusa = BadRequestException.builder()
+				.headers(Headers.builder().build())
+				.body(JsonValue.from(Map.of()))
+				.build();
+		when(chatModel.call(any(Prompt.class))).thenThrow(recusa);
+
+		assertThatThrownBy(() -> service.prepararTexto(SEM_TITULOS))
+				.isInstanceOf(ServicoExternoIndisponivelException.class)
+				.hasCause(recusa);
 	}
 }

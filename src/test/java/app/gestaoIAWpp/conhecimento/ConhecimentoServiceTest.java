@@ -54,7 +54,8 @@ class ConhecimentoServiceTest {
 	@BeforeEach
 	void criarServico() {
 		service = new ConhecimentoService(
-				repository, vectorStore, new DivisorDeTrechos(), ConhecimentoTeste.propriedades(), extrator);
+				repository, vectorStore, new DivisorDeTrechos(), ConhecimentoTeste.propriedades(), extrator,
+				new VerificadorDeEstruturacao());
 	}
 
 	private UUID idGeradoNoSave() {
