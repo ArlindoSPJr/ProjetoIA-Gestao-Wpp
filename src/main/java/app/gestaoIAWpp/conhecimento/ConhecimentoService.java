@@ -19,18 +19,37 @@ public class ConhecimentoService {
 
     private static final int MAX_TITULO = 200;
     private static final int MAX_TEXTO = 20_000;
+    private static final int MAX_ARQUIVO = 10 * 1024 * 1024;
 
     private final DocumentoLojaRepository repository;
     private final VectorStore vectorStore;
     private final DivisorDeTrechos divisor;
     private final ConhecimentoProperties propriedades;
+    private final ExtratorDeTexto extrator;
 
     ConhecimentoService(DocumentoLojaRepository repository, VectorStore vectorStore, DivisorDeTrechos divisor,
-            ConhecimentoProperties propriedades) {
+            ConhecimentoProperties propriedades, ExtratorDeTexto extrator) {
         this.repository = repository;
         this.vectorStore = vectorStore;
         this.divisor = divisor;
         this.propriedades = propriedades;
+        this.extrator = extrator;
+    }
+
+    /**
+     * Transcreve um PDF ou imagem para Markdown, sem gravar nada (RN01 a RN03). O tipo vem dos primeiros bytes do
+     * arquivo.
+     */
+    public TextoPreparado prepararArquivo(ArquivoEnviado arquivo) {
+        byte[] bytes = arquivo.conteudo();
+        if (bytes.length == 0) {
+            throw new DocumentoInvalidoException("O arquivo está vazio.");
+        }
+        if (bytes.length > MAX_ARQUIVO) {
+            throw new ArquivoGrandeDemaisException();
+        }
+        TipoArquivo tipo = TipoArquivo.detectar(bytes).orElseThrow(TipoArquivoNaoSuportadoException::new);
+        return new TextoPreparado(extrator.transcrever(bytes, tipo), null);
     }
 
     @Transactional
@@ -83,7 +102,7 @@ public class ConhecimentoService {
                 .toList();
     }
 
-    /** Valida o texto do documento (RN06); o #38 reaproveita na etapa de preparação. */
+    /** Valida o texto do documento: o cadastro (RN06) e a preparação de texto (RN04) usam esta mesma regra. */
     static void validarTexto(String texto) {
         if (texto == null || texto.isBlank()) {
             throw new DocumentoInvalidoException("O texto está vazio.");
