@@ -1,0 +1,316 @@
+package app.gestaoIAWpp.conhecimento;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.ai.document.Document;
+import org.springframework.ai.vectorstore.SearchRequest;
+import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.ai.vectorstore.filter.Filter;
+import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
+import org.springframework.test.util.ReflectionTestUtils;
+
+@ExtendWith(MockitoExtension.class)
+class ConhecimentoServiceTest {
+
+	private static final UUID EMPRESA = UUID.randomUUID();
+	private static final String TEXTO_COM_DUAS_SECOES = "# Frete\nEntregamos em 3 dias.\n# Troca\nTroca em até 7 dias.";
+
+	@Mock
+	private DocumentoLojaRepository repository;
+
+	@Mock
+	private VectorStore vectorStore;
+
+	@Captor
+	private ArgumentCaptor<List<Document>> documentosCaptor;
+
+	private ConhecimentoService service;
+
+	@BeforeEach
+	void criarServico() {
+		service = new ConhecimentoService(
+				repository, vectorStore, new DivisorDeTrechos(), ConhecimentoTeste.propriedades());
+	}
+
+	private UUID idGeradoNoSave() {
+		UUID id = UUID.randomUUID();
+		when(repository.save(any(DocumentoLoja.class))).thenAnswer(invocacao -> {
+			DocumentoLoja salvo = invocacao.getArgument(0);
+			ReflectionTestUtils.setField(salvo, "id", id);
+			return salvo;
+		});
+		return id;
+	}
+
+	private static DocumentoLoja documento(UUID id, String titulo, OrigemDocumento origem) {
+		DocumentoLoja documento = new DocumentoLoja(EMPRESA, titulo, origem, "conteúdo");
+		ReflectionTestUtils.setField(documento, "id", id);
+		return documento;
+	}
+
+	private static Filter.Expression filtroEmpresa() {
+		return new FilterExpressionBuilder().eq("empresaId", EMPRESA.toString()).build();
+	}
+
+	private List<Document> documentosAdicionados() {
+		verify(vectorStore).add(documentosCaptor.capture());
+		return documentosCaptor.getValue();
+	}
+
+	@Test
+	@DisplayName("RN08 cadastra o documento e um trecho por seção, com os metadados do documento")
+	void deveSalvarDocumentoEAdicionarTrechos_quandoDocumentoValido() {
+		UUID id = idGeradoNoSave();
+
+		DocumentoResumo resumo = service.cadastrar(EMPRESA,
+				new NovoDocumento("Política da loja", TEXTO_COM_DUAS_SECOES, OrigemDocumento.TEXTO));
+
+		assertThat(resumo.id()).isEqualTo(id);
+		assertThat(resumo.titulo()).isEqualTo("Política da loja");
+		assertThat(resumo.origem()).isEqualTo(OrigemDocumento.TEXTO);
+		assertThat(resumo.criadoEm()).isNotNull();
+		List<Document> trechos = documentosAdicionados();
+		assertThat(trechos).hasSize(2);
+		assertThat(trechos.get(0).getText()).isEqualTo("Política da loja > Frete\n\nEntregamos em 3 dias.");
+		assertThat(trechos.get(0).getMetadata()).containsOnly(
+				entry("empresaId", EMPRESA.toString()),
+				entry("documentoId", id.toString()),
+				entry("titulo", "Política da loja"),
+				entry("secao", "Frete"),
+				entry("ordem", 0));
+		assertThat(trechos.get(1).getMetadata()).containsEntry("secao", "Troca").containsEntry("ordem", 1);
+		assertThat(trechos).extracting(Document::getId).doesNotHaveDuplicates()
+				.allSatisfy(trechoId -> assertThat(UUID.fromString(trechoId)).isNotNull());
+	}
+
+	@Test
+	@DisplayName("T23 grava o título aparado e usa o aparado nos trechos")
+	void deveGravarTituloAparado_quandoTituloTemEspacosNasBordas() {
+		idGeradoNoSave();
+
+		service.cadastrar(EMPRESA, new NovoDocumento("  Frete  ", "texto", OrigemDocumento.PDF));
+
+		ArgumentCaptor<DocumentoLoja> salvo = ArgumentCaptor.forClass(DocumentoLoja.class);
+		verify(repository).save(salvo.capture());
+		assertThat(salvo.getValue().getTitulo()).isEqualTo("Frete");
+		assertThat(salvo.getValue().getEmpresaId()).isEqualTo(EMPRESA);
+		assertThat(salvo.getValue().getOrigem()).isEqualTo(OrigemDocumento.PDF);
+		assertThat(salvo.getValue().getConteudo()).isEqualTo("texto");
+		assertThat(documentosAdicionados().get(0).getMetadata()).containsEntry("titulo", "Frete");
+	}
+
+	@Test
+	@DisplayName("T23 aceita título com exatamente 200 caracteres")
+	void deveAceitar_quandoTituloTemExatamente200Caracteres() {
+		idGeradoNoSave();
+
+		assertThatCode(() -> service.cadastrar(EMPRESA,
+				new NovoDocumento("t".repeat(200), "texto", OrigemDocumento.TEXTO))).doesNotThrowAnyException();
+	}
+
+	@Test
+	@DisplayName("T23 recusa título de 201 caracteres e não salva nada")
+	void deveRecusar_quandoTituloTem201Caracteres() {
+		assertThatThrownBy(() -> service.cadastrar(EMPRESA,
+				new NovoDocumento("t".repeat(201), "texto", OrigemDocumento.TEXTO)))
+				.isInstanceOf(DocumentoInvalidoException.class)
+				.hasMessage("O título passa de 200 caracteres.");
+
+		verifyNoInteractions(repository, vectorStore);
+	}
+
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = {"", "   "})
+	@DisplayName("T23 recusa título nulo, vazio ou só com espaços e não salva nada")
+	void deveRecusar_quandoTituloEstaEmBranco(String titulo) {
+		assertThatThrownBy(() -> service.cadastrar(EMPRESA, new NovoDocumento(titulo, "texto", OrigemDocumento.TEXTO)))
+				.isInstanceOf(DocumentoInvalidoException.class)
+				.hasMessage("O título é obrigatório.");
+
+		verifyNoInteractions(repository, vectorStore);
+	}
+
+	@Test
+	@DisplayName("T24 recusa origem nula sem chamar o repositório nem o VectorStore")
+	void deveRecusar_quandoOrigemENula() {
+		assertThatThrownBy(() -> service.cadastrar(EMPRESA, new NovoDocumento("Frete", "texto", null)))
+				.isInstanceOf(DocumentoInvalidoException.class)
+				.hasMessage("A origem é obrigatória.");
+
+		verifyNoInteractions(repository, vectorStore);
+	}
+
+	@Test
+	@DisplayName("T16 aceita texto com exatamente 20.000 caracteres")
+	void deveAceitar_quandoTextoTemExatamente20000Caracteres() {
+		idGeradoNoSave();
+
+		service.cadastrar(EMPRESA, new NovoDocumento("Frete", "a".repeat(20_000), OrigemDocumento.TEXTO));
+
+		assertThat(documentosAdicionados()).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("T16 recusa texto com 20.001 caracteres e não salva nada")
+	void deveRecusar_quandoTextoTem20001Caracteres() {
+		assertThatThrownBy(() -> service.cadastrar(EMPRESA,
+				new NovoDocumento("Frete", "a".repeat(20_001), OrigemDocumento.TEXTO)))
+				.isInstanceOf(DocumentoInvalidoException.class)
+				.hasMessage("O texto passa de 20.000 caracteres.");
+
+		verifyNoInteractions(repository, vectorStore);
+	}
+
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = {"", " \n\t "})
+	@DisplayName("T16 recusa texto nulo, vazio ou em branco e não salva nada")
+	void deveRecusar_quandoTextoEstaEmBranco(String texto) {
+		assertThatThrownBy(() -> service.cadastrar(EMPRESA, new NovoDocumento("Frete", texto, OrigemDocumento.TEXTO)))
+				.isInstanceOf(DocumentoInvalidoException.class)
+				.hasMessage("O texto está vazio.");
+
+		verifyNoInteractions(repository, vectorStore);
+	}
+
+	@Test
+	@DisplayName("T16 validarTexto mede o comprimento bruto, sem aparar")
+	void deveContarOComprimentoBruto_quandoValidaOTexto() {
+		assertThatThrownBy(() -> ConhecimentoService.validarTexto(" " + "a".repeat(20_000)))
+				.isInstanceOf(DocumentoInvalidoException.class)
+				.hasMessage("O texto passa de 20.000 caracteres.");
+	}
+
+	@Test
+	@DisplayName("T59 recusa texto só com títulos (RN06), que não gera trecho, sem gravar nada")
+	void deveRecusar_quandoTextoSoTemTitulos() {
+		assertThatThrownBy(() -> service.cadastrar(EMPRESA,
+				new NovoDocumento("Frete", "# Política\n## Prazo", OrigemDocumento.TEXTO)))
+				.isInstanceOf(DocumentoInvalidoException.class)
+				.hasMessage("O texto não tem conteúdo além dos títulos.");
+
+		verifyNoInteractions(repository, vectorStore);
+	}
+
+	@Test
+	@DisplayName("RN10 lista os documentos da empresa na ordem do repositório")
+	void deveListarResumosNaOrdemDoRepositorio_quandoHaDocumentos() {
+		UUID primeiro = UUID.randomUUID();
+		UUID segundo = UUID.randomUUID();
+		when(repository.findByEmpresaIdOrderByCriadoEmDesc(EMPRESA)).thenReturn(List.of(
+				documento(primeiro, "Frete", OrigemDocumento.PDF),
+				documento(segundo, "Troca", OrigemDocumento.IMAGEM)));
+
+		List<DocumentoResumo> resumos = service.listar(EMPRESA);
+
+		assertThat(resumos).extracting(DocumentoResumo::id).containsExactly(primeiro, segundo);
+		assertThat(resumos).extracting(DocumentoResumo::titulo).containsExactly("Frete", "Troca");
+		assertThat(resumos).extracting(DocumentoResumo::origem)
+				.containsExactly(OrigemDocumento.PDF, OrigemDocumento.IMAGEM);
+		assertThat(resumos).extracting(DocumentoResumo::criadoEm).doesNotContainNull();
+	}
+
+	@Test
+	@DisplayName("RN10 devolve lista vazia quando a empresa não tem documentos")
+	void deveListarVazio_quandoNaoHaDocumentos() {
+		when(repository.findByEmpresaIdOrderByCriadoEmDesc(EMPRESA)).thenReturn(List.of());
+
+		assertThat(service.listar(EMPRESA)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("RN11 apaga os trechos da empresa e o documento")
+	void deveApagarTrechosEDocumento_quandoDocumentoExiste() {
+		UUID id = UUID.randomUUID();
+		DocumentoLoja documento = documento(id, "Frete", OrigemDocumento.TEXTO);
+		when(repository.findByIdAndEmpresaId(id, EMPRESA)).thenReturn(Optional.of(documento));
+
+		service.apagar(EMPRESA, id);
+
+		FilterExpressionBuilder filtro = new FilterExpressionBuilder();
+		verify(vectorStore).delete(filtro.and(
+				filtro.eq("empresaId", EMPRESA.toString()),
+				filtro.eq("documentoId", id.toString())).build());
+		verify(repository).delete(documento);
+	}
+
+	@Test
+	@DisplayName("T35 não apaga nada quando o documento é de outra empresa")
+	void deveLancarNaoEncontrado_quandoDocumentoNaoEDaEmpresa() {
+		UUID id = UUID.randomUUID();
+		when(repository.findByIdAndEmpresaId(id, EMPRESA)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> service.apagar(EMPRESA, id))
+				.isInstanceOf(DocumentoNaoEncontradoException.class)
+				.hasMessage("Documento não encontrado.");
+
+		verify(vectorStore, never()).delete(any(Filter.Expression.class));
+		verify(repository, never()).delete(any(DocumentoLoja.class));
+	}
+
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = {"", "   "})
+	@DisplayName("T39 recusa pergunta nula ou em branco sem chamar o VectorStore")
+	void deveRecusar_quandoPerguntaEstaEmBranco(String pergunta) {
+		assertThatThrownBy(() -> service.buscar(EMPRESA, pergunta))
+				.isInstanceOf(PerguntaInvalidaException.class)
+				.hasMessage("Informe a pergunta sobre a loja.");
+
+		verifyNoInteractions(vectorStore);
+	}
+
+	@Test
+	@DisplayName("RN12 busca com top-k, corte e filtro da empresa, e mapeia título, seção e texto")
+	void deveBuscarComFiltroDaEmpresaEMapearTrechos_quandoPerguntaValida() {
+		Document encontrado = Document.builder()
+				.text("Política > Frete\n\nEntregamos em 3 dias.")
+				.metadata("titulo", "Política")
+				.metadata("secao", "Frete")
+				.build();
+		when(vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of(encontrado));
+
+		List<TrechoEncontrado> trechos = service.buscar(EMPRESA, "Qual o prazo de entrega?");
+
+		ArgumentCaptor<SearchRequest> captor = ArgumentCaptor.forClass(SearchRequest.class);
+		verify(vectorStore).similaritySearch(captor.capture());
+		SearchRequest pedido = captor.getValue();
+		assertThat(pedido.getQuery()).isEqualTo("Qual o prazo de entrega?");
+		assertThat(pedido.getTopK()).isEqualTo(4);
+		assertThat(pedido.getSimilarityThreshold()).isEqualTo(0.5);
+		assertThat(pedido.getFilterExpression()).isEqualTo(filtroEmpresa());
+		assertThat(trechos).containsExactly(
+				new TrechoEncontrado("Política", "Frete", "Política > Frete\n\nEntregamos em 3 dias."));
+	}
+
+	@Test
+	@DisplayName("RN12 devolve lista vazia quando nenhum trecho passa do corte")
+	void deveDevolverVazio_quandoNenhumTrechoPassaDoCorte() {
+		when(vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of());
+
+		assertThat(service.buscar(EMPRESA, "pergunta")).isEmpty();
+	}
+}

@@ -12,6 +12,8 @@ spring:
     hikari:
       # O plano gratuito limita as conexões simultâneas.
       maximum-pool-size: 5
+      # A extensão vector fica no schema extensions (Supabase); o operador <=> do PgVectorStore a encontra pelo search_path.
+      connection-init-sql: SET search_path TO public, extensions
   jpa:
     hibernate:
       ddl-auto: validate
@@ -26,6 +28,15 @@ spring:
       limits:
         # Rede de segurança. O limite principal é agente.max-iteracoes (chamadas à API por turno).
         max-total-tool-calls: 10
+    vectorstore:
+      pgvector:
+        # A tabela é criada pela migration V4, não pelo PgVectorStore.
+        initialize-schema: false
+        table-name: trecho_documento
+        schema-name: public
+        dimensions: 1024
+        distance-type: COSINE_DISTANCE
+        index-type: HNSW
 
 simulador:
   phone-number-id: simulador-loja-demo
@@ -34,6 +45,12 @@ agente:
   modelo: claude-haiku-5-5
   effort: low
   max-iteracoes: 5 # chamadas à API por turno
+
+# Base de conhecimento da loja (RAG). Os padrões ficam no ConhecimentoProperties (@DefaultValue);
+# este bloco só sobrescreve o que muda por ambiente.
+conhecimento:
+  embedding:
+    api-key: ${VOYAGE_API_KEY:}
 
 logging:
   level:

@@ -1,0 +1,123 @@
+package app.gestaoIAWpp.conhecimento;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.ai.document.Document;
+import org.springframework.ai.vectorstore.SearchRequest;
+import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * A base de conhecimento de uma loja: cadastra documentos (guardando o texto e os trechos com embedding), lista,
+ * apaga e busca trechos por significado. Todo acesso é filtrado pela empresa (RN09, RN12).
+ */
+@Service
+public class ConhecimentoService {
+
+    private static final int MAX_TITULO = 200;
+    private static final int MAX_TEXTO = 20_000;
+
+    private final DocumentoLojaRepository repository;
+    private final VectorStore vectorStore;
+    private final DivisorDeTrechos divisor;
+    private final ConhecimentoProperties propriedades;
+
+    ConhecimentoService(DocumentoLojaRepository repository, VectorStore vectorStore, DivisorDeTrechos divisor,
+            ConhecimentoProperties propriedades) {
+        this.repository = repository;
+        this.vectorStore = vectorStore;
+        this.divisor = divisor;
+        this.propriedades = propriedades;
+    }
+
+    @Transactional
+    public DocumentoResumo cadastrar(UUID empresaId, NovoDocumento novo) {
+        String titulo = validarTitulo(novo.titulo());
+        if (novo.origem() == null) {
+            throw new DocumentoInvalidoException("A origem é obrigatória.");
+        }
+        validarTexto(novo.texto());
+        List<TrechoDividido> trechos = divisor.dividir(titulo, novo.texto());
+        if (trechos.isEmpty()) {
+            throw new DocumentoInvalidoException("O texto não tem conteúdo além dos títulos.");
+        }
+        DocumentoLoja documento = repository.save(new DocumentoLoja(empresaId, titulo, novo.origem(), novo.texto()));
+        vectorStore.add(trechos.stream().map(trecho -> paraDocument(empresaId, documento, trecho)).toList());
+        return resumo(documento);
+    }
+
+    @Transactional(readOnly = true)
+    public List<DocumentoResumo> listar(UUID empresaId) {
+        return repository.findByEmpresaIdOrderByCriadoEmDesc(empresaId).stream().map(ConhecimentoService::resumo).toList();
+    }
+
+    @Transactional
+    public void apagar(UUID empresaId, UUID documentoId) {
+        DocumentoLoja documento = repository.findByIdAndEmpresaId(documentoId, empresaId)
+                .orElseThrow(DocumentoNaoEncontradoException::new);
+        FilterExpressionBuilder filtro = new FilterExpressionBuilder();
+        vectorStore.delete(filtro.and(
+                filtro.eq("empresaId", empresaId.toString()),
+                filtro.eq("documentoId", documentoId.toString())).build());
+        repository.delete(documento);
+    }
+
+    public List<TrechoEncontrado> buscar(UUID empresaId, String pergunta) {
+        if (pergunta == null || pergunta.isBlank()) {
+            throw new PerguntaInvalidaException();
+        }
+        SearchRequest pedido = SearchRequest.builder()
+                .query(pergunta)
+                .topK(propriedades.busca().topK())
+                .similarityThreshold(propriedades.busca().similaridadeMinima())
+                .filterExpression(new FilterExpressionBuilder().eq("empresaId", empresaId.toString()).build())
+                .build();
+        return vectorStore.similaritySearch(pedido).stream()
+                .map(trecho -> new TrechoEncontrado(
+                        (String) trecho.getMetadata().get("titulo"),
+                        (String) trecho.getMetadata().get("secao"),
+                        trecho.getText()))
+                .toList();
+    }
+
+    /** Valida o texto do documento (RN06); o #38 reaproveita na etapa de preparação. */
+    static void validarTexto(String texto) {
+        if (texto == null || texto.isBlank()) {
+            throw new DocumentoInvalidoException("O texto está vazio.");
+        }
+        if (texto.length() > MAX_TEXTO) {
+            throw new DocumentoInvalidoException("O texto passa de 20.000 caracteres.");
+        }
+    }
+
+    private static String validarTitulo(String titulo) {
+        String aparado = titulo == null ? "" : titulo.strip();
+        if (aparado.isEmpty()) {
+            throw new DocumentoInvalidoException("O título é obrigatório.");
+        }
+        if (aparado.length() > MAX_TITULO) {
+            throw new DocumentoInvalidoException("O título passa de 200 caracteres.");
+        }
+        return aparado;
+    }
+
+    private static Document paraDocument(UUID empresaId, DocumentoLoja documento, TrechoDividido trecho) {
+        return Document.builder()
+                .id(UUID.randomUUID().toString())
+                .text(trecho.texto())
+                .metadata(Map.of(
+                        "empresaId", empresaId.toString(),
+                        "documentoId", documento.getId().toString(),
+                        "titulo", documento.getTitulo(),
+                        "secao", trecho.secao(),
+                        "ordem", trecho.ordem()))
+                .build();
+    }
+
+    private static DocumentoResumo resumo(DocumentoLoja documento) {
+        return new DocumentoResumo(documento.getId(), documento.getTitulo(), documento.getOrigem(), documento.getCriadoEm());
+    }
+}
