@@ -95,7 +95,7 @@ flowchart LR
     BU -.->|até 4 trechos: título, seção, texto<br/>lista vazia se nada passar do corte| M
 ```
 
-- Top K e corte de similaridade ficam no bloco `conhecimento:` do `application.yaml`.
+- Top K e corte de similaridade têm o padrão no `ConhecimentoProperties`; o bloco `conhecimento:` do `application.yaml` só sobrescreve o que muda por ambiente.
 - A resposta não traz ids nem pontuação.
 - O prompt de sistema inclui dúvidas sobre a loja no escopo, manda consultar a base antes de responder e dizer quando não sabe, e reafirma que preço e estoque só vêm das tools de produto, mesmo que um documento cite valores.
 
