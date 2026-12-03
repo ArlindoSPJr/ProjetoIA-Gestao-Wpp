@@ -24,7 +24,10 @@ class ArquivoEnviadoTest {
 
 	@Test
 	void deveSerDiferente_quandoComparadoComOutroTipo() {
-		assertThat(new ArquivoEnviado(new byte[] {1, 2, 3})).isNotEqualTo("outro tipo");
+		ArquivoEnviado arquivo = new ArquivoEnviado(new byte[] {1, 2, 3});
+		Object outro = new Object();
+
+		assertThat(arquivo).isNotEqualTo(outro);
 	}
 
 	@Test
