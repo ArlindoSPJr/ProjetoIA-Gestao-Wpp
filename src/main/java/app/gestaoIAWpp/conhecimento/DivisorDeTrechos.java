@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 @Component
 class DivisorDeTrechos {
 
-    private static final Pattern TITULO = Pattern.compile("^(#{1,6}) +(\\S.*)$");
+    static final Pattern TITULO = Pattern.compile("^(#{1,6}) +(\\S.*)$");
     private static final int NIVEIS = 6;
 
     List<TrechoDividido> dividir(String titulo, String texto) {

@@ -43,6 +43,9 @@ class ConhecimentoServiceTest {
 	@Mock
 	private VectorStore vectorStore;
 
+	@Mock
+	private ExtratorDeTexto extrator;
+
 	@Captor
 	private ArgumentCaptor<List<Document>> documentosCaptor;
 
@@ -51,7 +54,8 @@ class ConhecimentoServiceTest {
 	@BeforeEach
 	void criarServico() {
 		service = new ConhecimentoService(
-				repository, vectorStore, new DivisorDeTrechos(), ConhecimentoTeste.propriedades());
+				repository, vectorStore, new DivisorDeTrechos(), ConhecimentoTeste.propriedades(), extrator,
+				new VerificadorDeEstruturacao());
 	}
 
 	private UUID idGeradoNoSave() {
