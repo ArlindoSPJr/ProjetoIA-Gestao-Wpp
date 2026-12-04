@@ -88,7 +88,7 @@ Demo do simulador (precisa de `ANTHROPIC_API_KEY`): copie `.env.example` para `.
 
 Se o bot só responder "vou chamar um atendente", confira a ANTHROPIC_API_KEY e os logs (o `log.warn` do `AgenteSpringAi` mostra o erro).
 
-Base de conhecimento: `VOYAGE_API_KEY` também vai no `.env` (ver `.env.example`) e só é usada pelo `VoyageEmbeddingModel` (embeddings do `conhecimento`); sem ela o cadastro e a busca de documentos falham com `FalhaEmbeddingException`. O restante da demo não precisa dela.
+Base de conhecimento: `VOYAGE_API_KEY` também vai no `.env` (ver `.env.example`) e só é usada pelo `VoyageEmbeddingModel` (embeddings do `conhecimento`); sem ela o cadastro e a busca de documentos falham com `FalhaEmbeddingException`, e o agente também não consegue responder dúvidas sobre a loja (a tool `consultar_base_conhecimento` embute a pergunta pela Voyage, falha técnica e o turno cai no fallback). Produto e carrinho seguem sem ela.
 
 Cada iteração do loop (chamada à API: finish reason, tokens, tools pedidas) é registrada no `RegistroTurno` pelo `LimiteIteracoesAdvisor` e volta em `AgenteResponse.iteracoes`; a página mostra isso na seção "Iterações do último turno", com um selo de status (`OK`, `ERRO_NEGOCIO`, `FALHA_TECNICA`, `NAO_EXECUTADA`) e o erro de cada tool. A resposta do simulador é `{texto, iteracoes}`. Para ver o JSON de requisição e resposta de cada rodada no terminal, troque o `SimpleLoggerAdvisor` para DEBUG em `logging.level` no `application.yaml`.
 
