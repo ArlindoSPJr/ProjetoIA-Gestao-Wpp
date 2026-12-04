@@ -22,9 +22,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.execution.ToolExecutionException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 class ConhecimentoToolTest {
 
+    private static final JsonMapper MAPPER = JsonMapper.builder().build();
     private static final UUID EMPRESA = UUID.randomUUID();
     private static final String NOME_TOOL = "consultar_base_conhecimento";
     private static final String ENTRADA = "{\"pergunta\":\"posso trocar?\"}";
@@ -92,11 +95,10 @@ class ConhecimentoToolTest {
 
     @Test
     void deveDescreverOParametroDeFormaNeutra() {
-        String schema = callback.getToolDefinition().inputSchema();
+        JsonNode propriedades = MAPPER.readTree(callback.getToolDefinition().inputSchema()).get("properties");
 
-        assertThat(schema)
-                .contains("Pergunta sobre uma regra ou informação da loja.")
-                .contains("\"pergunta\"")
-                .doesNotContain("ToolContext", "ctx");
+        assertThat(propriedades.propertyNames()).containsExactly("pergunta");
+        assertThat(propriedades.get("pergunta").get("description").asString())
+                .isEqualTo("Pergunta sobre uma regra ou informação da loja.");
     }
 }
