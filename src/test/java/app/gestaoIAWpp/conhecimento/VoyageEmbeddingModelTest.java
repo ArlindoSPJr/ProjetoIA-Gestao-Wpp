@@ -220,6 +220,18 @@ class VoyageEmbeddingModelTest {
 	}
 
 	@Test
+	@DisplayName("RN17 erro que não é de I/O (corpo ilegível) não é retentado")
+	void deveLancarFalhaEmbeddingSemRetentar_quandoCorpoDaRespostaEIlegivel() {
+		servidor.expect(times(1), requestTo(URL))
+				.andRespond(withSuccess("isto não é json", MediaType.APPLICATION_JSON));
+
+		assertThatThrownBy(() -> modelo.embed("pergunta"))
+				.isInstanceOf(FalhaEmbeddingException.class)
+				.message().doesNotContain("isto não é json");
+		servidor.verify();
+	}
+
+	@Test
 	@DisplayName("T49 429 é retentado e a segunda requisição devolve o vetor")
 	void deveDevolverVetor_quando429SeguidoDeSucesso() {
 		servidor.expect(times(1), requestTo(URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
