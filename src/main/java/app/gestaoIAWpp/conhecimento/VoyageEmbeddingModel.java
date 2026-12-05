@@ -11,17 +11,22 @@ import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.embedding.EmbeddingRequest;
 import org.springframework.ai.embedding.EmbeddingResponse;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.retry.RetryPolicy;
+import org.springframework.core.retry.RetryTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientResponseException;
 
 /**
  * {@link EmbeddingModel} sobre a API REST da Voyage AI. Só {@link #embed(String)} usa {@code input_type=query};
  * todos os outros caminhos usam {@code document}. Erro HTTP ou de rede vira {@link FalhaEmbeddingException} com
- * o código HTTP, nunca com a chave nem o corpo da resposta. Sem retentativa e sem timeout por enquanto.
+ * o código HTTP, nunca com a chave nem o corpo da resposta. Retenta HTTP 429, 5xx e erro de I/O até
+ * {@code retentativas} vezes, com a espera inicial multiplicada por 3 a cada tentativa; os demais erros HTTP (4xx) e
+ * a resposta incoerente não são retentados. Sem timeout por enquanto.
  */
 @Component
 class VoyageEmbeddingModel implements EmbeddingModel {
@@ -31,6 +36,7 @@ class VoyageEmbeddingModel implements EmbeddingModel {
 
     private final ConhecimentoProperties.Embedding configuracao;
     private final RestClient cliente;
+    private final RetryTemplate retentativas;
 
     /** O {@code RestClient.Builder} autoconfigurado não é garantido no classpath, então o builder é criado aqui. */
     @Autowired
@@ -44,6 +50,23 @@ class VoyageEmbeddingModel implements EmbeddingModel {
                 .baseUrl(configuracao.url())
                 .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + configuracao.apiKey())
                 .build();
+        this.retentativas = new RetryTemplate(politica(configuracao));
+    }
+
+    static RetryPolicy politica(ConhecimentoProperties.Embedding configuracao) {
+        return RetryPolicy.builder()
+                .maxRetries(configuracao.retentativas())
+                .delay(configuracao.esperaInicial())
+                .multiplier(3)
+                .predicate(VoyageEmbeddingModel::retentavel)
+                .build();
+    }
+
+    static boolean retentavel(Throwable erro) {
+        if (erro instanceof RestClientResponseException resposta) {
+            return resposta.getStatusCode().value() == 429 || resposta.getStatusCode().is5xxServerError();
+        }
+        return erro instanceof ResourceAccessException;
     }
 
     @Override
@@ -76,12 +99,12 @@ class VoyageEmbeddingModel implements EmbeddingModel {
                 "output_dimension", configuracao.dimensoes(),
                 "input_type", inputType);
         try {
-            RespostaVoyage resposta = cliente.post()
+            RespostaVoyage resposta = retentativas.invoke(() -> cliente.post()
                     .uri("/embeddings")
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(corpo)
                     .retrieve()
-                    .body(RespostaVoyage.class);
+                    .body(RespostaVoyage.class));
             return ordenar(resposta, textos.size());
         } catch (RestClientResponseException e) {
             throw new FalhaEmbeddingException("Voyage respondeu HTTP " + e.getStatusCode().value());
