@@ -193,7 +193,7 @@ class ConhecimentoServiceTest {
 
 		service.cadastrar(EMPRESA, new NovoDocumento("Frete", "a".repeat(20_000), OrigemDocumento.TEXTO));
 
-		assertThat(documentosAdicionados()).hasSize(1);
+		assertThat(documentosAdicionados()).hasSize(10);
 	}
 
 	@Test

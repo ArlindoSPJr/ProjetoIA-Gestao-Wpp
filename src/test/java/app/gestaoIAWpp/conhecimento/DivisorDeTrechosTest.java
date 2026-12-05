@@ -237,6 +237,103 @@ class DivisorDeTrechosTest {
 				new TrechoDividido(1, "A", "Doc > A\n\ntexto depois"));
 	}
 
+	private static String frase(int tamanho) {
+		return p('x', tamanho - 1) + ".";
+	}
+
+	private static String paragrafoDe3000() {
+		return (frase(100) + " ").repeat(29) + frase(71);
+	}
+
+	@Test
+	@DisplayName("T31 parágrafo único acima do limite é cortado em fim de frase")
+	void deveCortarEmFimDeFrase_quandoParagrafoUnicoPassaDoLimite() {
+		String paragrafo = paragrafoDe3000();
+
+		List<TrechoDividido> trechos = divisor.dividir("Doc", "# A\n" + paragrafo, LIMITE);
+
+		assertThat(paragrafo).hasSize(3000);
+		assertThat(trechos).hasSize(2).allSatisfy(t -> {
+			assertThat(t.secao()).isEqualTo("A");
+			assertThat(t.texto()).startsWith("Doc > A\n\n").endsWith(".");
+		});
+		assertThat(trechos).extracting(t -> t.texto().substring("Doc > A\n\n".length()))
+				.allSatisfy(peca -> assertThat(peca.length()).isLessThanOrEqualTo(LIMITE))
+				.satisfies(pecas -> assertThat(String.join(" ", pecas)).isEqualTo(paragrafo));
+	}
+
+	@Test
+	@DisplayName("T31 parágrafo sem fim de frase é cortado exatamente no limite")
+	void deveCortarNoLimite_quandoNaoHaFimDeFraseDentroDoLimite() {
+		assertThat(divisor.dividir("Doc", "# A\n" + p('x', 3000), LIMITE)).containsExactly(
+				new TrechoDividido(0, "A", "Doc > A\n\n" + p('x', 2000)),
+				new TrechoDividido(1, "A", "Doc > A\n\n" + p('x', 1000)));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {".", "?", "!"})
+	@DisplayName("T31 ponto, interrogação e exclamação seguidos de espaço são fim de frase")
+	void deveCortarDepoisDaPontuacao_quandoEFimDeFrase(String pontuacao) {
+		assertThat(divisor.dividir("Doc", "# A\nabcdefgh" + pontuacao + " ijklmnop", 10)).containsExactly(
+				new TrechoDividido(0, "A", "Doc > A\n\nabcdefgh" + pontuacao),
+				new TrechoDividido(1, "A", "Doc > A\n\nijklmnop"));
+	}
+
+	@Test
+	@DisplayName("T31 peça com exatamente o limite é aceita quando o fim de frase está na última posição")
+	void deveAceitarPecaDoTamanhoDoLimite_quandoFimDeFraseEstaNaUltimaPosicao() {
+		assertThat(divisor.dividir("Doc", "# A\nabcdefghi. jklmno", 10)).containsExactly(
+				new TrechoDividido(0, "A", "Doc > A\n\nabcdefghi."),
+				new TrechoDividido(1, "A", "Doc > A\n\njklmno"));
+	}
+
+	@Test
+	@DisplayName("T31 fim de frase uma posição além do limite não é usado")
+	void deveCortarNoLimite_quandoOFimDeFraseFicaUmaPosicaoAlemDoLimite() {
+		assertThat(divisor.dividir("Doc", "# A\nabcdefghij. klm", 10)).containsExactly(
+				new TrechoDividido(0, "A", "Doc > A\n\nabcdefghij"),
+				new TrechoDividido(1, "A", "Doc > A\n\n. klm"));
+	}
+
+	@Test
+	@DisplayName("T31 pontuação sem espaço seguinte não é fim de frase")
+	void deveIgnorarPontoSemEspacoSeguinte() {
+		assertThat(divisor.dividir("Doc", "# A\na.b.c.d.e.f.g.h", 5)).containsExactly(
+				new TrechoDividido(0, "A", "Doc > A\n\na.b.c"),
+				new TrechoDividido(1, "A", "Doc > A\n\n.d.e."),
+				new TrechoDividido(2, "A", "Doc > A\n\nf.g.h"));
+	}
+
+	@Test
+	@DisplayName("T31 corte no limite apara o espaço no fim da peça")
+	void deveAparar_quandoOCorteNoLimiteTerminaEmEspaco() {
+		assertThat(divisor.dividir("Doc", "# A\naaaaa bbbbb", 6)).containsExactly(
+				new TrechoDividido(0, "A", "Doc > A\n\naaaaa"),
+				new TrechoDividido(1, "A", "Doc > A\n\nbbbbb"));
+	}
+
+	@Test
+	@DisplayName("T31 a sobra curta do parágrafo cortado é agrupada com o próximo parágrafo")
+	void deveJuntarSobraDoParagrafoLongoComOProximo_quandoCabe() {
+		String texto = "# A\n" + p('a', 19) + ". " + p('b', 9) + ".\n\ncc";
+
+		assertThat(divisor.dividir("Doc", texto, 30)).containsExactly(
+				new TrechoDividido(0, "A", "Doc > A\n\n" + p('a', 19) + "."),
+				new TrechoDividido(1, "A", "Doc > A\n\n" + p('b', 9) + ".\n\ncc"));
+	}
+
+	@Test
+	@DisplayName("T31 tabela acima do limite não é cortada quando um parágrafo longo da mesma seção é")
+	void deveManterTabelaInteira_quandoParagrafoLongoDaMesmaSecaoECortado() {
+		String tabela = tabela(25, 96);
+		String texto = "# A\n" + paragrafoDe3000() + "\n\n" + tabela;
+
+		List<TrechoDividido> trechos = divisor.dividir("Doc", texto, LIMITE);
+
+		assertThat(trechos).hasSize(3);
+		assertThat(trechos.get(2)).isEqualTo(new TrechoDividido(2, "A", "Doc > A\n\n" + tabela));
+	}
+
 	@ParameterizedTest
 	@ValueSource(ints = {0, -1})
 	@DisplayName("O limite de caracteres precisa ser maior que zero")
