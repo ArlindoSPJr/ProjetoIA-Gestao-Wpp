@@ -282,9 +282,18 @@ class DivisorDeTrechosTest {
 	@Test
 	@DisplayName("T31 peça com exatamente o limite é aceita quando o fim de frase está na última posição")
 	void deveAceitarPecaDoTamanhoDoLimite_quandoFimDeFraseEstaNaUltimaPosicao() {
-		assertThat(divisor.dividir("Doc", "# A\nabcdefghi. jklmno", 10)).containsExactly(
-				new TrechoDividido(0, "A", "Doc > A\n\nabcdefghi."),
+		assertThat(divisor.dividir("Doc", "# A\nabc. efgh. jklmno", 10)).containsExactly(
+				new TrechoDividido(0, "A", "Doc > A\n\nabc. efgh."),
 				new TrechoDividido(1, "A", "Doc > A\n\njklmno"));
+	}
+
+	@Test
+	@DisplayName("T31 fim de frase na segunda posição do parágrafo é aceito")
+	void deveCortarNaPrimeiraPosicao_quandoOParagrafoComecaPorFimDeFrase() {
+		assertThat(divisor.dividir("Doc", "# A\n. bbbbbbbb", 5)).containsExactly(
+				new TrechoDividido(0, "A", "Doc > A\n\n."),
+				new TrechoDividido(1, "A", "Doc > A\n\nbbbbb"),
+				new TrechoDividido(2, "A", "Doc > A\n\nbbb"));
 	}
 
 	@Test
