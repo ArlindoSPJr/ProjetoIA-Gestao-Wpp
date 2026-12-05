@@ -10,15 +10,23 @@ import org.springframework.stereotype.Component;
 
 /**
  * Divide o Markdown de um documento em uma seção por título (RN07 itens 1 a 3): cada seção com conteúdo vira um
- * trecho, cujo texto leva o prefixo da RN08. Função pura, sem estado.
+ * trecho, cujo texto leva o prefixo da RN08. A seção cujo conteúdo passa do limite de caracteres é subdividida em
+ * grupos de parágrafos que cabem no limite (RN07 itens 4 e 5), cada grupo com o mesmo prefixo. Função pura, sem estado.
  */
 @Component
 class DivisorDeTrechos {
 
     static final Pattern TITULO = Pattern.compile("^(#{1,6}) +(\\S.*)$");
     private static final int NIVEIS = 6;
+    private static final String SEPARADOR = "\n\n";
 
-    List<TrechoDividido> dividir(String titulo, String texto) {
+    private record Bloco(String texto, boolean tabela) {
+    }
+
+    List<TrechoDividido> dividir(String titulo, String texto, int maxCaracteres) {
+        if (maxCaracteres < 1) {
+            throw new IllegalArgumentException("O limite de caracteres do trecho deve ser maior que zero.");
+        }
         List<TrechoDividido> trechos = new ArrayList<>();
         String[] titulos = new String[NIVEIS];
         List<String> linhas = new ArrayList<>();
@@ -26,7 +34,7 @@ class DivisorDeTrechos {
         for (String linha : texto.split("\\R")) {
             Matcher tituloDeSecao = TITULO.matcher(linha);
             if (tituloDeSecao.matches()) {
-                fecharSecao(titulo, secao, linhas, trechos);
+                fecharSecao(titulo, secao, linhas, maxCaracteres, trechos);
                 linhas.clear();
                 registrarTitulo(titulos, tituloDeSecao.group(1).length(), tituloDeSecao.group(2).strip());
                 secao = caminho(titulos);
@@ -34,7 +42,7 @@ class DivisorDeTrechos {
                 linhas.add(linha);
             }
         }
-        fecharSecao(titulo, secao, linhas, trechos);
+        fecharSecao(titulo, secao, linhas, maxCaracteres, trechos);
         return trechos;
     }
 
@@ -47,12 +55,63 @@ class DivisorDeTrechos {
         return Arrays.stream(titulos).filter(Objects::nonNull).reduce((pai, filho) -> pai + " > " + filho).orElse("");
     }
 
-    private static void fecharSecao(String titulo, String secao, List<String> linhas, List<TrechoDividido> trechos) {
+    private static void fecharSecao(
+            String titulo, String secao, List<String> linhas, int max, List<TrechoDividido> trechos) {
         String conteudo = String.join("\n", linhas).strip();
         if (conteudo.isEmpty()) {
             return;
         }
         String prefixo = secao.isEmpty() ? titulo : titulo + " > " + secao;
-        trechos.add(new TrechoDividido(trechos.size(), secao, prefixo + "\n\n" + conteudo));
+        for (String grupo : grupos(conteudo, max)) {
+            trechos.add(new TrechoDividido(trechos.size(), secao, prefixo + SEPARADOR + grupo));
+        }
+    }
+
+    private static List<String> grupos(String conteudo, int max) {
+        if (conteudo.length() <= max) {
+            return List.of(conteudo);
+        }
+        return agrupar(blocos(conteudo).stream().map(Bloco::texto).toList(), max);
+    }
+
+    private static List<Bloco> blocos(String conteudo) {
+        List<Bloco> blocos = new ArrayList<>();
+        List<String> atual = new ArrayList<>();
+        for (String linha : conteudo.split("\\R")) {
+            if (linha.isBlank()) {
+                fecharBloco(atual, blocos);
+            } else {
+                atual.add(linha);
+            }
+        }
+        fecharBloco(atual, blocos);
+        return blocos;
+    }
+
+    private static void fecharBloco(List<String> linhas, List<Bloco> blocos) {
+        if (linhas.isEmpty()) {
+            return;
+        }
+        blocos.add(new Bloco(String.join("\n", linhas).strip(), false));
+        linhas.clear();
+    }
+
+    private static List<String> agrupar(List<String> partes, int max) {
+        List<String> grupos = new ArrayList<>();
+        StringBuilder grupo = new StringBuilder();
+        for (String parte : partes) {
+            if (grupo.isEmpty()) {
+                grupo.append(parte);
+            } else if (grupo.length() + SEPARADOR.length() + parte.length() <= max) {
+                grupo.append(SEPARADOR).append(parte);
+            } else {
+                grupos.add(grupo.toString());
+                grupo = new StringBuilder(parte);
+            }
+        }
+        if (!grupo.isEmpty()) {
+            grupos.add(grupo.toString());
+        }
+        return grupos;
     }
 }
