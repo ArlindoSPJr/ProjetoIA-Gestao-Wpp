@@ -110,6 +110,25 @@ class ConhecimentoServiceTest {
 	}
 
 	@Test
+	@DisplayName("T29 subdivide a seção com o limite de caracteres das propriedades")
+	void deveSubdividirComOLimiteDasPropriedades_quandoSecaoPassaDoMaximoConfigurado() {
+		ConhecimentoProperties padrao = ConhecimentoTeste.propriedades();
+		ConhecimentoProperties propriedades = new ConhecimentoProperties(
+				padrao.extracao(), new ConhecimentoProperties.Trecho(20), padrao.busca(), padrao.embedding());
+		service = new ConhecimentoService(
+				repository, vectorStore, new DivisorDeTrechos(), propriedades, extrator, new VerificadorDeEstruturacao());
+		idGeradoNoSave();
+		String texto = "# A\n" + "a".repeat(9) + "\n\n" + "b".repeat(9) + "\n\n" + "c".repeat(9);
+
+		service.cadastrar(EMPRESA, new NovoDocumento("Doc", texto, OrigemDocumento.TEXTO));
+
+		List<Document> trechos = documentosAdicionados();
+		assertThat(trechos).hasSize(2);
+		assertThat(trechos).extracting(trecho -> trecho.getMetadata().get("ordem")).containsExactly(0, 1);
+		assertThat(trechos).extracting(trecho -> trecho.getMetadata().get("secao")).containsExactly("A", "A");
+	}
+
+	@Test
 	@DisplayName("T23 grava o título aparado e usa o aparado nos trechos")
 	void deveGravarTituloAparado_quandoTituloTemEspacosNasBordas() {
 		idGeradoNoSave();
@@ -174,7 +193,7 @@ class ConhecimentoServiceTest {
 
 		service.cadastrar(EMPRESA, new NovoDocumento("Frete", "a".repeat(20_000), OrigemDocumento.TEXTO));
 
-		assertThat(documentosAdicionados()).hasSize(1);
+		assertThat(documentosAdicionados()).hasSize(10);
 	}
 
 	@Test

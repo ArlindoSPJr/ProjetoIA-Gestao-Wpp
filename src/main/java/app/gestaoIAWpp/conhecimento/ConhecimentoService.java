@@ -83,7 +83,7 @@ public class ConhecimentoService {
             throw new DocumentoInvalidoException("A origem é obrigatória.");
         }
         validarTexto(novo.texto());
-        List<TrechoDividido> trechos = divisor.dividir(titulo, novo.texto());
+        List<TrechoDividido> trechos = divisor.dividir(titulo, novo.texto(), propriedades.trecho().maxCaracteres());
         if (trechos.isEmpty()) {
             throw new DocumentoInvalidoException("O texto não tem conteúdo além dos títulos.");
         }
