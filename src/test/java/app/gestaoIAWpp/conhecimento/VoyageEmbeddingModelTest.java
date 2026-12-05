@@ -2,22 +2,35 @@ package app.gestaoIAWpp.conhecimento;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.ExpectedCount.times;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
-import static org.springframework.test.web.client.ExpectedCount.times;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.SocketTimeoutException;
+import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -243,6 +256,79 @@ class VoyageEmbeddingModelTest {
 
 		assertThat(vetor[0]).isEqualTo(0.6f);
 		servidor.verify();
+	}
+
+	@Test
+	@DisplayName("T52 (mock) timeout de leitura seguido de sucesso devolve o vetor")
+	void deveDevolverVetor_quandoTimeoutDeLeituraSeguidoDeSucesso() {
+		servidor.expect(times(1), requestTo(URL))
+				.andRespond(request -> {
+					throw new SocketTimeoutException("Read timed out");
+				});
+		servidor.expect(times(1), requestTo(URL))
+				.andRespond(withSuccess(resposta(item(0, 1024, 0.8)), MediaType.APPLICATION_JSON));
+
+		float[] vetor = modelo.embed("pergunta");
+
+		assertThat(vetor[0]).isEqualTo(0.8f);
+		servidor.verify();
+	}
+
+	@Test
+	@Timeout(10)
+	@DisplayName("T52 primeira resposta estoura o timeout de leitura e a segunda devolve o vetor")
+	void deveDevolverVetor_quandoPrimeiraRespostaEstouraTimeoutDeLeitura() throws IOException {
+		CountDownLatch seguraPrimeira = new CountDownLatch(1);
+		AtomicInteger requisicoes = new AtomicInteger();
+		ExecutorService executor = Executors.newCachedThreadPool();
+		HttpServer servidorReal = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+		servidorReal.setExecutor(executor);
+		servidorReal.createContext("/v1/embeddings", troca -> {
+			try (troca) {
+				troca.getRequestBody().readAllBytes();
+				if (requisicoes.incrementAndGet() == 1) {
+					segurar(seguraPrimeira);
+					return;
+				}
+				byte[] corpo = resposta(item(0, 1024, 0.7)).getBytes(StandardCharsets.UTF_8);
+				troca.getResponseHeaders().add("Content-Type", "application/json");
+				troca.sendResponseHeaders(200, corpo.length);
+				troca.getResponseBody().write(corpo);
+			} catch (IOException e) {
+				// o cliente já desistiu da primeira requisição ao estourar o timeout de leitura
+			}
+		});
+		servidorReal.start();
+		try {
+			int porta = servidorReal.getAddress().getPort();
+			VoyageEmbeddingModel modeloReal = new VoyageEmbeddingModel(ConhecimentoTeste.propriedades(
+					"http://localhost:" + porta + "/v1", 1, Duration.ofMillis(200)));
+
+			float[] vetor = modeloReal.embed("pergunta");
+
+			assertThat(vetor[0]).isEqualTo(0.7f);
+			assertThat(requisicoes).hasValue(2);
+		} finally {
+			seguraPrimeira.countDown();
+			servidorReal.stop(0);
+			executor.shutdownNow();
+		}
+	}
+
+	private static void segurar(CountDownLatch trava) {
+		try {
+			trava.await(10, TimeUnit.SECONDS);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+	}
+
+	@Test
+	@DisplayName("timeout de conexão do cliente HTTP vem da configuração")
+	void deveConfigurarTimeoutDeConexao_quandoCriaClienteHttp() {
+		HttpClient cliente = VoyageEmbeddingModel.clienteHttp(ConhecimentoTeste.propriedades().embedding());
+
+		assertThat(cliente.connectTimeout()).isEqualTo(Optional.of(Duration.ofSeconds(2)));
 	}
 
 	@Test
