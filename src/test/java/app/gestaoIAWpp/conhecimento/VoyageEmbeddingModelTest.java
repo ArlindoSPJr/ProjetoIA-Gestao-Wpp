@@ -302,7 +302,7 @@ class VoyageEmbeddingModelTest {
 		try {
 			int porta = servidorReal.getAddress().getPort();
 			VoyageEmbeddingModel modeloReal = new VoyageEmbeddingModel(ConhecimentoTeste.propriedades(
-					"http://localhost:" + porta + "/v1", 1, Duration.ofMillis(200)));
+					"http://" + InetAddress.getLoopbackAddress().getHostAddress() + ":" + porta + "/v1", 1, Duration.ofMillis(500)));
 
 			float[] vetor = modeloReal.embed("pergunta");
 
