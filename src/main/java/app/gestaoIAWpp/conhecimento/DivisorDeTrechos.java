@@ -78,9 +78,10 @@ class DivisorDeTrechos {
         List<Bloco> blocos = new ArrayList<>();
         List<String> atual = new ArrayList<>();
         for (String linha : conteudo.split("\\R")) {
-            if (linha.isBlank()) {
+            if (linha.isBlank() || mudouDeTipo(atual, linha)) {
                 fecharBloco(atual, blocos);
-            } else {
+            }
+            if (!linha.isBlank()) {
                 atual.add(linha);
             }
         }
@@ -88,11 +89,19 @@ class DivisorDeTrechos {
         return blocos;
     }
 
+    private static boolean ehLinhaDeTabela(String linha) {
+        return linha.startsWith("|");
+    }
+
+    private static boolean mudouDeTipo(List<String> bloco, String linha) {
+        return !bloco.isEmpty() && ehLinhaDeTabela(bloco.get(0)) != ehLinhaDeTabela(linha);
+    }
+
     private static void fecharBloco(List<String> linhas, List<Bloco> blocos) {
         if (linhas.isEmpty()) {
             return;
         }
-        blocos.add(new Bloco(String.join("\n", linhas).strip(), false));
+        blocos.add(new Bloco(String.join("\n", linhas).strip(), ehLinhaDeTabela(linhas.get(0))));
         linhas.clear();
     }
 

@@ -185,6 +185,68 @@ class DivisorDeTrechosTest {
 				new TrechoDividido(2, "B", "Doc > B\n\ncurta"));
 	}
 
+	@Test
+	@DisplayName("T29 conteúdo com exatamente o limite e separador não canônico fica intacto em um trecho")
+	void deveManterTextoOriginal_quandoConteudoTemExatamenteOLimiteComSeparadorNaoCanonico() {
+		String conteudo = p('a', 9) + "\n\n\n" + p('b', 8);
+
+		assertThat(divisor.dividir("Doc", "# A\n" + conteudo, 20))
+				.containsExactly(new TrechoDividido(0, "A", "Doc > A\n\n" + conteudo));
+	}
+
+	@Test
+	@DisplayName("O limite de um caractere é aceito")
+	void deveAceitarLimiteDeUmCaractere() {
+		assertThat(divisor.dividir("Doc", "# A\nx", 1))
+				.containsExactly(new TrechoDividido(0, "A", "Doc > A\n\nx"));
+	}
+
+	private static String tabela(int linhas, int colunas) {
+		return ("| " + p('x', colunas) + " |\n").repeat(linhas).strip();
+	}
+
+	@Test
+	@DisplayName("T30 tabela acima do limite fica inteira em um trecho")
+	void deveGerarUmTrechoInteiro_quandoTabelaTem2500Caracteres() {
+		String tabela = tabela(25, 96);
+
+		assertThat(tabela).hasSize(2524);
+		assertThat(divisor.dividir("Doc", "# A\n" + tabela, LIMITE))
+				.containsExactly(new TrechoDividido(0, "A", "Doc > A\n\n" + tabela));
+	}
+
+	@Test
+	@DisplayName("T30 tabela acima do limite entre parágrafos fica em um trecho só dela")
+	void deveManterTabelaInteiraEmSeuProprioTrecho_quandoEstaEntreParagrafos() {
+		String tabela = tabela(25, 96);
+		String texto = "# A\n" + p('a', 1500) + "\n\n" + tabela + "\n\n" + p('b', 1500);
+
+		assertThat(divisor.dividir("Doc", texto, LIMITE)).containsExactly(
+				new TrechoDividido(0, "A", "Doc > A\n\n" + p('a', 1500)),
+				new TrechoDividido(1, "A", "Doc > A\n\n" + tabela),
+				new TrechoDividido(2, "A", "Doc > A\n\n" + p('b', 1500)));
+	}
+
+	@Test
+	@DisplayName("T30 tabela pequena é juntada aos parágrafos quando cabe no limite")
+	void deveJuntarTabelaPequenaComParagrafos_quandoCabeNoLimite() {
+		String tabela = tabela(3, 5);
+		String texto = "# A\n" + p('a', 20) + "\n\n" + tabela + "\n\n" + p('b', 20);
+
+		assertThat(divisor.dividir("Doc", texto, 100)).containsExactly(
+				new TrechoDividido(0, "A", "Doc > A\n\n" + p('a', 20) + "\n\n" + tabela + "\n\n" + p('b', 20)));
+	}
+
+	@Test
+	@DisplayName("T30 tabela colada no parágrafo, sem linha em branco, é bloco separado")
+	void deveSepararTabelaDoParagrafo_quandoNaoHaLinhaEmBrancoEntreEles() {
+		String texto = "# A\ntexto antes\n| a |\n| b |\ntexto depois";
+
+		assertThat(divisor.dividir("Doc", texto, 30)).containsExactly(
+				new TrechoDividido(0, "A", "Doc > A\n\ntexto antes\n\n| a |\n| b |"),
+				new TrechoDividido(1, "A", "Doc > A\n\ntexto depois"));
+	}
+
 	@ParameterizedTest
 	@ValueSource(ints = {0, -1})
 	@DisplayName("O limite de caracteres precisa ser maior que zero")
