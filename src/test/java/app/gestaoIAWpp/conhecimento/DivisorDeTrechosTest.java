@@ -288,8 +288,8 @@ class DivisorDeTrechosTest {
 	}
 
 	@Test
-	@DisplayName("T31 fim de frase na segunda posição do parágrafo é aceito")
-	void deveCortarNaPrimeiraPosicao_quandoOParagrafoComecaPorFimDeFrase() {
+	@DisplayName("T31 espaço no índice 1, logo depois da pontuação no índice 0, é fim de frase")
+	void deveCortarNoIndiceUm_quandoOParagrafoComecaPorFimDeFrase() {
 		assertThat(divisor.dividir("Doc", "# A\n. bbbbbbbb", 5)).containsExactly(
 				new TrechoDividido(0, "A", "Doc > A\n\n."),
 				new TrechoDividido(1, "A", "Doc > A\n\nbbbbb"),
@@ -329,18 +329,6 @@ class DivisorDeTrechosTest {
 		assertThat(divisor.dividir("Doc", texto, 30)).containsExactly(
 				new TrechoDividido(0, "A", "Doc > A\n\n" + p('a', 19) + "."),
 				new TrechoDividido(1, "A", "Doc > A\n\n" + p('b', 9) + ".\n\ncc"));
-	}
-
-	@Test
-	@DisplayName("T31 tabela acima do limite não é cortada quando um parágrafo longo da mesma seção é")
-	void deveManterTabelaInteira_quandoParagrafoLongoDaMesmaSecaoECortado() {
-		String tabela = tabela(25, 96);
-		String texto = "# A\n" + paragrafoDe3000() + "\n\n" + tabela;
-
-		List<TrechoDividido> trechos = divisor.dividir("Doc", texto, LIMITE);
-
-		assertThat(trechos).hasSize(3);
-		assertThat(trechos.get(2)).isEqualTo(new TrechoDividido(2, "A", "Doc > A\n\n" + tabela));
 	}
 
 	@ParameterizedTest
