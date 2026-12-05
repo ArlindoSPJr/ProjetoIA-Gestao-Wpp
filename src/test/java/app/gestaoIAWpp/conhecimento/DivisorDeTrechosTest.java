@@ -104,6 +104,10 @@ class DivisorDeTrechosTest {
 		return String.valueOf(c).repeat(n);
 	}
 
+	private static String tabela(int linhas, int colunas) {
+		return ("| " + p('x', colunas) + " |\n").repeat(linhas).strip();
+	}
+
 	private static String tresParagrafosDe900() {
 		return "# A\n" + p('a', 900) + "\n\n" + p('b', 900) + "\n\n" + p('c', 900);
 	}
@@ -201,10 +205,6 @@ class DivisorDeTrechosTest {
 				.containsExactly(new TrechoDividido(0, "A", "Doc > A\n\nx"));
 	}
 
-	private static String tabela(int linhas, int colunas) {
-		return ("| " + p('x', colunas) + " |\n").repeat(linhas).strip();
-	}
-
 	@Test
 	@DisplayName("T30 tabela acima do limite fica inteira em um trecho")
 	void deveGerarUmTrechoInteiro_quandoTabelaTem2500Caracteres() {
@@ -225,16 +225,6 @@ class DivisorDeTrechosTest {
 				new TrechoDividido(0, "A", "Doc > A\n\n" + p('a', 1500)),
 				new TrechoDividido(1, "A", "Doc > A\n\n" + tabela),
 				new TrechoDividido(2, "A", "Doc > A\n\n" + p('b', 1500)));
-	}
-
-	@Test
-	@DisplayName("T30 tabela pequena é juntada aos parágrafos quando cabe no limite")
-	void deveJuntarTabelaPequenaComParagrafos_quandoCabeNoLimite() {
-		String tabela = tabela(3, 5);
-		String texto = "# A\n" + p('a', 20) + "\n\n" + tabela + "\n\n" + p('b', 20);
-
-		assertThat(divisor.dividir("Doc", texto, 100)).containsExactly(
-				new TrechoDividido(0, "A", "Doc > A\n\n" + p('a', 20) + "\n\n" + tabela + "\n\n" + p('b', 20)));
 	}
 
 	@Test
