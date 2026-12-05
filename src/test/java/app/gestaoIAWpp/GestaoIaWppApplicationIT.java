@@ -43,15 +43,18 @@ class GestaoIaWppApplicationIT {
 	}
 
 	@Test
-	void registryTemAsCincoToolsComProdutoAntesDeCarrinho() {
+	void registryTemAsSeisToolsNaOrdemProdutoCarrinhoConhecimento() {
 		List<String> nomes = Arrays.stream(contexto.getBean(ToolRegistry.class).callbacks())
 				.map(ToolCallback::getToolDefinition).map(d -> d.name()).toList();
 		assertThat(nomes).containsExactlyInAnyOrder("consultar_produto", "consultar_estoque",
-				"adicionar_ao_carrinho", "remover_do_carrinho", "ver_carrinho");
+				"adicionar_ao_carrinho", "remover_do_carrinho", "ver_carrinho", "consultar_base_conhecimento");
 		for (String produto : List.of("consultar_produto", "consultar_estoque")) {
 			for (String carrinho : List.of("adicionar_ao_carrinho", "remover_do_carrinho", "ver_carrinho")) {
 				assertThat(nomes.indexOf(produto)).isLessThan(nomes.indexOf(carrinho));
 			}
+		}
+		for (String carrinho : List.of("adicionar_ao_carrinho", "remover_do_carrinho", "ver_carrinho")) {
+			assertThat(nomes.indexOf(carrinho)).isLessThan(nomes.indexOf("consultar_base_conhecimento"));
 		}
 	}
 
