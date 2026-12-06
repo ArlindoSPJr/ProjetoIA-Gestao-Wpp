@@ -14,6 +14,11 @@ spring:
       maximum-pool-size: 5
       # A extensão vector fica no schema extensions (Supabase); o operador <=> do PgVectorStore a encontra pelo search_path.
       connection-init-sql: SET search_path TO public, extensions
+  servlet:
+    multipart:
+      # O arquivo pode ter 10 MB; o request leva 1 MB a mais porque o multipart acrescenta boundary e cabeçalhos ao corpo.
+      max-file-size: 10MB
+      max-request-size: 11MB
   jpa:
     hibernate:
       ddl-auto: validate
