@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -23,6 +24,9 @@ import app.gestaoIAWpp.carrinho.CarrinhoService;
 import app.gestaoIAWpp.carrinho.ItemCarrinhoResumo;
 import app.gestaoIAWpp.cliente.ClienteResumo;
 import app.gestaoIAWpp.cliente.ClienteService;
+import app.gestaoIAWpp.conhecimento.ArquivoEnviado;
+import app.gestaoIAWpp.conhecimento.ConhecimentoService;
+import app.gestaoIAWpp.conhecimento.TextoPreparado;
 import app.gestaoIAWpp.empresa.NumeroNaoCadastradoException;
 import app.gestaoIAWpp.empresa.NumeroWhatsappService;
 import app.gestaoIAWpp.produto.ProdutoService;
@@ -36,6 +40,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -49,6 +54,7 @@ class SimuladorControllerTest {
     @MockitoBean CarrinhoService carrinho;
     @MockitoBean ProdutoService produtos;
     @MockitoBean ClienteService clientes;
+    @MockitoBean ConhecimentoService conhecimento;
 
     @Test
     @DisplayName("T23 telefone formatado vira só dígitos e o user_id leva o prefixo BR.SIM")
@@ -178,5 +184,46 @@ class SimuladorControllerTest {
         mvc.perform(post("/api/simulador/mensagens").contentType(MediaType.APPLICATION_JSON).content("{"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.erro").value("Requisição inválida."));
+    }
+
+    @Test
+    @DisplayName("T54 arquivo enviado por multipart devolve o texto preparado sem aviso")
+    void deveRetornar200ComTextoEAviso_quandoArquivoEnviadoPorMultipart() throws Exception {
+        byte[] bytes = "%PDF-conteudo".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        when(conhecimento.prepararArquivo(new ArquivoEnviado(bytes))).thenReturn(new TextoPreparado("# Trocas", null));
+        mvc.perform(multipart("/api/simulador/conhecimento/extracoes")
+                        .file(new MockMultipartFile("arquivo", "a.pdf", "application/pdf", bytes)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.texto").value("# Trocas"))
+                .andExpect(jsonPath("$.aviso").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("T54 texto enviado por JSON devolve o texto preparado com o aviso do serviço")
+    void deveRetornar200ComAviso_quandoTextoEnviadoPorJson() throws Exception {
+        String aviso = "Não consegui organizar o texto em seções. Revise antes de cadastrar.";
+        when(conhecimento.prepararTexto("Prazo de 7 dias")).thenReturn(new TextoPreparado("Prazo de 7 dias", aviso));
+        mvc.perform(post("/api/simulador/conhecimento/extracoes").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"texto\":\"Prazo de 7 dias\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.texto").value("Prazo de 7 dias"))
+                .andExpect(jsonPath("$.aviso").value(aviso));
+    }
+
+    @Test
+    void deveDelegarTextoNulo_quandoJsonSemTexto() throws Exception {
+        when(conhecimento.prepararTexto(null)).thenReturn(new TextoPreparado("", null));
+        mvc.perform(post("/api/simulador/conhecimento/extracoes").contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk());
+        verify(conhecimento).prepararTexto(null);
+    }
+
+    @Test
+    void deveRetornar400ComRequisicaoInvalida_quandoMultipartSemParteArquivo() throws Exception {
+        mvc.perform(multipart("/api/simulador/conhecimento/extracoes"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erro").value("Requisição inválida."));
+        verify(conhecimento, never()).prepararArquivo(any());
     }
 }

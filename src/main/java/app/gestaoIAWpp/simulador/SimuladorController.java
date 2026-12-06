@@ -6,14 +6,19 @@ import app.gestaoIAWpp.atendimento.AtendimentoService;
 import app.gestaoIAWpp.carrinho.CarrinhoResumo;
 import app.gestaoIAWpp.carrinho.CarrinhoService;
 import app.gestaoIAWpp.cliente.ClienteService;
+import app.gestaoIAWpp.conhecimento.ArquivoEnviado;
+import app.gestaoIAWpp.conhecimento.ConhecimentoService;
+import app.gestaoIAWpp.conhecimento.TextoPreparado;
 import app.gestaoIAWpp.empresa.NumeroWhatsappService;
 import app.gestaoIAWpp.produto.ProdutoService;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -24,6 +29,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 /** API que a página do simulador consome. Não tem regra de negócio: só traduz HTTP para os serviços. */
 @RestController
@@ -39,10 +46,12 @@ public class SimuladorController {
     private final AgenteAtendimento agente;
     private final CarrinhoService carrinho;
     private final ProdutoService produtos;
+    private final ConhecimentoService conhecimento;
 
     public SimuladorController(@Value("${simulador.phone-number-id}") String phoneNumberId,
             AtendimentoService atendimento, NumeroWhatsappService numeros, ClienteService clientes,
-            AgenteAtendimento agente, CarrinhoService carrinho, ProdutoService produtos) {
+            AgenteAtendimento agente, CarrinhoService carrinho, ProdutoService produtos,
+            ConhecimentoService conhecimento) {
         this.phoneNumberId = phoneNumberId;
         this.numeros = numeros;
         this.clientes = clientes;
@@ -50,6 +59,7 @@ public class SimuladorController {
         this.agente = agente;
         this.carrinho = carrinho;
         this.produtos = produtos;
+        this.conhecimento = conhecimento;
     }
 
     @PostMapping("/mensagens")
@@ -94,12 +104,23 @@ public class SimuladorController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping(path = "/conhecimento/extracoes", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public TextoPreparado prepararArquivo(@RequestParam("arquivo") MultipartFile arquivo) throws IOException {
+        return conhecimento.prepararArquivo(new ArquivoEnviado(arquivo.getBytes()));
+    }
+
+    @PostMapping(path = "/conhecimento/extracoes", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public TextoPreparado prepararTexto(@RequestBody PrepararTextoRequest request) {
+        return conhecimento.prepararTexto(request.texto());
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, String>> argumentoInvalido(IllegalArgumentException e) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("erro", e.getMessage()));
     }
 
-    @ExceptionHandler({MissingServletRequestParameterException.class, HttpMessageNotReadableException.class})
+    @ExceptionHandler({MissingServletRequestParameterException.class, MissingServletRequestPartException.class,
+            HttpMessageNotReadableException.class})
     public ResponseEntity<Map<String, String>> requisicaoInvalida() {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("erro", "Requisição inválida."));
     }
