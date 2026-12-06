@@ -1,5 +1,7 @@
 package app.gestaoIAWpp.simulador;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
@@ -12,6 +14,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -26,11 +29,18 @@ import app.gestaoIAWpp.carrinho.ItemCarrinhoResumo;
 import app.gestaoIAWpp.cliente.ClienteResumo;
 import app.gestaoIAWpp.cliente.ClienteService;
 import app.gestaoIAWpp.conhecimento.ArquivoEnviado;
+import app.gestaoIAWpp.conhecimento.ArquivoGrandeDemaisException;
 import app.gestaoIAWpp.conhecimento.ConhecimentoService;
+import app.gestaoIAWpp.conhecimento.DocumentoInvalidoException;
+import app.gestaoIAWpp.conhecimento.DocumentoNaoEncontradoException;
+import app.gestaoIAWpp.conhecimento.DocumentoNaoLidoException;
 import app.gestaoIAWpp.conhecimento.DocumentoResumo;
+import app.gestaoIAWpp.conhecimento.FalhaEmbeddingException;
 import app.gestaoIAWpp.conhecimento.NovoDocumento;
 import app.gestaoIAWpp.conhecimento.OrigemDocumento;
+import app.gestaoIAWpp.conhecimento.ServicoExternoIndisponivelException;
 import app.gestaoIAWpp.conhecimento.TextoPreparado;
+import app.gestaoIAWpp.conhecimento.TipoArquivoNaoSuportadoException;
 import app.gestaoIAWpp.empresa.NumeroNaoCadastradoException;
 import app.gestaoIAWpp.empresa.NumeroWhatsappService;
 import app.gestaoIAWpp.produto.ProdutoService;
@@ -40,8 +50,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
@@ -272,5 +286,45 @@ class SimuladorControllerTest {
         mvc.perform(delete("/api/simulador/conhecimento/documentos/{id}", id))
                 .andExpect(status().isNoContent());
         verify(conhecimento).apagar(empresa, id);
+    }
+
+    static Stream<Arguments> errosDeNegocioDaBase() {
+        return Stream.of(
+                Arguments.of(new DocumentoInvalidoException("O texto está vazio."), 400),
+                Arguments.of(new DocumentoNaoEncontradoException(), 404),
+                Arguments.of(new ArquivoGrandeDemaisException(), 413),
+                Arguments.of(new TipoArquivoNaoSuportadoException(), 415),
+                Arguments.of(new DocumentoNaoLidoException(), 422));
+    }
+
+    @ParameterizedTest
+    @MethodSource("errosDeNegocioDaBase")
+    @DisplayName("T55 cada erro de negócio da base vira o status da RN20 com a mensagem da exceção")
+    void deveRetornarStatusECorpoDeErro_quandoServicoLancaErroDeNegocio(RuntimeException erro, int status)
+            throws Exception {
+        when(conhecimento.prepararTexto(any())).thenThrow(erro);
+        mvc.perform(post("/api/simulador/conhecimento/extracoes").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"texto\":\"x\"}"))
+                .andExpect(status().is(status))
+                .andExpect(jsonPath("$.erro").value(erro.getMessage()));
+    }
+
+    static Stream<RuntimeException> falhasTecnicasDaBase() {
+        return Stream.of(
+                new ServicoExternoIndisponivelException(new RuntimeException("detalhe interno")),
+                new FalhaEmbeddingException("Voyage respondeu HTTP 401"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("falhasTecnicasDaBase")
+    @DisplayName("T57 falha técnica vira 503 com mensagem fixa, sem vazar o detalhe")
+    void deveRetornar503ComMensagemFixa_quandoFalhaTecnica(RuntimeException falha) throws Exception {
+        when(conhecimento.prepararTexto(any())).thenThrow(falha);
+        mvc.perform(post("/api/simulador/conhecimento/extracoes").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"texto\":\"x\"}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.erro").value("Serviço indisponível no momento. Tente de novo."))
+                .andExpect(content().string(not(containsString("detalhe interno"))))
+                .andExpect(content().string(not(containsString("401"))));
     }
 }
