@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -26,12 +27,16 @@ import app.gestaoIAWpp.cliente.ClienteResumo;
 import app.gestaoIAWpp.cliente.ClienteService;
 import app.gestaoIAWpp.conhecimento.ArquivoEnviado;
 import app.gestaoIAWpp.conhecimento.ConhecimentoService;
+import app.gestaoIAWpp.conhecimento.DocumentoResumo;
+import app.gestaoIAWpp.conhecimento.NovoDocumento;
+import app.gestaoIAWpp.conhecimento.OrigemDocumento;
 import app.gestaoIAWpp.conhecimento.TextoPreparado;
 import app.gestaoIAWpp.empresa.NumeroNaoCadastradoException;
 import app.gestaoIAWpp.empresa.NumeroWhatsappService;
 import app.gestaoIAWpp.produto.ProdutoService;
 import app.gestaoIAWpp.produto.VarianteResumo;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -225,5 +230,47 @@ class SimuladorControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.erro").value("Requisição inválida."));
         verify(conhecimento, never()).prepararArquivo(any());
+    }
+
+    @Test
+    @DisplayName("T54 cadastrar documento devolve 201 com o resumo, usando a empresa do número do simulador")
+    void deveRetornar201ComODocumento_quandoCadastra() throws Exception {
+        UUID empresa = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        when(numeros.empresaDoNumero("simulador-loja-demo")).thenReturn(empresa);
+        when(conhecimento.cadastrar(empresa, new NovoDocumento("Trocas", "# Prazo\n7 dias", OrigemDocumento.TEXTO)))
+                .thenReturn(new DocumentoResumo(id, "Trocas", OrigemDocumento.TEXTO, Instant.parse("2026-12-06T10:00:00Z")));
+        mvc.perform(post("/api/simulador/conhecimento/documentos").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"titulo\":\"Trocas\",\"texto\":\"# Prazo\\n7 dias\",\"origem\":\"TEXTO\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(id.toString()))
+                .andExpect(jsonPath("$.titulo").value("Trocas"))
+                .andExpect(jsonPath("$.origem").value("TEXTO"))
+                .andExpect(jsonPath("$.criadoEm").exists());
+    }
+
+    @Test
+    @DisplayName("T54 listar documentos devolve 200 com os documentos da empresa")
+    void deveRetornar200ComAListaDaEmpresa_quandoLista() throws Exception {
+        UUID empresa = UUID.randomUUID();
+        when(numeros.empresaDoNumero("simulador-loja-demo")).thenReturn(empresa);
+        when(conhecimento.listar(empresa)).thenReturn(List.of(
+                new DocumentoResumo(UUID.randomUUID(), "Trocas", OrigemDocumento.TEXTO, Instant.parse("2026-12-06T10:00:00Z")),
+                new DocumentoResumo(UUID.randomUUID(), "Frete", OrigemDocumento.PDF, Instant.parse("2026-12-06T11:00:00Z"))));
+        mvc.perform(get("/api/simulador/conhecimento/documentos"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].titulo").value("Trocas"));
+    }
+
+    @Test
+    @DisplayName("T54 apagar documento devolve 204 e apaga só da empresa do número do simulador")
+    void deveRetornar204EApagarDaEmpresa_quandoApaga() throws Exception {
+        UUID empresa = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        when(numeros.empresaDoNumero("simulador-loja-demo")).thenReturn(empresa);
+        mvc.perform(delete("/api/simulador/conhecimento/documentos/{id}", id))
+                .andExpect(status().isNoContent());
+        verify(conhecimento).apagar(empresa, id);
     }
 }

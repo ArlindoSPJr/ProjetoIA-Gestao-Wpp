@@ -8,6 +8,8 @@ import app.gestaoIAWpp.carrinho.CarrinhoService;
 import app.gestaoIAWpp.cliente.ClienteService;
 import app.gestaoIAWpp.conhecimento.ArquivoEnviado;
 import app.gestaoIAWpp.conhecimento.ConhecimentoService;
+import app.gestaoIAWpp.conhecimento.DocumentoResumo;
+import app.gestaoIAWpp.conhecimento.NovoDocumento;
 import app.gestaoIAWpp.conhecimento.TextoPreparado;
 import app.gestaoIAWpp.empresa.NumeroWhatsappService;
 import app.gestaoIAWpp.produto.ProdutoService;
@@ -22,12 +24,15 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
@@ -112,6 +117,23 @@ public class SimuladorController {
     @PostMapping(path = "/conhecimento/extracoes", consumes = MediaType.APPLICATION_JSON_VALUE)
     public TextoPreparado prepararTexto(@RequestBody PrepararTextoRequest request) {
         return conhecimento.prepararTexto(request.texto());
+    }
+
+    @PostMapping("/conhecimento/documentos")
+    @ResponseStatus(HttpStatus.CREATED)
+    public DocumentoResumo cadastrar(@RequestBody NovoDocumento novo) {
+        return conhecimento.cadastrar(numeros.empresaDoNumero(phoneNumberId), novo);
+    }
+
+    @GetMapping("/conhecimento/documentos")
+    public List<DocumentoResumo> listar() {
+        return conhecimento.listar(numeros.empresaDoNumero(phoneNumberId));
+    }
+
+    @DeleteMapping("/conhecimento/documentos/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void apagar(@PathVariable UUID id) {
+        conhecimento.apagar(numeros.empresaDoNumero(phoneNumberId), id);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
