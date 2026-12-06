@@ -53,7 +53,7 @@ class SimuladorUploadIT {
     @ImportAutoConfiguration({TomcatServletWebServerAutoConfiguration.class, DispatcherServletAutoConfiguration.class,
             WebMvcAutoConfiguration.class, MultipartAutoConfiguration.class,
             HttpMessageConvertersAutoConfiguration.class, JacksonAutoConfiguration.class})
-    @Import({SimuladorController.class, ConhecimentoExceptionHandler.class})
+    @Import(SimuladorController.class)
     static class App {
     }
 

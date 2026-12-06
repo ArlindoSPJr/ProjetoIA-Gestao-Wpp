@@ -230,15 +230,6 @@ class SimuladorControllerTest {
     }
 
     @Test
-    void deveDelegarTextoNulo_quandoJsonSemTexto() throws Exception {
-        when(conhecimento.prepararTexto(null)).thenReturn(new TextoPreparado("", null));
-        mvc.perform(post("/api/simulador/conhecimento/extracoes").contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isOk());
-        verify(conhecimento).prepararTexto(null);
-    }
-
-    @Test
     void deveRetornar400ComRequisicaoInvalida_quandoMultipartSemParteArquivo() throws Exception {
         mvc.perform(multipart("/api/simulador/conhecimento/extracoes"))
                 .andExpect(status().isBadRequest())

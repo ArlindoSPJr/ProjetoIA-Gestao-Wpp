@@ -19,6 +19,8 @@ spring:
       # O arquivo pode ter 10 MB; o request leva 1 MB a mais porque o multipart acrescenta boundary e cabeçalhos ao corpo.
       max-file-size: 10MB
       max-request-size: 11MB
+      # O multipart é lido dentro da chamada do handler: o @ExceptionHandler do controller pega o estouro de tamanho.
+      resolve-lazily: true
   jpa:
     hibernate:
       ddl-auto: validate
