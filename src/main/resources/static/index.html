@@ -50,6 +50,12 @@
   .etapa .linha { margin: 2px 0; }
   .etapa pre { margin: 2px 0; white-space: pre-wrap; word-break: break-all; font-size: 12px; background: #f7f7f7; padding: 4px 6px; border-radius: 4px; max-height: 260px; overflow: auto; }
   .observacao { background: #fde2e2; color: #b3261e; border-radius: 4px; padding: 4px 6px; margin-top: 6px; }
+  [hidden] { display: none !important; }
+  .kb-bloco { margin-bottom: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-size: 14px; }
+  .kb-bloco textarea, .kb-bloco input[type=text] { width: 100%; padding: 6px; font: inherit; }
+  .kb-bloco textarea { resize: vertical; }
+  .aviso { background: #fff3cd; border-radius: 4px; padding: 4px 6px; font-size: 13px; }
+  button.pequeno { padding: 3px 10px; }
   @media (max-width: 767px) {
     main { grid-template-columns: 1fr; height: auto; }
     #chat { min-height: 300px; max-height: 60vh; }
@@ -85,6 +91,29 @@
     <section class="painel">
       <h2>Iterações do último turno</h2>
       <div id="iteracoes"><span class="vazio">Nenhuma iteração ainda.</span></div>
+    </section>
+    <section class="painel">
+      <h2>Base de conhecimento</h2>
+      <div class="kb-bloco">
+        <label for="kbArquivo">Arquivo (PDF, PNG ou JPEG, até 10 MB)</label>
+        <input id="kbArquivo" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg">
+        <button id="kbPrepararArquivo" type="button">Preparar arquivo</button>
+      </div>
+      <div class="kb-bloco">
+        <label for="kbTextoBruto">Ou cole um texto</label>
+        <textarea id="kbTextoBruto" rows="4"></textarea>
+        <button id="kbPrepararTexto" type="button">Preparar texto</button>
+      </div>
+      <div id="kbErro" class="observacao" hidden></div>
+      <div id="kbRevisao" class="kb-bloco" hidden>
+        <label for="kbTextoPreparado">Texto preparado (revise antes de cadastrar)</label>
+        <textarea id="kbTextoPreparado" rows="10"></textarea>
+        <div id="kbAviso" class="aviso" hidden></div>
+        <label for="kbTitulo">Título</label>
+        <input id="kbTitulo" type="text" autocomplete="off">
+        <button id="kbCadastrar" type="button">Cadastrar</button>
+      </div>
+      <div id="kbLista"></div>
     </section>
   </div>
 </main>
@@ -246,9 +275,145 @@ async function reiniciar() {
   carregarEstado();
 }
 
+// ---- Base de conhecimento (erros e estado ficam na própria seção, não no chat) ----
+let kbOrigem = 'TEXTO';
+
+function kbMostrarErro(msg) {
+  const e = $('kbErro');
+  e.textContent = msg || '';
+  e.hidden = !msg;
+}
+
+function kbOcupado(sim) {
+  ['kbPrepararArquivo', 'kbPrepararTexto', 'kbCadastrar'].forEach(id => { $(id).disabled = sim; });
+  $('kbLista').querySelectorAll('button').forEach(b => { b.disabled = sim; });
+}
+
+// Faz a chamada e devolve { ok, corpo }; em falha mostra a mensagem na seção e devolve ok = false.
+async function kbChamar(url, opcoes) {
+  kbMostrarErro('');
+  kbOcupado(true);
+  try {
+    const r = await fetch(url, opcoes);
+    const corpo = r.status === 204 ? {} : await r.json().catch(() => ({}));
+    if (!r.ok) {
+      kbMostrarErro(corpo.erro || ('Erro ' + r.status));
+      return { ok: false };
+    }
+    return { ok: true, corpo };
+  } catch (e) {
+    kbMostrarErro('Falha de comunicação com o servidor.');
+    console.error('Falha na base de conhecimento', e);
+    return { ok: false };
+  } finally {
+    kbOcupado(false);
+  }
+}
+
+function kbMostrarRevisao(corpo, origem) {
+  kbOrigem = origem;
+  $('kbTextoPreparado').value = corpo.texto || '';
+  $('kbAviso').textContent = corpo.aviso || '';
+  $('kbAviso').hidden = !corpo.aviso;
+  $('kbRevisao').hidden = false;
+}
+
+function kbLimparRevisao() {
+  $('kbTextoPreparado').value = '';
+  $('kbTitulo').value = '';
+  $('kbAviso').textContent = '';
+  $('kbAviso').hidden = true;
+  $('kbRevisao').hidden = true;
+}
+
+async function kbPrepararArquivo() {
+  const arquivo = $('kbArquivo').files[0];
+  if (!arquivo) {
+    kbMostrarErro('Escolha um arquivo.');
+    return;
+  }
+  const dados = new FormData();
+  dados.append('arquivo', arquivo);
+  const resultado = await kbChamar('/api/simulador/conhecimento/extracoes', { method: 'POST', body: dados });
+  if (!resultado.ok) return;
+  const ehPdf = arquivo.type === 'application/pdf' || arquivo.name.toLowerCase().endsWith('.pdf');
+  kbMostrarRevisao(resultado.corpo, ehPdf ? 'PDF' : 'IMAGEM');
+}
+
+async function kbPrepararTexto() {
+  const texto = $('kbTextoBruto').value;
+  if (!texto.trim()) {
+    kbMostrarErro('Cole um texto.');
+    return;
+  }
+  const resultado = await kbChamar('/api/simulador/conhecimento/extracoes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ texto })
+  });
+  if (!resultado.ok) return;
+  kbMostrarRevisao(resultado.corpo, 'TEXTO');
+}
+
+async function kbCadastrar() {
+  const resultado = await kbChamar('/api/simulador/conhecimento/documentos', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      titulo: $('kbTitulo').value.trim(),
+      texto: $('kbTextoPreparado').value,
+      origem: kbOrigem
+    })
+  });
+  if (!resultado.ok) return;
+  kbLimparRevisao();
+  $('kbArquivo').value = '';
+  $('kbTextoBruto').value = '';
+  kbCarregarLista();
+}
+
+async function kbApagar(id) {
+  const resultado = await kbChamar('/api/simulador/conhecimento/documentos/' + encodeURIComponent(id), { method: 'DELETE' });
+  if (resultado.ok) kbCarregarLista();
+}
+
+function kbMostrarLista(documentos) {
+  const div = $('kbLista');
+  div.replaceChildren();
+  if (documentos.length === 0) {
+    div.appendChild(el('span', 'Nenhum documento cadastrado.', 'vazio'));
+    return;
+  }
+  const t = tabela([
+    { titulo: 'Título', valor: d => d.titulo },
+    { titulo: 'Origem', valor: d => d.origem },
+    { titulo: 'Cadastrado em', valor: d => new Date(d.criadoEm).toLocaleString('pt-BR') }
+  ], documentos);
+  t.rows[0].appendChild(el('th', ''));
+  documentos.forEach((d, i) => {
+    const botao = el('button', 'Apagar', 'perigo pequeno');
+    botao.type = 'button';
+    botao.addEventListener('click', () => kbApagar(d.id));
+    const celula = el('td');
+    celula.appendChild(botao);
+    t.rows[i + 1].appendChild(celula);
+  });
+  div.appendChild(t);
+}
+
+async function kbCarregarLista() {
+  const resultado = await kbChamar('/api/simulador/conhecimento/documentos');
+  if (resultado.ok) kbMostrarLista(resultado.corpo);
+}
+
+$('kbPrepararArquivo').addEventListener('click', kbPrepararArquivo);
+$('kbPrepararTexto').addEventListener('click', kbPrepararTexto);
+$('kbCadastrar').addEventListener('click', kbCadastrar);
+
 $('form').addEventListener('submit', enviar);
 $('reiniciar').addEventListener('click', reiniciar);
 carregarEstado();
+kbCarregarLista();
 </script>
 </body>
 </html>

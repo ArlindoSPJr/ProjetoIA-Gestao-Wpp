@@ -1,5 +1,7 @@
 package app.gestaoIAWpp.simulador;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
@@ -8,8 +10,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -23,19 +28,38 @@ import app.gestaoIAWpp.carrinho.CarrinhoService;
 import app.gestaoIAWpp.carrinho.ItemCarrinhoResumo;
 import app.gestaoIAWpp.cliente.ClienteResumo;
 import app.gestaoIAWpp.cliente.ClienteService;
+import app.gestaoIAWpp.conhecimento.ArquivoEnviado;
+import app.gestaoIAWpp.conhecimento.ArquivoGrandeDemaisException;
+import app.gestaoIAWpp.conhecimento.ConhecimentoService;
+import app.gestaoIAWpp.conhecimento.DocumentoInvalidoException;
+import app.gestaoIAWpp.conhecimento.DocumentoNaoEncontradoException;
+import app.gestaoIAWpp.conhecimento.DocumentoNaoLidoException;
+import app.gestaoIAWpp.conhecimento.DocumentoResumo;
+import app.gestaoIAWpp.conhecimento.FalhaEmbeddingException;
+import app.gestaoIAWpp.conhecimento.NovoDocumento;
+import app.gestaoIAWpp.conhecimento.OrigemDocumento;
+import app.gestaoIAWpp.conhecimento.ServicoExternoIndisponivelException;
+import app.gestaoIAWpp.conhecimento.TextoPreparado;
+import app.gestaoIAWpp.conhecimento.TipoArquivoNaoSuportadoException;
 import app.gestaoIAWpp.empresa.NumeroNaoCadastradoException;
 import app.gestaoIAWpp.empresa.NumeroWhatsappService;
 import app.gestaoIAWpp.produto.ProdutoService;
 import app.gestaoIAWpp.produto.VarianteResumo;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -49,6 +73,7 @@ class SimuladorControllerTest {
     @MockitoBean CarrinhoService carrinho;
     @MockitoBean ProdutoService produtos;
     @MockitoBean ClienteService clientes;
+    @MockitoBean ConhecimentoService conhecimento;
 
     @Test
     @DisplayName("T23 telefone formatado vira só dígitos e o user_id leva o prefixo BR.SIM")
@@ -178,5 +203,119 @@ class SimuladorControllerTest {
         mvc.perform(post("/api/simulador/mensagens").contentType(MediaType.APPLICATION_JSON).content("{"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.erro").value("Requisição inválida."));
+    }
+
+    @Test
+    @DisplayName("T54 arquivo enviado por multipart devolve o texto preparado sem aviso")
+    void deveRetornar200ComTextoEAviso_quandoArquivoEnviadoPorMultipart() throws Exception {
+        byte[] bytes = "%PDF-conteudo".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        when(conhecimento.prepararArquivo(new ArquivoEnviado(bytes))).thenReturn(new TextoPreparado("# Trocas", null));
+        mvc.perform(multipart("/api/simulador/conhecimento/extracoes")
+                        .file(new MockMultipartFile("arquivo", "a.pdf", "application/pdf", bytes)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.texto").value("# Trocas"))
+                .andExpect(jsonPath("$.aviso").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("T54 texto enviado por JSON devolve o texto preparado com o aviso do serviço")
+    void deveRetornar200ComAviso_quandoTextoEnviadoPorJson() throws Exception {
+        String aviso = "Não consegui organizar o texto em seções. Revise antes de cadastrar.";
+        when(conhecimento.prepararTexto("Prazo de 7 dias")).thenReturn(new TextoPreparado("Prazo de 7 dias", aviso));
+        mvc.perform(post("/api/simulador/conhecimento/extracoes").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"texto\":\"Prazo de 7 dias\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.texto").value("Prazo de 7 dias"))
+                .andExpect(jsonPath("$.aviso").value(aviso));
+    }
+
+    @Test
+    void deveRetornar400ComRequisicaoInvalida_quandoMultipartSemParteArquivo() throws Exception {
+        mvc.perform(multipart("/api/simulador/conhecimento/extracoes"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erro").value("Requisição inválida."));
+        verify(conhecimento, never()).prepararArquivo(any());
+    }
+
+    @Test
+    @DisplayName("T54 cadastrar documento devolve 201 com o resumo, usando a empresa do número do simulador")
+    void deveRetornar201ComODocumento_quandoCadastra() throws Exception {
+        UUID empresa = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        when(numeros.empresaDoNumero("simulador-loja-demo")).thenReturn(empresa);
+        when(conhecimento.cadastrar(empresa, new NovoDocumento("Trocas", "# Prazo\n7 dias", OrigemDocumento.TEXTO)))
+                .thenReturn(new DocumentoResumo(id, "Trocas", OrigemDocumento.TEXTO, Instant.parse("2026-12-06T10:00:00Z")));
+        mvc.perform(post("/api/simulador/conhecimento/documentos").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"titulo\":\"Trocas\",\"texto\":\"# Prazo\\n7 dias\",\"origem\":\"TEXTO\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(id.toString()))
+                .andExpect(jsonPath("$.titulo").value("Trocas"))
+                .andExpect(jsonPath("$.origem").value("TEXTO"))
+                .andExpect(jsonPath("$.criadoEm").exists());
+    }
+
+    @Test
+    @DisplayName("T54 listar documentos devolve 200 com os documentos da empresa")
+    void deveRetornar200ComAListaDaEmpresa_quandoLista() throws Exception {
+        UUID empresa = UUID.randomUUID();
+        when(numeros.empresaDoNumero("simulador-loja-demo")).thenReturn(empresa);
+        when(conhecimento.listar(empresa)).thenReturn(List.of(
+                new DocumentoResumo(UUID.randomUUID(), "Trocas", OrigemDocumento.TEXTO, Instant.parse("2026-12-06T10:00:00Z")),
+                new DocumentoResumo(UUID.randomUUID(), "Frete", OrigemDocumento.PDF, Instant.parse("2026-12-06T11:00:00Z"))));
+        mvc.perform(get("/api/simulador/conhecimento/documentos"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].titulo").value("Trocas"));
+    }
+
+    @Test
+    @DisplayName("T54 apagar documento devolve 204 e apaga só da empresa do número do simulador")
+    void deveRetornar204EApagarDaEmpresa_quandoApaga() throws Exception {
+        UUID empresa = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        when(numeros.empresaDoNumero("simulador-loja-demo")).thenReturn(empresa);
+        mvc.perform(delete("/api/simulador/conhecimento/documentos/{id}", id))
+                .andExpect(status().isNoContent());
+        verify(conhecimento).apagar(empresa, id);
+    }
+
+    static Stream<Arguments> errosDeNegocioDaBase() {
+        return Stream.of(
+                Arguments.of(new DocumentoInvalidoException("O texto está vazio."), 400),
+                Arguments.of(new DocumentoNaoEncontradoException(), 404),
+                Arguments.of(new ArquivoGrandeDemaisException(), 413),
+                Arguments.of(new TipoArquivoNaoSuportadoException(), 415),
+                Arguments.of(new DocumentoNaoLidoException(), 422));
+    }
+
+    @ParameterizedTest
+    @MethodSource("errosDeNegocioDaBase")
+    @DisplayName("T55 cada erro de negócio da base vira o status da RN20 com a mensagem da exceção")
+    void deveRetornarStatusECorpoDeErro_quandoServicoLancaErroDeNegocio(RuntimeException erro, int status)
+            throws Exception {
+        when(conhecimento.prepararTexto(any())).thenThrow(erro);
+        mvc.perform(post("/api/simulador/conhecimento/extracoes").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"texto\":\"x\"}"))
+                .andExpect(status().is(status))
+                .andExpect(jsonPath("$.erro").value(erro.getMessage()));
+    }
+
+    static Stream<RuntimeException> falhasTecnicasDaBase() {
+        return Stream.of(
+                new ServicoExternoIndisponivelException(new RuntimeException("detalhe interno")),
+                new FalhaEmbeddingException("Voyage respondeu HTTP 401"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("falhasTecnicasDaBase")
+    @DisplayName("T57 falha técnica vira 503 com mensagem fixa, sem vazar o detalhe")
+    void deveRetornar503ComMensagemFixa_quandoFalhaTecnica(RuntimeException falha) throws Exception {
+        when(conhecimento.prepararTexto(any())).thenThrow(falha);
+        mvc.perform(post("/api/simulador/conhecimento/extracoes").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"texto\":\"x\"}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.erro").value("Serviço indisponível no momento. Tente de novo."))
+                .andExpect(content().string(not(containsString("detalhe interno"))))
+                .andExpect(content().string(not(containsString("401"))));
     }
 }

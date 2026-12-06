@@ -6,31 +6,56 @@ import app.gestaoIAWpp.atendimento.AtendimentoService;
 import app.gestaoIAWpp.carrinho.CarrinhoResumo;
 import app.gestaoIAWpp.carrinho.CarrinhoService;
 import app.gestaoIAWpp.cliente.ClienteService;
+import app.gestaoIAWpp.conhecimento.ArquivoEnviado;
+import app.gestaoIAWpp.conhecimento.ArquivoGrandeDemaisException;
+import app.gestaoIAWpp.conhecimento.ConhecimentoService;
+import app.gestaoIAWpp.conhecimento.DocumentoInvalidoException;
+import app.gestaoIAWpp.conhecimento.DocumentoNaoEncontradoException;
+import app.gestaoIAWpp.conhecimento.DocumentoNaoLidoException;
+import app.gestaoIAWpp.conhecimento.DocumentoResumo;
+import app.gestaoIAWpp.conhecimento.FalhaEmbeddingException;
+import app.gestaoIAWpp.conhecimento.NovoDocumento;
+import app.gestaoIAWpp.conhecimento.ServicoExternoIndisponivelException;
+import app.gestaoIAWpp.conhecimento.TextoPreparado;
+import app.gestaoIAWpp.conhecimento.TipoArquivoNaoSuportadoException;
 import app.gestaoIAWpp.empresa.NumeroWhatsappService;
 import app.gestaoIAWpp.produto.ProdutoService;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 /** API que a página do simulador consome. Não tem regra de negócio: só traduz HTTP para os serviços. */
 @RestController
 @RequestMapping("/api/simulador")
 public class SimuladorController {
 
+    private static final Logger log = LoggerFactory.getLogger(SimuladorController.class);
+
     private static final String PREFIXO_USER_ID = "BR.SIM";
+    private static final String MENSAGEM_SERVICO_INDISPONIVEL = "Serviço indisponível no momento. Tente de novo.";
 
     private final String phoneNumberId;
     private final AtendimentoService atendimento;
@@ -39,10 +64,12 @@ public class SimuladorController {
     private final AgenteAtendimento agente;
     private final CarrinhoService carrinho;
     private final ProdutoService produtos;
+    private final ConhecimentoService conhecimento;
 
     public SimuladorController(@Value("${simulador.phone-number-id}") String phoneNumberId,
             AtendimentoService atendimento, NumeroWhatsappService numeros, ClienteService clientes,
-            AgenteAtendimento agente, CarrinhoService carrinho, ProdutoService produtos) {
+            AgenteAtendimento agente, CarrinhoService carrinho, ProdutoService produtos,
+            ConhecimentoService conhecimento) {
         this.phoneNumberId = phoneNumberId;
         this.numeros = numeros;
         this.clientes = clientes;
@@ -50,6 +77,7 @@ public class SimuladorController {
         this.agente = agente;
         this.carrinho = carrinho;
         this.produtos = produtos;
+        this.conhecimento = conhecimento;
     }
 
     @PostMapping("/mensagens")
@@ -94,13 +122,77 @@ public class SimuladorController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping(path = "/conhecimento/extracoes", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public TextoPreparado prepararArquivo(@RequestParam("arquivo") MultipartFile arquivo) throws IOException {
+        return conhecimento.prepararArquivo(new ArquivoEnviado(arquivo.getBytes()));
+    }
+
+    @PostMapping(path = "/conhecimento/extracoes", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public TextoPreparado prepararTexto(@RequestBody PrepararTextoRequest request) {
+        return conhecimento.prepararTexto(request.texto());
+    }
+
+    @PostMapping("/conhecimento/documentos")
+    @ResponseStatus(HttpStatus.CREATED)
+    public DocumentoResumo cadastrar(@RequestBody NovoDocumento novo) {
+        return conhecimento.cadastrar(numeros.empresaDoNumero(phoneNumberId), novo);
+    }
+
+    @GetMapping("/conhecimento/documentos")
+    public List<DocumentoResumo> listar() {
+        return conhecimento.listar(numeros.empresaDoNumero(phoneNumberId));
+    }
+
+    @DeleteMapping("/conhecimento/documentos/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void apagar(@PathVariable UUID id) {
+        conhecimento.apagar(numeros.empresaDoNumero(phoneNumberId), id);
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, String>> argumentoInvalido(IllegalArgumentException e) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("erro", e.getMessage()));
     }
 
-    @ExceptionHandler({MissingServletRequestParameterException.class, HttpMessageNotReadableException.class})
+    @ExceptionHandler({MissingServletRequestParameterException.class, MissingServletRequestPartException.class,
+            HttpMessageNotReadableException.class})
     public ResponseEntity<Map<String, String>> requisicaoInvalida() {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("erro", "Requisição inválida."));
+    }
+
+    @ExceptionHandler(DocumentoInvalidoException.class)
+    public ResponseEntity<Map<String, String>> documentoInvalido(DocumentoInvalidoException e) {
+        return erro(HttpStatus.BAD_REQUEST, e.getMessage());
+    }
+
+    @ExceptionHandler(DocumentoNaoEncontradoException.class)
+    public ResponseEntity<Map<String, String>> documentoNaoEncontrado(DocumentoNaoEncontradoException e) {
+        return erro(HttpStatus.NOT_FOUND, e.getMessage());
+    }
+
+    /** O {@link MaxUploadSizeExceededException} só chega aqui com {@code spring.servlet.multipart.resolve-lazily}. */
+    @ExceptionHandler({ArquivoGrandeDemaisException.class, MaxUploadSizeExceededException.class})
+    public ResponseEntity<Map<String, String>> arquivoGrandeDemais() {
+        return erro(HttpStatus.CONTENT_TOO_LARGE, new ArquivoGrandeDemaisException().getMessage());
+    }
+
+    @ExceptionHandler(TipoArquivoNaoSuportadoException.class)
+    public ResponseEntity<Map<String, String>> tipoNaoSuportado(TipoArquivoNaoSuportadoException e) {
+        return erro(HttpStatus.UNSUPPORTED_MEDIA_TYPE, e.getMessage());
+    }
+
+    @ExceptionHandler(DocumentoNaoLidoException.class)
+    public ResponseEntity<Map<String, String>> documentoNaoLido(DocumentoNaoLidoException e) {
+        return erro(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
+    }
+
+    @ExceptionHandler({ServicoExternoIndisponivelException.class, FalhaEmbeddingException.class})
+    public ResponseEntity<Map<String, String>> servicoIndisponivel(RuntimeException e) {
+        log.warn("Serviço externo da base de conhecimento indisponível", e);
+        return erro(HttpStatus.SERVICE_UNAVAILABLE, MENSAGEM_SERVICO_INDISPONIVEL);
+    }
+
+    private static ResponseEntity<Map<String, String>> erro(HttpStatus status, String mensagem) {
+        return ResponseEntity.status(status).body(Map.of("erro", mensagem));
     }
 }
