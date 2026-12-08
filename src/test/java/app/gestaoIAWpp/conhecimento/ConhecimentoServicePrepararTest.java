@@ -74,7 +74,7 @@ class ConhecimentoServicePrepararTest {
 	private ConhecimentoService servico(ConhecimentoProperties propriedades) {
 		return new ConhecimentoService(repository, vectorStore, new DivisorDeTrechos(), propriedades,
 				new ExtratorDeTexto(chatModel, propriedades), new VerificadorDeEstruturacao(),
-				mock(BuscaLexical.class));
+				mock(BuscaLexical.class), mock(VoyageReranker.class));
 	}
 
 	private static byte[] pdf() {

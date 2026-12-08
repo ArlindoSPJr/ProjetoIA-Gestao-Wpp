@@ -32,11 +32,10 @@ class ConhecimentoPropertiesTest {
 		assertThat(propriedades.extracao().maxTokens()).isEqualTo(8192);
 		assertThat(propriedades.trecho().maxCaracteres()).isEqualTo(2000);
 		assertThat(propriedades.busca().topK()).isEqualTo(4);
-		assertThat(propriedades.busca().similaridadeMinima()).isEqualTo(0.5);
 		assertThat(propriedades.busca().candidatos()).isEqualTo(20);
 		assertThat(propriedades.busca().rrfK()).isEqualTo(60);
 		assertThat(propriedades.busca().corteRelevancia()).isEqualTo(0.5);
-		assertThat(propriedades.rerank().modelo()).isEqualTo("rerank-2.5");
+		assertThat(propriedades.rerank().modelo()).isEqualTo("rerank-3-lite");
 		assertThat(propriedades.rerank().timeoutConexao()).isEqualTo(Duration.ofSeconds(2));
 		assertThat(propriedades.rerank().timeoutLeitura()).isEqualTo(Duration.ofSeconds(3));
 		assertThat(propriedades.rerank().retentativas()).isEqualTo(1);
@@ -64,9 +63,8 @@ class ConhecimentoPropertiesTest {
 		assertThat(propriedades.busca().candidatos()).isEqualTo(20);
 		assertThat(propriedades.busca().rrfK()).isEqualTo(60);
 		assertThat(propriedades.rerank().timeoutLeitura()).isEqualTo(Duration.ofSeconds(5));
-		assertThat(propriedades.rerank().modelo()).isEqualTo("rerank-2.5");
+		assertThat(propriedades.rerank().modelo()).isEqualTo("rerank-3-lite");
 		assertThat(propriedades.rerank().retentativas()).isEqualTo(1);
-		assertThat(propriedades.busca().similaridadeMinima()).isEqualTo(0.5);
 		assertThat(propriedades.trecho().maxCaracteres()).isEqualTo(2000);
 		assertThat(propriedades.embedding().modelo()).isEqualTo("voyage-4-lite");
 		assertThat(propriedades.embedding().retentativas()).isEqualTo(2);

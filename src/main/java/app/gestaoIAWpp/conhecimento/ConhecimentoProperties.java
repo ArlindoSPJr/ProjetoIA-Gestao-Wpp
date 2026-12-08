@@ -25,12 +25,11 @@ public record ConhecimentoProperties(
             @DefaultValue("4") int topK,
             @DefaultValue("20") int candidatos,
             @DefaultValue("60") int rrfK,
-            @DefaultValue("0.5") double corteRelevancia,
-            @DefaultValue("0.5") double similaridadeMinima) {
+            @DefaultValue("0.5") double corteRelevancia) {
     }
 
     public record Rerank(
-            @DefaultValue("rerank-2.5") String modelo,
+            @DefaultValue("rerank-3-lite") String modelo,
             @DefaultValue("2s") Duration timeoutConexao,
             @DefaultValue("3s") Duration timeoutLeitura,
             @DefaultValue("1") int retentativas,

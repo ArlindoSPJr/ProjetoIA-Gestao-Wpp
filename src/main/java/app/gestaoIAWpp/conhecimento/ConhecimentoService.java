@@ -34,10 +34,11 @@ public class ConhecimentoService {
     private final ExtratorDeTexto extrator;
     private final VerificadorDeEstruturacao verificador;
     private final BuscaLexical buscaLexical;
+    private final VoyageReranker reranker;
 
     ConhecimentoService(DocumentoLojaRepository repository, VectorStore vectorStore, DivisorDeTrechos divisor,
             ConhecimentoProperties propriedades, ExtratorDeTexto extrator, VerificadorDeEstruturacao verificador,
-            BuscaLexical buscaLexical) {
+            BuscaLexical buscaLexical, VoyageReranker reranker) {
         this.repository = repository;
         this.vectorStore = vectorStore;
         this.divisor = divisor;
@@ -45,6 +46,7 @@ public class ConhecimentoService {
         this.extrator = extrator;
         this.verificador = verificador;
         this.buscaLexical = buscaLexical;
+        this.reranker = reranker;
     }
 
     /**
@@ -114,22 +116,33 @@ public class ConhecimentoService {
         repository.delete(documento);
     }
 
+    /**
+     * Os trechos que respondem à pergunta: os candidatos (vetoriais e lexicais, fundidos por RRF) são reordenados pelo
+     * rerank, ficam os de nota maior ou igual ao corte de relevância, da maior nota para a menor, até o top K (RN05 a
+     * RN09). Sem candidatos o rerank não é chamado. Falha do rerank propaga {@link FalhaRerankException}.
+     */
     public List<TrechoEncontrado> buscar(UUID empresaId, String pergunta) {
         if (pergunta == null || pergunta.isBlank()) {
             throw new PerguntaInvalidaException();
         }
-        SearchRequest pedido = SearchRequest.builder()
-                .query(pergunta)
-                .topK(propriedades.busca().topK())
-                .similarityThreshold(propriedades.busca().similaridadeMinima())
-                .filterExpression(new FilterExpressionBuilder().eq("empresaId", empresaId.toString()).build())
-                .build();
-        return vectorStore.similaritySearch(pedido).stream()
-                .map(trecho -> new TrechoEncontrado(
-                        (String) trecho.getMetadata().get("titulo"),
-                        (String) trecho.getMetadata().get("secao"),
-                        trecho.getText()))
+        List<Document> candidatos = candidatos(empresaId, pergunta);
+        if (candidatos.isEmpty()) {
+            return List.of();
+        }
+        List<NotaRelevancia> notas = reranker.reordenar(pergunta, candidatos.stream().map(Document::getText).toList());
+        return notas.stream()
+                .filter(nota -> nota.nota() >= propriedades.busca().corteRelevancia())
+                .sorted(Comparator.comparingDouble(NotaRelevancia::nota).reversed())
+                .limit(propriedades.busca().topK())
+                .map(nota -> paraTrecho(candidatos.get(nota.indice())))
                 .toList();
+    }
+
+    private static TrechoEncontrado paraTrecho(Document trecho) {
+        return new TrechoEncontrado(
+                (String) trecho.getMetadata().get("titulo"),
+                (String) trecho.getMetadata().get("secao"),
+                trecho.getText());
     }
 
     /**

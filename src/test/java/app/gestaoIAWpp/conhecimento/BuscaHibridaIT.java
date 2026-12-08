@@ -1,10 +1,14 @@
 package app.gestaoIAWpp.conhecimento;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
 
 import app.gestaoIAWpp.TestcontainersConfiguration;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -17,6 +21,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
  * Candidatos da busca híbrida (vetorial + lexical + RRF) contra um Postgres real. Com {@code candidatos = 1} cada lista
@@ -49,6 +54,10 @@ class BuscaHibridaIT {
 
 	@Autowired
 	JdbcTemplate jdbc;
+
+	// o mock é reiniciado depois de cada teste (MockReset.AFTER); nenhum teste chama a Voyage
+	@MockitoBean
+	VoyageReranker reranker;
 
 	private UUID empresa;
 
@@ -159,6 +168,29 @@ class BuscaHibridaIT {
 		assertThat(candidatos).extracting(Document::getText).satisfiesExactly(
 				texto -> assertThat(texto).contains("mZ"),
 				texto -> assertThat(texto).contains("Loja > Cupom"));
+	}
+
+	@Test
+	@DisplayName("BH12 o trecho com o termo exato, que só a lista lexical alcança, é devolvido quando o rerank o julga relevante")
+	void deveDevolverOTrechoDoTermoExato_quandoSoOLadoLexicalOAlcanca() {
+		cadastrar("""
+				# Geral
+				mAncora informações gerais da loja.
+
+				# Promoção
+				mCaso use o código VOLTA15 na volta às aulas.
+				""");
+		when(reranker.reordenar(anyString(), anyList())).thenAnswer(invocacao -> {
+			List<String> textos = invocacao.getArgument(1);
+			return IntStream.range(0, textos.size())
+					.mapToObj(i -> new NotaRelevancia(i, textos.get(i).contains("VOLTA15") ? 0.9 : 0.1))
+					.toList();
+		});
+
+		List<TrechoEncontrado> trechos = service.buscar(empresa, "Como funciona o código VOLTA15?");
+
+		assertThat(trechos).hasSize(1);
+		assertThat(trechos.get(0).texto()).contains("VOLTA15");
 	}
 
 	private void cadastrar(String conteudo) {

@@ -2,14 +2,22 @@ package app.gestaoIAWpp.conhecimento;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import app.gestaoIAWpp.TestcontainersConfiguration;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.ToDoubleFunction;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -17,6 +25,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
  * Contratos do {@link ConhecimentoService} contra um Postgres real com pgvector. Sem {@code @Transactional} na
@@ -49,12 +58,17 @@ class ConhecimentoServiceIT {
 	@Autowired
 	JdbcTemplate jdbc;
 
+	// o mock é reiniciado depois de cada teste (MockReset.AFTER); nenhum teste chama a Voyage
+	@MockitoBean
+	VoyageReranker reranker;
+
 	private UUID empresaA;
 	private UUID empresaB;
 
 	@BeforeEach
 	void prepara() {
 		embedding.reiniciar();
+		rerankerComNota(texto -> 1.0);
 		empresaA = jdbc.queryForObject("SELECT id FROM empresa WHERE documento = ?", UUID.class, DOCUMENTO_LOJA_DEMO);
 		empresaB = jdbc.queryForObject("""
 				INSERT INTO empresa (razao_social, nome_fantasia, documento)
@@ -154,65 +168,37 @@ class ConhecimentoServiceIT {
 	}
 
 	@Test
-	@DisplayName("T37 buscar devolve só os 4 trechos mais parecidos, do mais para o menos parecido")
-	void deveDevolverOsQuatroMaisParecidos_quandoHaMaisTrechosQueOTopK() {
-		registrar("m090", 0.9, "m085", 0.85, "m080", 0.8, "m075", 0.75, "m070", 0.7, "m065", 0.65, "m030", 0.3);
-		// cadastrados fora de ordem de propósito: a ordem do resultado vem da similaridade, não da inserção
+	@DisplayName("BH19 o trecho de cosseno baixo é devolvido quando o rerank dá nota alta, e o de cosseno alto sai quando dá nota baixa")
+	void deveDevolverOTrechoDeCossenoBaixo_quandoRerankerDaNotaAlta() {
+		registrar("m030", 0.3, "m070", 0.7);
+		rerankerComNota(texto -> texto.contains("m030") ? 0.9 : 0.1);
 		service.cadastrar(empresaA, texto("Loja", """
 				# Seção 1
-				m065 detalhe
+				m070 detalhe
 
 				# Seção 2
 				m030 detalhe
-
-				# Seção 3
-				m085 detalhe
-
-				# Seção 4
-				m070 detalhe
-
-				# Seção 5
-				m090 detalhe
-
-				# Seção 6
-				m075 detalhe
-
-				# Seção 7
-				m080 detalhe
 				"""));
 
 		List<TrechoEncontrado> trechos = service.buscar(empresaA, PERGUNTA);
 
-		assertThat(trechos).hasSize(4);
-		assertThat(trechos.get(0).texto()).contains("m090");
-		assertThat(trechos.get(1).texto()).contains("m085");
-		assertThat(trechos.get(2).texto()).contains("m080");
-		assertThat(trechos.get(3).texto()).contains("m075");
+		assertThat(trechos).hasSize(1);
+		assertThat(trechos.get(0).texto()).contains("m030");
 	}
 
 	@Test
-	@DisplayName("T37 buscar descarta os trechos abaixo do corte de similaridade mesmo com vaga no top-k")
-	void deveDescartarOsAbaixoDoCorte_quandoHaMenosTrechosAcimaDoCorteQueOTopK() {
-		registrar("m070", 0.7, "m055", 0.55, "m045", 0.45, "m030", 0.3);
-		service.cadastrar(empresaA, texto("Loja", """
-				# Seção 1
-				m030 detalhe
-
-				# Seção 2
-				m055 detalhe
-
-				# Seção 3
-				m045 detalhe
-
-				# Seção 4
-				m070 detalhe
-				"""));
+	@DisplayName("BH18 os candidatos enviados ao rerank são só da empresa, mesmo que o trecho de outra empresa case lexicalmente")
+	void deveIsolarAEmpresa_quandoOutraEmpresaCasaLexicalmente() {
+		service.cadastrar(empresaA, texto("Loja A", "# Horário\nAbrimos às 9h e fechamos às 18h."));
+		service.cadastrar(empresaB, texto("Loja B", "# Frete\nO prazo de entrega é de 3 dias."));
+		rerankerComNota(texto -> 0.0);
 
 		List<TrechoEncontrado> trechos = service.buscar(empresaA, PERGUNTA);
 
-		assertThat(trechos).hasSize(2);
-		assertThat(trechos.get(0).texto()).contains("m070");
-		assertThat(trechos.get(1).texto()).contains("m055");
+		ArgumentCaptor<List<String>> enviados = ArgumentCaptor.captor();
+		verify(reranker).reordenar(anyString(), enviados.capture());
+		assertThat(enviados.getValue()).hasSize(1).allSatisfy(texto -> assertThat(texto).contains("Loja A"));
+		assertThat(trechos).isEmpty();
 	}
 
 	@Test
@@ -246,6 +232,16 @@ class ConhecimentoServiceIT {
 		assertThat(schemaUnaccent).isEqualTo("extensions");
 		assertThat(configuracoes).isEqualTo(1);
 		assertThat(achaPeloRadical).isTrue();
+	}
+
+	/** O rerank falso dá a cada texto enviado a nota calculada por {@code nota}, na ordem em que os textos chegam. */
+	private void rerankerComNota(ToDoubleFunction<String> nota) {
+		when(reranker.reordenar(anyString(), anyList())).thenAnswer(invocacao -> {
+			List<String> textos = invocacao.getArgument(1);
+			return IntStream.range(0, textos.size())
+					.mapToObj(i -> new NotaRelevancia(i, nota.applyAsDouble(textos.get(i))))
+					.toList();
+		});
 	}
 
 	private int contar(String tabela) {
