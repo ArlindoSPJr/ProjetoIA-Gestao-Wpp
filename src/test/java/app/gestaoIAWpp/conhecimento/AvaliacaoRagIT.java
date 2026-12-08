@@ -9,12 +9,14 @@ import app.gestaoIAWpp.conhecimento.AvaliacaoConjunto.Pergunta;
 import app.gestaoIAWpp.conhecimento.AvaliacaoMedicao.Medicao;
 import app.gestaoIAWpp.conhecimento.AvaliacaoRelatorio.Linha;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -31,10 +33,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * {@code docs/avaliacao/resultados/AAAA-MM-DD-antes.md} e só depois falha se houve vazamento entre lojas (RA04).
  */
 @Tag("avaliacao-rag")
-@SpringBootTest(properties = {
-		"conhecimento.embedding.retentativas=5",
-		"conhecimento.embedding.espera-inicial=2s"
-})
+@SpringBootTest
 @Import(TestcontainersConfiguration.class)
 class AvaliacaoRagIT {
 
@@ -44,6 +43,8 @@ class AvaliacaoRagIT {
 	private static final String NOME_DA_BUSCA = "vetorial (hoje)";
 	private static final Path DIRETORIO_DE_RESULTADOS = Path.of("docs", "avaliacao", "resultados");
 	private static final int CARACTERES_POR_TOKEN = 4;
+	/** Respiro entre chamadas à Voyage, fora do trecho cronometrado, para não estourar o limite de requisições por minuto. */
+	private static final Duration PAUSA_ENTRE_CHAMADAS = Duration.ofSeconds(1);
 
 	@Autowired
 	ConhecimentoService service;
@@ -99,6 +100,7 @@ class AvaliacaoRagIT {
 	private void cadastrar(UUID empresa, List<Documento> documentos) {
 		for (Documento documento : documentos) {
 			service.cadastrar(empresa, new NovoDocumento(documento.titulo(), documento.texto(), OrigemDocumento.TEXTO));
+			respirar();
 		}
 	}
 
@@ -106,8 +108,13 @@ class AvaliacaoRagIT {
 		long inicio = System.nanoTime();
 		List<TrechoEncontrado> devolvidos = service.buscar(empresa, pergunta.pergunta());
 		long nanos = System.nanoTime() - inicio;
+		respirar();
 		int tokens = (int) Math.ceil((double) pergunta.pergunta().length() / CARACTERES_POR_TOKEN);
 		return new Medicao(pergunta, devolvidos, nanos, tokens);
+	}
+
+	private static void respirar() {
+		LockSupport.parkNanos(PAUSA_ENTRE_CHAMADAS.toNanos());
 	}
 
 	/** Os parâmetros da busca de hoje, lidos como o Spring os lê; só descrevem a execução no relatório. */
@@ -116,6 +123,11 @@ class AvaliacaoRagIT {
 		configuracao.put("Modelo de embedding", propriedades.embedding().modelo());
 		configuracao.put("Top-k", ambiente.getProperty("conhecimento.busca.top-k", "4"));
 		configuracao.put("Cosseno mínimo", ambiente.getProperty("conhecimento.busca.similaridade-minima", "0.5"));
+		ConhecimentoProperties.Embedding embedding = propriedades.embedding();
+		configuracao.put("Retentativas do embedding", embedding.retentativas() + " (espera inicial " + embedding.esperaInicial()
+				+ ", x3 a cada tentativa); a latência inclui essas esperas");
+		configuracao.put("Timeouts do embedding", "conexão " + embedding.timeoutConexao() + ", leitura " + embedding.timeoutLeitura());
+		configuracao.put("Pausa entre chamadas", PAUSA_ENTRE_CHAMADAS + ", fora da medição de latência");
 		return configuracao;
 	}
 
