@@ -83,14 +83,15 @@ class BuscaHibridaIT {
 				mAncora informações gerais da loja.
 
 				# Roupas
-				mCaso vendemos calça jeans.
+				mCaso vendemos calça jeans conforme a política da loja.
 				""");
 
-		List<Document> candidatos = service.candidatos(empresa, "calca");
+		// "política" e "politica" só têm o mesmo radical depois do unaccent (calça e calca já coincidem sem ele)
+		List<Document> candidatos = service.candidatos(empresa, "politica");
 
 		assertThat(candidatos).extracting(Document::getText).satisfiesExactly(
 				texto -> assertThat(texto).contains(ANCORA),
-				texto -> assertThat(texto).contains(CASO).contains("calça"));
+				texto -> assertThat(texto).contains(CASO).contains("política"));
 	}
 
 	@Test

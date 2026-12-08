@@ -104,7 +104,7 @@ flowchart LR
 ```
 
 - **Dois lados, uma fusão.** O lado vetorial acha trechos pelo significado; o lexical acha o termo exato (cupom `VOLTA15`, sigla, tamanho) que o vetor erra. `ConhecimentoService.candidatos` junta as duas listas por Reciprocal Rank Fusion (soma de `1 / (60 + posição)` em cada lista; trecho repetido entra uma vez; empate pela posição vetorial). Sem trechos na empresa, a busca devolve lista vazia sem chamar o rerank.
-- **Rerank e corte.** Todos os candidatos fundidos (até 40) vão ao `VoyageReranker` com a pergunta; só ficam os de nota maior ou igual a `conhecimento.busca.corte-relevancia` (0,5, sem calibração), no máximo `top-k` (4), da maior nota para a menor. O cosseno deixou de cortar: só ordena os candidatos vetoriais.
+- **Rerank e corte.** Todos os candidatos fundidos (até 40) vão ao `VoyageReranker` com a pergunta; só ficam os de nota maior ou igual a `conhecimento.busca.corte-relevancia` (0,5, sem calibração), no máximo `top-k` (4), da maior nota para a menor. O cosseno deixou de cortar: só ordena os candidatos vetoriais (o `PgVectorStore` só devolve trechos com cosseno acima de 0, e o `SearchRequest` não aceita corte negativo).
 - **Falha do rerank** (`FalhaRerankException`, falha técnica) cai no fallback do turno, como a falha do embedding: sem a nota não há corte.
 - Os padrões (`top-k`, `candidatos`, `rrf-k`, `corte-relevancia`, bloco `rerank`) ficam no `ConhecimentoProperties`; o bloco `conhecimento:` do `application.yaml` só sobrescreve o que muda por ambiente. `busca.similaridade-minima` não existe mais.
 - A resposta não traz ids nem pontuação.

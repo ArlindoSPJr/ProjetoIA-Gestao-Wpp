@@ -12,6 +12,6 @@ A busca da base de conhecimento passou de só vetorial para híbrida: candidatos
 ## Consequences
 
 - Cada consulta faz duas chamadas à Voyage (embedding da pergunta e rerank). Se a Voyage cair, a consulta falha como falha técnica; não há degradação para a ordem do RRF, porque sem a nota não há corte calibrado.
-- O corte e o modelo do reranker dependem dos dados: o valor padrão vem de uma avaliação com perguntas e trechos esperados, e mudar de modelo pede uma nova calibração.
+- O corte (0,5) e o modelo do reranker (`rerank-3-lite`) não foram calibrados neste projeto: a avaliação com a Voyage real foi cancelada na emenda de 2026-12-08. Ambos são ajustáveis (`conhecimento.busca.corte-relevancia`, `conhecimento.rerank.modelo`), e mudar de modelo pede conferir o corte.
 - Trocar o motor lexical (ex.: para BM25) muda só a consulta lexical: a fusão usa a posição, não a nota.
 - Qualquer busca nova sobre `trecho_documento` precisa repetir o filtro `empresaId` nos dois lados.
