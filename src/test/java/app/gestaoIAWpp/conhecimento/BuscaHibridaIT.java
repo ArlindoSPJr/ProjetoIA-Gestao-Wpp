@@ -147,6 +147,23 @@ class BuscaHibridaIT {
 	}
 
 	@Test
+	@DisplayName("BH16 pergunta só com stopwords acentuadas também não gera candidato lexical")
+	void deveTerSoCandidatosVetoriais_quandoPerguntaSoTemStopwordsAcentuadas() {
+		cadastrar("""
+				# Geral
+				mAncora informações gerais da loja.
+
+				# Roupas
+				mCaso você não pode também ir até lá já.
+				""");
+
+		List<Document> candidatos = service.candidatos(empresa, "você não também só até já");
+
+		assertThat(candidatos).extracting(Document::getText).satisfiesExactly(
+				texto -> assertThat(texto).contains(ANCORA));
+	}
+
+	@Test
 	@DisplayName("BH17 o termo no título da seção pesa mais que o termo só no conteúdo, mesmo repetido")
 	void deveColocarAntesOTrechoComTermoNaSecao_quandoTermoEstaNaSecaoEOutroSoNoConteudo() {
 		embedding.registrar("mX", 0.2);

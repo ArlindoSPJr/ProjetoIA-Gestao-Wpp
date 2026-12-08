@@ -138,7 +138,7 @@ Cliente do `POST /rerank` da Voyage (modelo `conhecimento.rerank.modelo`, padrã
 
 - A extensão `vector` é ligada pela migration (versão reservada nos tickets) no schema `extensions`, criado se faltar, para o Supabase e o Testcontainers ficarem iguais.
 - A tabela de trechos é criada pelo Flyway (`initialize-schema` desligado): `vector(1024)`, índice HNSW por cosseno, RLS ligado na mesma migration.
-- A migration V5 liga o `unaccent` no schema `extensions`, cria a configuração `portugues_sem_acento` (cópia de `portuguese` com `unaccent` antes do radical) e a coluna gerada `busca_texto` (título e seção com peso A, conteúdo com peso B) com índice GIN, para a busca lexical. O `PgVectorStore` continua gravando só `id`, `content`, `metadata` e `embedding`.
+- A migration V5 liga o `unaccent` no schema `extensions`, cria a configuração `portugues_sem_acento` (cópia de `portuguese`: descarta as stopwords, tira o acento com `unaccent` e só então reduz ao radical; as stopwords vêm antes porque a lista do português traz as palavras acentuadas) e a coluna gerada `busca_texto` (título e seção com peso A, conteúdo com peso B) com índice GIN, para a busca lexical. O `PgVectorStore` continua gravando só `id`, `content`, `metadata` e `embedding`.
 - `search_path` com `public, extensions` pelo `spring.datasource.hikari.connection-init-sql`.
 - O `PgVectorStore` usa o `JdbcTemplate` da mesma DataSource do JPA.
 - Testes de integração usam a imagem `pgvector/pgvector:pg17`.

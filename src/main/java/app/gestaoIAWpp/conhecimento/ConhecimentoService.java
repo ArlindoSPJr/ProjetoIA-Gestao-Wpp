@@ -15,7 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * A base de conhecimento de uma loja: cadastra documentos (guardando o texto e os trechos com embedding), lista,
- * apaga e busca trechos por significado. Todo acesso é filtrado pela empresa (RN09, RN12).
+ * apaga e busca trechos (busca híbrida: candidatos vetoriais e lexicais fundidos por RRF e reranqueados, com corte pela
+ * nota do reranker). Todo acesso é filtrado pela empresa (RN09 da spec do RAG; RN09 da spec da busca híbrida).
  */
 @Service
 public class ConhecimentoService {

@@ -6,8 +6,13 @@ CREATE EXTENSION IF NOT EXISTS unaccent WITH SCHEMA extensions;
 
 CREATE TEXT SEARCH CONFIGURATION public.portugues_sem_acento (COPY = portuguese);
 
+-- O descarte de stopwords tem de vir antes do unaccent: a lista do portuguese traz as palavras com acento
+-- ("nao", "voce", "tambem"), e depois de tirar o acento elas deixariam de casar com a lista (RN03).
+-- O dicionario simple com ACCEPT = false so descarta as stopwords e deixa as demais palavras para o proximo dicionario.
+CREATE TEXT SEARCH DICTIONARY public.portugues_stopwords (TEMPLATE = pg_catalog.simple, STOPWORDS = portuguese, ACCEPT = false);
+
 ALTER TEXT SEARCH CONFIGURATION public.portugues_sem_acento
-    ALTER MAPPING FOR hword, hword_part, word WITH extensions.unaccent, portuguese_stem;
+    ALTER MAPPING FOR hword, hword_part, word WITH public.portugues_stopwords, extensions.unaccent, portuguese_stem;
 
 -- Coluna gerada e armazenada: titulo e secao (metadata) com peso A, conteudo com peso B.
 -- Os trechos ja gravados ganham o valor na propria migration; o cadastro nao muda.

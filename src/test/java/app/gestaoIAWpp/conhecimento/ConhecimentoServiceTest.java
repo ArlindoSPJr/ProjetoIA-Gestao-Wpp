@@ -442,6 +442,15 @@ class ConhecimentoServiceTest {
 	}
 
 	@Test
+	@DisplayName("BH04 o rrf-k de 60 faz o trecho nas duas listas passar o que só lidera uma (com k = 0 empataria)")
+	void deveSomarOsPontosComORrfKPadrao_quandoTrechoEstaNasDuasListasEOutroLideraUma() {
+		listas(List.of(doc("X"), doc("Y")), List.of(doc("Z"), doc("Y")));
+
+		assertThat(service.candidatos(EMPRESA, "pergunta")).extracting(Document::getId)
+				.containsExactly("Y", "X", "Z");
+	}
+
+	@Test
 	@DisplayName("BH05 lista lexical vazia: devolve os vetoriais na ordem vetorial")
 	void deveManterOsVetoriais_quandoListaLexicalVazia() {
 		listas(List.of(doc("A"), doc("B")), List.of());
