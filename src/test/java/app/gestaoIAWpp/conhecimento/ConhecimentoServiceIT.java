@@ -228,6 +228,26 @@ class ConhecimentoServiceIT {
 		assertThat(distancia).isZero();
 	}
 
+	@Test
+	@DisplayName("BH20 migration e coluna gerada: o cadastro preenche busca_texto, unaccent fica em extensions e a configuração existe")
+	void deveGerarBuscaTexto_quandoCadastrarDocumento() {
+		service.cadastrar(empresaA, texto("Entregas", "# Frete\nEntrega em 3 dias."));
+
+		Integer comBuscaTexto = jdbc.queryForObject(
+				"SELECT count(*) FROM trecho_documento WHERE busca_texto IS NOT NULL", Integer.class);
+		String schemaUnaccent = jdbc.queryForObject(
+				"SELECT extnamespace::regnamespace::text FROM pg_extension WHERE extname = 'unaccent'", String.class);
+		Integer configuracoes = jdbc.queryForObject(
+				"SELECT count(*) FROM pg_ts_config WHERE cfgname = 'portugues_sem_acento'", Integer.class);
+		Boolean achaPeloRadical = jdbc.queryForObject(
+				"SELECT busca_texto @@ to_tsquery('portugues_sem_acento', 'fret') FROM trecho_documento", Boolean.class);
+
+		assertThat(comBuscaTexto).isEqualTo(1);
+		assertThat(schemaUnaccent).isEqualTo("extensions");
+		assertThat(configuracoes).isEqualTo(1);
+		assertThat(achaPeloRadical).isTrue();
+	}
+
 	private int contar(String tabela) {
 		return jdbc.queryForObject("SELECT count(*) FROM " + tabela, Integer.class);
 	}
