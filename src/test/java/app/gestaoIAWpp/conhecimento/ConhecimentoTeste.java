@@ -31,8 +31,28 @@ public final class ConhecimentoTeste {
 		return new ConhecimentoProperties(
 				new ConhecimentoProperties.Extracao("claude-haiku-5-5", 8192),
 				new ConhecimentoProperties.Trecho(2000),
-				new ConhecimentoProperties.Busca(4, 0.5),
+				new ConhecimentoProperties.Busca(4, 20, 60, 0.5, 0.5),
 				new ConhecimentoProperties.Embedding(url, "voyage-4-lite", 1024,
-						Duration.ofSeconds(2), timeoutLeitura, retentativas, esperaInicial, CHAVE));
+						Duration.ofSeconds(2), timeoutLeitura, retentativas, esperaInicial, CHAVE),
+				new ConhecimentoProperties.Rerank("rerank-2.5", Duration.ofSeconds(2), Duration.ofSeconds(3), 1,
+						esperaInicial));
+	}
+
+	/**
+	 * As propriedades padrão do fixture com a URL base do embedding dada e o rerank com as retentativas e o timeout
+	 * de leitura dados (espera inicial de 1 ms).
+	 */
+	public static ConhecimentoProperties propriedadesRerank(String url, int retentativas, Duration timeoutLeitura) {
+		ConhecimentoProperties padrao = propriedades();
+		ConhecimentoProperties.Embedding embedding = padrao.embedding();
+		return new ConhecimentoProperties(
+				padrao.extracao(),
+				padrao.trecho(),
+				padrao.busca(),
+				new ConhecimentoProperties.Embedding(url, embedding.modelo(), embedding.dimensoes(),
+						embedding.timeoutConexao(), embedding.timeoutLeitura(), embedding.retentativas(),
+						embedding.esperaInicial(), embedding.apiKey()),
+				new ConhecimentoProperties.Rerank(padrao.rerank().modelo(), padrao.rerank().timeoutConexao(),
+						timeoutLeitura, retentativas, Duration.ofMillis(1)));
 	}
 }
