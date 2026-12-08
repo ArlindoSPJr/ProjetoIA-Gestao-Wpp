@@ -19,10 +19,21 @@ Medir a qualidade da **recuperação** (quais trechos a busca devolve para cada 
 ## Como rodar
 
 ```bash
-./mvnw <comando do perfil avaliacao-rag, definido no ticket da avaliação>
+./mvnw test-compile failsafe:integration-test failsafe:verify -Pavaliacao-rag
 ```
 
-A classe da avaliação termina em `IT` e tem a tag JUnit `avaliacao-rag`, que o Failsafe exclui por padrão: o `./mvnw verify`, o CI e o PIT nunca a executam. Nada muda na configuração do JaCoCo, do PIT e do Sonar.
+No PowerShell, `.\mvnw.cmd test-compile failsafe:integration-test failsafe:verify -Pavaliacao-rag`.
+
+A classe da avaliação (`AvaliacaoRagIT`) termina em `IT` e tem a tag JUnit `avaliacao-rag`, que o Failsafe exclui por padrão: o `./mvnw verify`, o CI e o PIT nunca a executam. O perfil `avaliacao-rag` troca a exclusão por `groups=avaliacao-rag`, então o comando acima roda só essa classe. Nada muda na configuração do JaCoCo, do PIT e do Sonar.
+
+Por que não é `./mvnw verify -Pavaliacao-rag`: o `verify` também roda o `jacoco:check`, que reprovaria a cobertura de um único teste. Por isso o comando chama os goals do Failsafe direto. `failsafe:integration-test` sozinho não reprova o build quando o teste falha; é o `failsafe:verify` que lê o resultado e termina o build com `BUILD FAILURE`.
+
+Antes de rodar:
+
+- Docker rodando e `VOYAGE_API_KEY` no `.env` da raiz (ver "Pré-requisitos"). Sem o Docker, o Testcontainers falha ao subir o Postgres. Sem a chave, a avaliação falha logo no começo, antes de chamar a Voyage, com a mensagem `VOYAGE_API_KEY ausente: defina no .env da raiz; a avaliação usa a Voyage real`.
+- O resultado vai para `docs/avaliacao/resultados/AAAA-MM-DD-antes.md` (a data é a do dia da execução). Quem roda é o humano (ou o coordenador); o arquivo gerado entra no PR da avaliação.
+
+Formato dos arquivos de documento do conjunto (`src/test/resources/avaliacao-rag/loja-demo/` e `outra-loja/`): um Markdown por documento. A primeira linha é `# Título`, que vira o título do documento e **não** faz parte do texto cadastrado; as seções começam com `## `, e o `DivisorDeTrechos` divide o texto por essas seções, e os "esperados" das perguntas citam título + seção. As perguntas ficam em `perguntas.json`, no mesmo diretório.
 
 ## Conjunto de dados
 

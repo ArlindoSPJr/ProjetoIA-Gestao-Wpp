@@ -168,6 +168,11 @@
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-failsafe-plugin</artifactId>
+				<!-- RA02: a avaliação da busca (tag avaliacao-rag) usa a Voyage real e fica fora do verify, do CI e do PIT.
+				     Só o perfil avaliacao-rag a executa. O ticket de remoção da avaliação (RA10) apaga esta exclusão e o perfil. -->
+				<configuration>
+					<excludedGroups>avaliacao-rag</excludedGroups>
+				</configuration>
 				<executions>
 					<execution>
 						<goals>
@@ -259,5 +264,25 @@
 			</plugin>
 		</plugins>
 	</build>
+
+	<profiles>
+		<!-- RA02: roda só a avaliação da busca. Comando e pré-requisitos em docs/avaliacao/plano-avaliacao-rag.md.
+		     Removido junto com a exclusão do Failsafe no ticket de remoção da avaliação (RA10). -->
+		<profile>
+			<id>avaliacao-rag</id>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-failsafe-plugin</artifactId>
+						<configuration>
+							<groups>avaliacao-rag</groups>
+							<excludedGroups combine.self="override"></excludedGroups>
+						</configuration>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+	</profiles>
 
 </project>
