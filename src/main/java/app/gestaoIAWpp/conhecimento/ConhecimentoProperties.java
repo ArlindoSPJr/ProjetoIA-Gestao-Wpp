@@ -10,7 +10,8 @@ public record ConhecimentoProperties(
         @DefaultValue Extracao extracao,
         @DefaultValue Trecho trecho,
         @DefaultValue Busca busca,
-        @DefaultValue Embedding embedding) {
+        @DefaultValue Embedding embedding,
+        @DefaultValue Rerank rerank) {
 
     public record Extracao(
             @DefaultValue("claude-haiku-5-5") String modelo,
@@ -22,7 +23,18 @@ public record ConhecimentoProperties(
 
     public record Busca(
             @DefaultValue("4") int topK,
+            @DefaultValue("20") int candidatos,
+            @DefaultValue("60") int rrfK,
+            @DefaultValue("0.5") double corteRelevancia,
             @DefaultValue("0.5") double similaridadeMinima) {
+    }
+
+    public record Rerank(
+            @DefaultValue("rerank-2.5") String modelo,
+            @DefaultValue("2s") Duration timeoutConexao,
+            @DefaultValue("3s") Duration timeoutLeitura,
+            @DefaultValue("1") int retentativas,
+            @DefaultValue("200ms") Duration esperaInicial) {
     }
 
     public record Embedding(

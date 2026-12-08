@@ -247,7 +247,7 @@ class ConhecimentoServicePrepararTest {
 		ConhecimentoProperties padrao = ConhecimentoTeste.propriedades();
 		ConhecimentoProperties propriedades = new ConhecimentoProperties(
 				new ConhecimentoProperties.Extracao("modelo-de-teste", 1234),
-				padrao.trecho(), padrao.busca(), padrao.embedding());
+				padrao.trecho(), padrao.busca(), padrao.embedding(), padrao.rerank());
 		when(chatModel.call(any(Prompt.class))).thenReturn(resposta(MARKDOWN));
 
 		servico(propriedades).prepararArquivo(new ArquivoEnviado(pdf()));
