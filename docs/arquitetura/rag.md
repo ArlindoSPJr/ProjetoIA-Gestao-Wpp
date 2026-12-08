@@ -1,8 +1,8 @@
 # Arquitetura do RAG (base de conhecimento da loja)
 
-Status: decidida no grill de 2026-11-30. A fonte de verdade das regras é a spec `docs/specs/2026-11-30-rag-base-conhecimento.md`; este documento só descreve a forma do sistema.
+Status: decidida no grill de 2026-11-30. A fonte de verdade das regras é a spec `docs/specs/2026-11-30-rag-base-conhecimento.md`; a busca da consulta (híbrida, RRF e rerank) é da spec `docs/specs/2026-12-08-busca-hibrida-rerank.md`, que substitui a RN12 e o CA13 da primeira. Este documento só descreve a forma do sistema.
 
-Termos de domínio no `GLOSSARY.md` (Documento da loja, Base de conhecimento, Trecho, Extração, Estruturação, Dono da loja). Decisões caras de desfazer nos ADRs 0002 (embedding pela Voyage) e 0003 (módulo `conhecimento` usa o Spring AI).
+Termos de domínio no `GLOSSARY.md` (Documento da loja, Base de conhecimento, Trecho, Extração, Estruturação, Dono da loja). Decisões caras de desfazer nos ADRs 0002 (embedding pela Voyage), 0003 (módulo `conhecimento` usa o Spring AI) e 0004 (busca híbrida com full-text nativo e rerank da Voyage).
 
 ## Visão geral
 
@@ -36,8 +36,8 @@ flowchart LR
         R[consultar_base_conhecimento<br/>NOVA] --> CO[ConhecimentoService<br/>NOVO]
     end
 
-    CO -->|embedding da pergunta| V[Voyage]
-    CO -->|busca por similaridade| PG[(pgvector)]
+    CO -->|embedding da pergunta e rerank| V[Voyage]
+    CO -->|busca híbrida: vetorial e full-text| PG[(pgvector)]
 ```
 
 - O modelo pode pedir várias tools na mesma resposta. Uma mensagem como "tem camisas M? Qual o horário?" gera `consultar_produto` e `consultar_base_conhecimento` na mesma iteração.
@@ -46,9 +46,9 @@ flowchart LR
 
 | Situação | Status | O cliente recebe |
 |---|---|---|
-| Trechos acima do corte | `OK` | Resposta baseada nos trechos |
-| Nenhum trecho acima do corte | `OK`, lista vazia | "Não tenho essa informação, um atendente pode ajudar" |
-| Voyage ou pgvector fora do ar | `FALHA_TECNICA` | Fallback do turno inteiro, memória restaurada |
+| Trechos com nota do reranker acima do corte | `OK` | Resposta baseada nos trechos |
+| Nenhum trecho com nota acima do corte | `OK`, lista vazia | "Não tenho essa informação, um atendente pode ajudar" |
+| Voyage (embedding ou rerank) ou banco fora do ar | `FALHA_TECNICA` | Fallback do turno inteiro, memória restaurada |
 
 ## Ingestão
 
@@ -85,17 +85,28 @@ flowchart LR
 
 ## Consulta
 
+Diagrama detalhado: `docs/arquitetura/img/rag-consulta.png` (e `.svg`).
+
 ```mermaid
 flowchart LR
     M[Modelo do agente] -->|tool_use consultar_base_conhecimento pergunta| T[Tool]
     T -->|empresaId do ToolContext| CS[ConhecimentoService.buscar]
-    CS --> VO[Voyage<br/>input_type=query]
-    VO --> BU[Busca por cosseno<br/>filtro empresaId<br/>top 4 acima do corte]
-    BU --> PG[(pgvector)]
-    BU -.->|até 4 trechos: título, seção, texto<br/>lista vazia se nada passar do corte| M
+    CS --> VO[Voyage<br/>embedding, input_type=query]
+    VO --> BV[20 candidatos vetoriais<br/>cosseno, filtro empresaId, sem corte]
+    CS --> BL[20 candidatos lexicais<br/>BuscaLexical: full-text, OR dos termos<br/>sem acento, radical, filtro empresaId]
+    BV --> PG[(pgvector)]
+    BL --> PG
+    BV --> RRF[Fusão RRF, k=60<br/>candidatos]
+    BL --> RRF
+    RRF --> RK[VoyageReranker<br/>rerank-3-lite: nota de cada candidato]
+    RK --> CT[Corte: nota >= 0,5<br/>até 4 trechos, maior nota primeiro]
+    CT -.->|título, seção, texto<br/>lista vazia se nenhum passar| M
 ```
 
-- Top K e corte de similaridade têm o padrão no `ConhecimentoProperties`; o bloco `conhecimento:` do `application.yaml` só sobrescreve o que muda por ambiente.
+- **Dois lados, uma fusão.** O lado vetorial acha trechos pelo significado; o lexical acha o termo exato (cupom `VOLTA15`, sigla, tamanho) que o vetor erra. `ConhecimentoService.candidatos` junta as duas listas por Reciprocal Rank Fusion (soma de `1 / (60 + posição)` em cada lista; trecho repetido entra uma vez; empate pela posição vetorial). Sem trechos na empresa, a busca devolve lista vazia sem chamar o rerank.
+- **Rerank e corte.** Todos os candidatos fundidos (até 40) vão ao `VoyageReranker` com a pergunta; só ficam os de nota maior ou igual a `conhecimento.busca.corte-relevancia` (0,5, sem calibração), no máximo `top-k` (4), da maior nota para a menor. O cosseno deixou de cortar: só ordena os candidatos vetoriais.
+- **Falha do rerank** (`FalhaRerankException`, falha técnica) cai no fallback do turno, como a falha do embedding: sem a nota não há corte.
+- Os padrões (`top-k`, `candidatos`, `rrf-k`, `corte-relevancia`, bloco `rerank`) ficam no `ConhecimentoProperties`; o bloco `conhecimento:` do `application.yaml` só sobrescreve o que muda por ambiente. `busca.similaridade-minima` não existe mais.
 - A resposta não traz ids nem pontuação.
 - O prompt de sistema inclui dúvidas sobre a loja no escopo, manda consultar a base antes de responder e dizer quando não sabe, e reafirma que preço e estoque só vêm das tools de produto, mesmo que um documento cite valores.
 
@@ -115,10 +126,19 @@ Implementa o `EmbeddingModel` do Spring AI sobre a API HTTP da Voyage (`voyage-4
 
 Não divide texto, não grava e não filtra por empresa.
 
+### `BuscaLexical`
+
+Busca full-text em `trecho_documento` com `JdbcTemplate` (package-private). A pergunta passa pelo parser de texto do Postgres (`to_tsvector` com a configuração `portugues_sem_acento`), nunca é colada como `tsquery`; os termos viram um OR, sem stopwords. Filtra por `empresaId`, ordena por `ts_rank_cd` (empate pelo id) e limita a `conhecimento.busca.candidatos`. Pergunta só com stopwords não tem candidato lexical e não é erro. Usa a coluna `busca_texto` e o índice GIN da migration V5.
+
+### `VoyageReranker`
+
+Cliente do `POST /rerank` da Voyage (modelo `conhecimento.rerank.modelo`, padrão `rerank-3-lite`), com `RestClient`, a mesma URL base e a mesma chave do embedding. Devolve a nota de cada texto pelo `index` da resposta (`NotaRelevancia`). Timeouts de conexão (2 s) e de leitura (3 s) e 1 retentativa em 429, 5xx e erro de I/O; 4xx e resposta incoerente não são retentados. Erros viram `FalhaRerankException` com o código HTTP, nunca com a chave nem o corpo.
+
 ### pgvector no Supabase
 
 - A extensão `vector` é ligada pela migration (versão reservada nos tickets) no schema `extensions`, criado se faltar, para o Supabase e o Testcontainers ficarem iguais.
 - A tabela de trechos é criada pelo Flyway (`initialize-schema` desligado): `vector(1024)`, índice HNSW por cosseno, RLS ligado na mesma migration.
+- A migration V5 liga o `unaccent` no schema `extensions`, cria a configuração `portugues_sem_acento` (cópia de `portuguese` com `unaccent` antes do radical) e a coluna gerada `busca_texto` (título e seção com peso A, conteúdo com peso B) com índice GIN, para a busca lexical. O `PgVectorStore` continua gravando só `id`, `content`, `metadata` e `embedding`.
 - `search_path` com `public, extensions` pelo `spring.datasource.hikari.connection-init-sql`.
 - O `PgVectorStore` usa o `JdbcTemplate` da mesma DataSource do JPA.
 - Testes de integração usam a imagem `pgvector/pgvector:pg17`.
