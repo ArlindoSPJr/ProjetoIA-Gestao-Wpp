@@ -33,6 +33,14 @@ class ConhecimentoPropertiesTest {
 		assertThat(propriedades.trecho().maxCaracteres()).isEqualTo(2000);
 		assertThat(propriedades.busca().topK()).isEqualTo(4);
 		assertThat(propriedades.busca().similaridadeMinima()).isEqualTo(0.5);
+		assertThat(propriedades.busca().candidatos()).isEqualTo(20);
+		assertThat(propriedades.busca().rrfK()).isEqualTo(60);
+		assertThat(propriedades.busca().corteRelevancia()).isEqualTo(0.5);
+		assertThat(propriedades.rerank().modelo()).isEqualTo("rerank-2.5");
+		assertThat(propriedades.rerank().timeoutConexao()).isEqualTo(Duration.ofSeconds(2));
+		assertThat(propriedades.rerank().timeoutLeitura()).isEqualTo(Duration.ofSeconds(3));
+		assertThat(propriedades.rerank().retentativas()).isEqualTo(1);
+		assertThat(propriedades.rerank().esperaInicial()).isEqualTo(Duration.ofMillis(200));
 		assertThat(propriedades.embedding().url()).isEqualTo("https://api.voyageai.com/v1");
 		assertThat(propriedades.embedding().modelo()).isEqualTo("voyage-4-lite");
 		assertThat(propriedades.embedding().dimensoes()).isEqualTo(1024);
@@ -47,9 +55,17 @@ class ConhecimentoPropertiesTest {
 	void deveRespeitarOValorSobrescrito_quandoUmCampoEInformado() {
 		ConhecimentoProperties propriedades = ligar(Map.of(
 				"conhecimento.embedding.api-key", "chave-do-ambiente",
-				"conhecimento.busca.top-k", "7"));
+				"conhecimento.busca.top-k", "7",
+				"conhecimento.busca.corte-relevancia", "0.7",
+				"conhecimento.rerank.timeout-leitura", "5s"));
 
 		assertThat(propriedades.busca().topK()).isEqualTo(7);
+		assertThat(propriedades.busca().corteRelevancia()).isEqualTo(0.7);
+		assertThat(propriedades.busca().candidatos()).isEqualTo(20);
+		assertThat(propriedades.busca().rrfK()).isEqualTo(60);
+		assertThat(propriedades.rerank().timeoutLeitura()).isEqualTo(Duration.ofSeconds(5));
+		assertThat(propriedades.rerank().modelo()).isEqualTo("rerank-2.5");
+		assertThat(propriedades.rerank().retentativas()).isEqualTo(1);
 		assertThat(propriedades.busca().similaridadeMinima()).isEqualTo(0.5);
 		assertThat(propriedades.trecho().maxCaracteres()).isEqualTo(2000);
 		assertThat(propriedades.embedding().modelo()).isEqualTo("voyage-4-lite");

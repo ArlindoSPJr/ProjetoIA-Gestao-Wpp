@@ -114,7 +114,8 @@ class ConhecimentoServiceTest {
 	void deveSubdividirComOLimiteDasPropriedades_quandoSecaoPassaDoMaximoConfigurado() {
 		ConhecimentoProperties padrao = ConhecimentoTeste.propriedades();
 		ConhecimentoProperties propriedades = new ConhecimentoProperties(
-				padrao.extracao(), new ConhecimentoProperties.Trecho(20), padrao.busca(), padrao.embedding());
+				padrao.extracao(), new ConhecimentoProperties.Trecho(20), padrao.busca(), padrao.embedding(),
+				padrao.rerank());
 		service = new ConhecimentoService(
 				repository, vectorStore, new DivisorDeTrechos(), propriedades, extrator, new VerificadorDeEstruturacao());
 		idGeradoNoSave();
