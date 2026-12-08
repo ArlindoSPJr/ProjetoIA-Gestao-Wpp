@@ -132,7 +132,7 @@ Busca full-text em `trecho_documento` com `JdbcTemplate` (package-private). A pe
 
 ### `VoyageReranker`
 
-Cliente do `POST /rerank` da Voyage (modelo `conhecimento.rerank.modelo`, padrão `rerank-3-lite`), com `RestClient`, a mesma URL base e a mesma chave do embedding. Devolve a nota de cada texto pelo `index` da resposta (`NotaRelevancia`). Timeouts de conexão (2 s) e de leitura (3 s) e 1 retentativa em 429, 5xx e erro de I/O; 4xx e resposta incoerente não são retentados. Erros viram `FalhaRerankException` com o código HTTP, nunca com a chave nem o corpo.
+Cliente do `POST /rerank` da Voyage (modelo `conhecimento.rerank.modelo`, padrão `rerank-3-lite`), com `RestClient`, a mesma URL base e a mesma chave do embedding. Devolve a nota de cada texto pelo `index` da resposta (`NotaRelevancia`). Timeouts de conexão (2 s) e de leitura (3 s) e 1 retentativa em 429, 5xx e erro de I/O; 4xx (exceto 429) e resposta incoerente não são retentados. Erros viram `FalhaRerankException` com o código HTTP, nunca com a chave nem o corpo.
 
 ### pgvector no Supabase
 

@@ -20,7 +20,7 @@ A preparação transforma o arquivo ou o texto em Markdown sem gravar nada. O ca
 
 ### Pipeline da consulta
 
-O Claude escreve a pergunta já considerando o histórico e chama a tool. A empresa vem do `ToolContext`, nunca do modelo. A busca usa cosseno com filtro por empresa (top 4, similaridade ≥ 0,5), e uma falha técnica leva o turno ao fallback.
+O Claude escreve a pergunta já considerando o histórico e chama a tool. A empresa vem do `ToolContext`, nunca do modelo. A busca é híbrida, sempre filtrada por empresa: 20 candidatos por cosseno e 20 por full-text, fundidos por RRF e reranqueados pela Voyage; voltam até 4 trechos com nota ≥ 0,5. Uma falha técnica leva o turno ao fallback.
 
 ![Pipeline da consulta do RAG](docs/arquitetura/img/rag-consulta.png)
 
