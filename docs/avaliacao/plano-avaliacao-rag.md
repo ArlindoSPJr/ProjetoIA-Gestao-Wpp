@@ -1,6 +1,6 @@
 # Plano de avaliação da busca da base de conhecimento
 
-Status: aprovado com a spec em 2026-12-08 (acompanha a spec `docs/specs/2026-12-08-busca-hibrida-rerank.md`, regras RA01 a RA10). O comando exato e o conjunto de perguntas entram no ticket da avaliação.
+Status: aprovado com a spec em 2026-12-08 (acompanha a spec `docs/specs/2026-12-08-busca-hibrida-rerank.md`, regras RA01 a RA10). O comando exato e o conjunto de perguntas vieram com o ticket da avaliação (#53).
 
 ## Objetivo
 
