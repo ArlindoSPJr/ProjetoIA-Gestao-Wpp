@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -46,6 +47,9 @@ class ConhecimentoServiceTest {
 	@Mock
 	private ExtratorDeTexto extrator;
 
+	@Mock
+	private BuscaLexical buscaLexical;
+
 	@Captor
 	private ArgumentCaptor<List<Document>> documentosCaptor;
 
@@ -55,7 +59,7 @@ class ConhecimentoServiceTest {
 	void criarServico() {
 		service = new ConhecimentoService(
 				repository, vectorStore, new DivisorDeTrechos(), ConhecimentoTeste.propriedades(), extrator,
-				new VerificadorDeEstruturacao());
+				new VerificadorDeEstruturacao(), buscaLexical);
 	}
 
 	private UUID idGeradoNoSave() {
@@ -117,7 +121,8 @@ class ConhecimentoServiceTest {
 				padrao.extracao(), new ConhecimentoProperties.Trecho(20), padrao.busca(), padrao.embedding(),
 				padrao.rerank());
 		service = new ConhecimentoService(
-				repository, vectorStore, new DivisorDeTrechos(), propriedades, extrator, new VerificadorDeEstruturacao());
+				repository, vectorStore, new DivisorDeTrechos(), propriedades, extrator, new VerificadorDeEstruturacao(),
+				buscaLexical);
 		idGeradoNoSave();
 		String texto = "# A\n" + "a".repeat(9) + "\n\n" + "b".repeat(9) + "\n\n" + "c".repeat(9);
 
@@ -336,5 +341,60 @@ class ConhecimentoServiceTest {
 		when(vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of());
 
 		assertThat(service.buscar(EMPRESA, "pergunta")).isEmpty();
+	}
+
+	private static Document doc(String id) {
+		return Document.builder().id(id).text("texto " + id).build();
+	}
+
+	private void listas(List<Document> vetoriais, List<Document> lexicais) {
+		when(vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(vetoriais);
+		when(buscaLexical.buscar(any(UUID.class), any(String.class), anyInt())).thenReturn(lexicais);
+	}
+
+	@Test
+	@DisplayName("RN02 RN03 consulta os dois índices com o limite de candidatos, sem corte de similaridade e com o filtro da empresa")
+	void deveConsultarOsDoisIndices_quandoBuscaCandidatos() {
+		listas(List.of(), List.of());
+
+		service.candidatos(EMPRESA, "Qual o prazo de entrega?");
+
+		ArgumentCaptor<SearchRequest> captor = ArgumentCaptor.forClass(SearchRequest.class);
+		verify(vectorStore).similaritySearch(captor.capture());
+		SearchRequest pedido = captor.getValue();
+		assertThat(pedido.getQuery()).isEqualTo("Qual o prazo de entrega?");
+		assertThat(pedido.getTopK()).isEqualTo(20);
+		assertThat(pedido.getSimilarityThreshold()).isEqualTo(SearchRequest.SIMILARITY_THRESHOLD_ACCEPT_ALL);
+		assertThat(pedido.getFilterExpression()).isEqualTo(filtroEmpresa());
+		verify(buscaLexical).buscar(EMPRESA, "Qual o prazo de entrega?", 20);
+	}
+
+	@Test
+	@DisplayName("BH03 funde por RRF: o trecho nas duas listas soma os pontos, sobe e entra uma vez")
+	void deveFundirPorRrf_quandoTrechoEstaNasDuasListas() {
+		Document a = doc("A");
+		Document b = doc("B");
+		listas(List.of(a, b), List.of(doc("B"), doc("C")));
+
+		List<Document> candidatos = service.candidatos(EMPRESA, "pergunta");
+
+		assertThat(candidatos).extracting(Document::getId).containsExactly("B", "A", "C");
+		assertThat(candidatos.get(0)).isSameAs(b);
+	}
+
+	@Test
+	@DisplayName("BH04 empate de pontos RRF: quem tem melhor posição na lista vetorial vem primeiro")
+	void deveDesempatarPelaPosicaoVetorial_quandoPontuacaoRrfEmpata() {
+		listas(List.of(doc("A")), List.of(doc("C")));
+
+		assertThat(service.candidatos(EMPRESA, "pergunta")).extracting(Document::getId).containsExactly("A", "C");
+	}
+
+	@Test
+	@DisplayName("BH05 lista lexical vazia: devolve os vetoriais na ordem vetorial")
+	void deveManterOsVetoriais_quandoListaLexicalVazia() {
+		listas(List.of(doc("A"), doc("B")), List.of());
+
+		assertThat(service.candidatos(EMPRESA, "pergunta")).extracting(Document::getId).containsExactly("A", "B");
 	}
 }

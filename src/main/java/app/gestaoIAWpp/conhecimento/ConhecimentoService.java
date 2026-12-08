@@ -1,5 +1,8 @@
 package app.gestaoIAWpp.conhecimento;
 
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -30,15 +33,18 @@ public class ConhecimentoService {
     private final ConhecimentoProperties propriedades;
     private final ExtratorDeTexto extrator;
     private final VerificadorDeEstruturacao verificador;
+    private final BuscaLexical buscaLexical;
 
     ConhecimentoService(DocumentoLojaRepository repository, VectorStore vectorStore, DivisorDeTrechos divisor,
-            ConhecimentoProperties propriedades, ExtratorDeTexto extrator, VerificadorDeEstruturacao verificador) {
+            ConhecimentoProperties propriedades, ExtratorDeTexto extrator, VerificadorDeEstruturacao verificador,
+            BuscaLexical buscaLexical) {
         this.repository = repository;
         this.vectorStore = vectorStore;
         this.divisor = divisor;
         this.propriedades = propriedades;
         this.extrator = extrator;
         this.verificador = verificador;
+        this.buscaLexical = buscaLexical;
     }
 
     /**
@@ -124,6 +130,43 @@ public class ConhecimentoService {
                         (String) trecho.getMetadata().get("secao"),
                         trecho.getText()))
                 .toList();
+    }
+
+    /**
+     * Os trechos candidatos à resposta: os {@code candidatos} mais próximos por significado (sem corte de
+     * similaridade) e os {@code candidatos} que casam por palavras, fundidos por RRF (RN02 a RN04).
+     */
+    List<Document> candidatos(UUID empresaId, String pergunta) {
+        int limite = propriedades.busca().candidatos();
+        SearchRequest pedido = SearchRequest.builder()
+                .query(pergunta)
+                .topK(limite)
+                .similarityThreshold(SearchRequest.SIMILARITY_THRESHOLD_ACCEPT_ALL)
+                .filterExpression(new FilterExpressionBuilder().eq("empresaId", empresaId.toString()).build())
+                .build();
+        return fundir(vectorStore.similaritySearch(pedido), buscaLexical.buscar(empresaId, pergunta, limite));
+    }
+
+    /**
+     * Reciprocal Rank Fusion: cada trecho soma 1/(rrfK + posição) por lista em que aparece. Os trechos entram no mapa
+     * na ordem vetorial e depois os só lexicais, e a ordenação é estável: no empate vence a melhor posição vetorial.
+     */
+    private List<Document> fundir(List<Document> vetoriais, List<Document> lexicais) {
+        Map<String, Document> trechos = new LinkedHashMap<>();
+        Map<String, Double> pontos = new HashMap<>();
+        pontuar(vetoriais, trechos, pontos);
+        pontuar(lexicais, trechos, pontos);
+        return trechos.values().stream()
+                .sorted(Comparator.comparing((Document trecho) -> pontos.get(trecho.getId())).reversed())
+                .toList();
+    }
+
+    private void pontuar(List<Document> lista, Map<String, Document> trechos, Map<String, Double> pontos) {
+        for (int i = 0; i < lista.size(); i++) {
+            Document trecho = lista.get(i);
+            trechos.putIfAbsent(trecho.getId(), trecho);
+            pontos.merge(trecho.getId(), 1.0 / (propriedades.busca().rrfK() + i + 1), Double::sum);
+        }
     }
 
     /** Valida o texto do documento: o cadastro (RN06) e a preparação de texto (RN04) usam esta mesma regra. */

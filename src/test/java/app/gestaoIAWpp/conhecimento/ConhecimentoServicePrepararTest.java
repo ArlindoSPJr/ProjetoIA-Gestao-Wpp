@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -72,7 +73,8 @@ class ConhecimentoServicePrepararTest {
 
 	private ConhecimentoService servico(ConhecimentoProperties propriedades) {
 		return new ConhecimentoService(repository, vectorStore, new DivisorDeTrechos(), propriedades,
-				new ExtratorDeTexto(chatModel, propriedades), new VerificadorDeEstruturacao());
+				new ExtratorDeTexto(chatModel, propriedades), new VerificadorDeEstruturacao(),
+				mock(BuscaLexical.class));
 	}
 
 	private static byte[] pdf() {
