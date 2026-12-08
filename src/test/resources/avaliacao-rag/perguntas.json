@@ -1,0 +1,386 @@
+[
+  {
+    "pergunta": "Dá pra trocar se a peça ficou apertada?",
+    "categoria": "parafrase",
+    "esperados": [
+      {
+        "titulo": "Trocas e devoluções",
+        "secao": "Troca por outro tamanho ou cor"
+      },
+      {
+        "titulo": "Trocas e devoluções",
+        "secao": "Prazo para trocar"
+      }
+    ]
+  },
+  {
+    "pergunta": "Posso devolver o que comprei se eu me arrepender?",
+    "categoria": "parafrase",
+    "esperados": [
+      {
+        "titulo": "Trocas e devoluções",
+        "secao": "Devolução por arrependimento"
+      }
+    ]
+  },
+  {
+    "pergunta": "Quanto tempo demora para chegar um pedido em Salvador?",
+    "categoria": "parafrase",
+    "esperados": [
+      {
+        "titulo": "Frete e prazos de entrega",
+        "secao": "Prazos de entrega por região"
+      }
+    ]
+  },
+  {
+    "pergunta": "A partir de que valor eu não pago a entrega?",
+    "categoria": "parafrase",
+    "esperados": [
+      {
+        "titulo": "Frete e prazos de entrega",
+        "secao": "Frete grátis"
+      }
+    ]
+  },
+  {
+    "pergunta": "Dá para buscar o pedido direto na loja?",
+    "categoria": "parafrase",
+    "esperados": [
+      {
+        "titulo": "Frete e prazos de entrega",
+        "secao": "Retirada na loja"
+      }
+    ]
+  },
+  {
+    "pergunta": "Como eu acompanho por onde meu pedido está?",
+    "categoria": "parafrase",
+    "esperados": [
+      {
+        "titulo": "Frete e prazos de entrega",
+        "secao": "Rastreamento do pedido"
+      }
+    ]
+  },
+  {
+    "pergunta": "Posso parcelar a compra no cartão?",
+    "categoria": "parafrase",
+    "esperados": [
+      {
+        "titulo": "Formas de pagamento",
+        "secao": "Cartão de crédito"
+      }
+    ]
+  },
+  {
+    "pergunta": "Posso pagar quando o produto chegar na minha casa?",
+    "categoria": "parafrase",
+    "esperados": [
+      {
+        "titulo": "Formas de pagamento",
+        "secao": "Pagamento na entrega"
+      }
+    ]
+  },
+  {
+    "pergunta": "Vocês abrem no fim de semana?",
+    "categoria": "parafrase",
+    "esperados": [
+      {
+        "titulo": "Horários e contato",
+        "secao": "Horário de atendimento"
+      }
+    ]
+  },
+  {
+    "pergunta": "Como devo lavar a camisa para não estragar?",
+    "categoria": "parafrase",
+    "esperados": [
+      {
+        "titulo": "Garantia e cuidados com as peças",
+        "secao": "Como lavar as peças"
+      }
+    ]
+  },
+  {
+    "pergunta": "A peça chegou rasgada, o que eu faço?",
+    "categoria": "parafrase",
+    "esperados": [
+      {
+        "titulo": "Trocas e devoluções",
+        "secao": "Produto com defeito"
+      }
+    ]
+  },
+  {
+    "pergunta": "A polo veste justa ou folgada?",
+    "categoria": "parafrase",
+    "esperados": [
+      {
+        "titulo": "Tabela de medidas",
+        "secao": "Camisas e polos"
+      }
+    ]
+  },
+  {
+    "pergunta": "O cupom VOLTA15 vale para frete?",
+    "categoria": "termo-exato",
+    "esperados": [
+      {
+        "titulo": "Cupons e promoções",
+        "secao": "Cupom VOLTA15"
+      }
+    ]
+  },
+  {
+    "pergunta": "Qual o desconto do cupom BEMVINDO10?",
+    "categoria": "termo-exato",
+    "esperados": [
+      {
+        "titulo": "Cupons e promoções",
+        "secao": "Cupom BEMVINDO10"
+      }
+    ]
+  },
+  {
+    "pergunta": "O cupom BLACK20 ainda está valendo?",
+    "categoria": "termo-exato",
+    "esperados": [
+      {
+        "titulo": "Cupons e promoções",
+        "secao": "Cupons encerrados"
+      }
+    ]
+  },
+  {
+    "pergunta": "Qual a medida da cintura do tamanho 42?",
+    "categoria": "termo-exato",
+    "esperados": [
+      {
+        "titulo": "Tabela de medidas",
+        "secao": "Calças"
+      }
+    ]
+  },
+  {
+    "pergunta": "Qual o CEP da loja?",
+    "categoria": "termo-exato",
+    "esperados": [
+      {
+        "titulo": "Horários e contato",
+        "secao": "Endereço da loja"
+      }
+    ]
+  },
+  {
+    "pergunta": "Qual é o Instagram da loja?",
+    "categoria": "termo-exato",
+    "esperados": [
+      {
+        "titulo": "Horários e contato",
+        "secao": "Canais de contato"
+      }
+    ]
+  },
+  {
+    "pergunta": "Qual o desconto do Pix?",
+    "categoria": "termo-exato",
+    "esperados": [
+      {
+        "titulo": "Formas de pagamento",
+        "secao": "Pix"
+      }
+    ]
+  },
+  {
+    "pergunta": "Vocês aceitam cartão Elo?",
+    "categoria": "termo-exato",
+    "esperados": [
+      {
+        "titulo": "Formas de pagamento",
+        "secao": "Cartão de crédito"
+      }
+    ]
+  },
+  {
+    "pergunta": "O que significa a etiqueta vermelha da liquidação?",
+    "categoria": "termo-exato",
+    "esperados": [
+      {
+        "titulo": "Cupons e promoções",
+        "secao": "Liquidação"
+      }
+    ]
+  },
+  {
+    "pergunta": "Qual o tórax do tamanho GG?",
+    "categoria": "termo-exato",
+    "esperados": [
+      {
+        "titulo": "Tabela de medidas",
+        "secao": "Camisas e polos"
+      }
+    ]
+  },
+  {
+    "pergunta": "Qual o prazo para trocar uma calça tamanho 42?",
+    "categoria": "mista",
+    "esperados": [
+      {
+        "titulo": "Trocas e devoluções",
+        "secao": "Prazo para trocar"
+      }
+    ]
+  },
+  {
+    "pergunta": "Posso usar o cupom VOLTA15 junto com o desconto do Pix?",
+    "categoria": "mista",
+    "esperados": [
+      {
+        "titulo": "Cupons e promoções",
+        "secao": "Regras gerais dos cupons"
+      },
+      {
+        "titulo": "Cupons e promoções",
+        "secao": "Cupom VOLTA15"
+      }
+    ]
+  },
+  {
+    "pergunta": "Se eu pagar no boleto, em quantos dias o pedido é liberado para envio?",
+    "categoria": "mista",
+    "esperados": [
+      {
+        "titulo": "Formas de pagamento",
+        "secao": "Boleto bancário"
+      }
+    ]
+  },
+  {
+    "pergunta": "O frete para o Nordeste é grátis em uma compra de R$ 350?",
+    "categoria": "mista",
+    "esperados": [
+      {
+        "titulo": "Frete e prazos de entrega",
+        "secao": "Frete grátis"
+      }
+    ]
+  },
+  {
+    "pergunta": "Quantos dias úteis leva a entrega no Sul para um pedido pago no Pix?",
+    "categoria": "mista",
+    "esperados": [
+      {
+        "titulo": "Frete e prazos de entrega",
+        "secao": "Prazos de entrega por região"
+      }
+    ]
+  },
+  {
+    "pergunta": "Posso trocar uma peça da liquidação que eu não gostei?",
+    "categoria": "mista",
+    "esperados": [
+      {
+        "titulo": "Trocas e devoluções",
+        "secao": "Peças que não podem ser trocadas"
+      },
+      {
+        "titulo": "Cupons e promoções",
+        "secao": "Liquidação"
+      }
+    ]
+  },
+  {
+    "pergunta": "Em que horário posso retirar meu pedido no sábado?",
+    "categoria": "mista",
+    "esperados": [
+      {
+        "titulo": "Horários e contato",
+        "secao": "Horário de atendimento"
+      },
+      {
+        "titulo": "Frete e prazos de entrega",
+        "secao": "Retirada na loja"
+      }
+    ]
+  },
+  {
+    "pergunta": "A garantia de 90 dias cobre mancha no jeans?",
+    "categoria": "mista",
+    "esperados": [
+      {
+        "titulo": "Garantia e cuidados com as peças",
+        "secao": "O que a garantia não cobre"
+      },
+      {
+        "titulo": "Garantia e cuidados com as peças",
+        "secao": "Garantia"
+      }
+    ]
+  },
+  {
+    "pergunta": "Minha polo tamanho M ficou justa, posso trocar pelo G sem pagar frete?",
+    "categoria": "mista",
+    "esperados": [
+      {
+        "titulo": "Trocas e devoluções",
+        "secao": "Troca por outro tamanho ou cor"
+      },
+      {
+        "titulo": "Tabela de medidas",
+        "secao": "Camisas e polos"
+      }
+    ]
+  },
+  {
+    "pergunta": "Vocês vendem bicicleta?",
+    "categoria": "sem-resposta",
+    "esperados": []
+  },
+  {
+    "pergunta": "Qual a senha do wifi da loja?",
+    "categoria": "sem-resposta",
+    "esperados": []
+  },
+  {
+    "pergunta": "Tem estacionamento na loja?",
+    "categoria": "sem-resposta",
+    "esperados": []
+  },
+  {
+    "pergunta": "Vocês fazem estampa personalizada nas camisas?",
+    "categoria": "sem-resposta",
+    "esperados": []
+  },
+  {
+    "pergunta": "Como funciona o programa de pontos de fidelidade?",
+    "categoria": "sem-resposta",
+    "esperados": []
+  },
+  {
+    "pergunta": "Vocês entregam fora do Brasil?",
+    "categoria": "sem-resposta",
+    "esperados": []
+  },
+  {
+    "pergunta": "Qual a previsão do tempo para amanhã?",
+    "categoria": "sem-resposta",
+    "esperados": []
+  },
+  {
+    "pergunta": "Tem desconto para estudantes?",
+    "categoria": "sem-resposta",
+    "esperados": []
+  },
+  {
+    "pergunta": "Vocês embrulham para presente?",
+    "categoria": "sem-resposta",
+    "esperados": []
+  },
+  {
+    "pergunta": "Quem é o dono da loja?",
+    "categoria": "sem-resposta",
+    "esperados": []
+  }
+]
