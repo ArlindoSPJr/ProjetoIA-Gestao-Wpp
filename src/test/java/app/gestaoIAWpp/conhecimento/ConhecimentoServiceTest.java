@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -46,6 +48,12 @@ class ConhecimentoServiceTest {
 	@Mock
 	private ExtratorDeTexto extrator;
 
+	@Mock
+	private BuscaLexical buscaLexical;
+
+	@Mock
+	private VoyageReranker reranker;
+
 	@Captor
 	private ArgumentCaptor<List<Document>> documentosCaptor;
 
@@ -55,7 +63,7 @@ class ConhecimentoServiceTest {
 	void criarServico() {
 		service = new ConhecimentoService(
 				repository, vectorStore, new DivisorDeTrechos(), ConhecimentoTeste.propriedades(), extrator,
-				new VerificadorDeEstruturacao());
+				new VerificadorDeEstruturacao(), buscaLexical, reranker);
 	}
 
 	private UUID idGeradoNoSave() {
@@ -117,7 +125,8 @@ class ConhecimentoServiceTest {
 				padrao.extracao(), new ConhecimentoProperties.Trecho(20), padrao.busca(), padrao.embedding(),
 				padrao.rerank());
 		service = new ConhecimentoService(
-				repository, vectorStore, new DivisorDeTrechos(), propriedades, extrator, new VerificadorDeEstruturacao());
+				repository, vectorStore, new DivisorDeTrechos(), propriedades, extrator, new VerificadorDeEstruturacao(),
+				buscaLexical, reranker);
 		idGeradoNoSave();
 		String texto = "# A\n" + "a".repeat(9) + "\n\n" + "b".repeat(9) + "\n\n" + "c".repeat(9);
 
@@ -298,43 +307,154 @@ class ConhecimentoServiceTest {
 	@ParameterizedTest
 	@NullSource
 	@ValueSource(strings = {"", "   "})
-	@DisplayName("T39 recusa pergunta nula ou em branco sem chamar o VectorStore")
+	@DisplayName("BH01 recusa pergunta nula ou em branco sem chamar nenhum serviço externo")
 	void deveRecusar_quandoPerguntaEstaEmBranco(String pergunta) {
 		assertThatThrownBy(() -> service.buscar(EMPRESA, pergunta))
 				.isInstanceOf(PerguntaInvalidaException.class)
 				.hasMessage("Informe a pergunta sobre a loja.");
 
-		verifyNoInteractions(vectorStore);
+		verifyNoInteractions(vectorStore, buscaLexical, reranker);
 	}
 
 	@Test
-	@DisplayName("RN12 busca com top-k, corte e filtro da empresa, e mapeia título, seção e texto")
-	void deveBuscarComFiltroDaEmpresaEMapearTrechos_quandoPerguntaValida() {
-		Document encontrado = Document.builder()
-				.text("Política > Frete\n\nEntregamos em 3 dias.")
-				.metadata("titulo", "Política")
-				.metadata("secao", "Frete")
-				.build();
-		when(vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of(encontrado));
+	@DisplayName("BH02 buscar consulta os dois índices com 20 candidatos, sem corte de similaridade e com o filtro da empresa")
+	void deveConsultarOsDoisIndicesComOsParametrosDosCandidatos_quandoBuscar() {
+		listas(List.of(), List.of());
 
-		List<TrechoEncontrado> trechos = service.buscar(EMPRESA, "Qual o prazo de entrega?");
+		service.buscar(EMPRESA, "Qual o prazo de entrega?");
 
 		ArgumentCaptor<SearchRequest> captor = ArgumentCaptor.forClass(SearchRequest.class);
 		verify(vectorStore).similaritySearch(captor.capture());
 		SearchRequest pedido = captor.getValue();
 		assertThat(pedido.getQuery()).isEqualTo("Qual o prazo de entrega?");
-		assertThat(pedido.getTopK()).isEqualTo(4);
-		assertThat(pedido.getSimilarityThreshold()).isEqualTo(0.5);
+		assertThat(pedido.getTopK()).isEqualTo(20);
+		assertThat(pedido.getSimilarityThreshold()).isEqualTo(SearchRequest.SIMILARITY_THRESHOLD_ACCEPT_ALL);
 		assertThat(pedido.getFilterExpression()).isEqualTo(filtroEmpresa());
-		assertThat(trechos).containsExactly(
-				new TrechoEncontrado("Política", "Frete", "Política > Frete\n\nEntregamos em 3 dias."));
+		verify(buscaLexical).buscar(EMPRESA, "Qual o prazo de entrega?", 20);
 	}
 
 	@Test
-	@DisplayName("RN12 devolve lista vazia quando nenhum trecho passa do corte")
-	void deveDevolverVazio_quandoNenhumTrechoPassaDoCorte() {
-		when(vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of());
+	@DisplayName("BH06 sem candidatos devolve lista vazia sem chamar o rerank")
+	void deveDevolverVazioSemChamarORerank_quandoNaoHaCandidatos() {
+		listas(List.of(), List.of());
 
 		assertThat(service.buscar(EMPRESA, "pergunta")).isEmpty();
+
+		verifyNoInteractions(reranker);
+	}
+
+	@Test
+	@DisplayName("BH07 o corte de relevância é inclusivo: a nota 0,5 fica e a 0,49 sai")
+	void deveManterONotaIgualAoCorte_quandoOutraFicaAbaixo() {
+		listas(List.of(trecho("A"), trecho("B")), List.of());
+		when(reranker.reordenar(any(String.class), anyList()))
+				.thenReturn(List.of(new NotaRelevancia(0, 0.49), new NotaRelevancia(1, 0.5)));
+
+		List<TrechoEncontrado> trechos = service.buscar(EMPRESA, "pergunta");
+
+		assertThat(trechos).containsExactly(new TrechoEncontrado("Título B", "Seção B", "texto B"));
+	}
+
+	@Test
+	@DisplayName("BH08 com mais trechos acima do corte que o top K, devolve 4 da maior nota para a menor")
+	void deveDevolverOsQuatroDeMaiorNota_quandoSeisPassamDoCorte() {
+		listas(List.of(trecho("A"), trecho("B"), trecho("C"), trecho("D"), trecho("E"), trecho("F")), List.of());
+		when(reranker.reordenar(any(String.class), anyList())).thenReturn(List.of(
+				new NotaRelevancia(0, 0.6), new NotaRelevancia(1, 0.9), new NotaRelevancia(2, 0.7),
+				new NotaRelevancia(3, 0.95), new NotaRelevancia(4, 0.55), new NotaRelevancia(5, 0.8)));
+
+		List<TrechoEncontrado> trechos = service.buscar(EMPRESA, "pergunta");
+
+		assertThat(trechos).extracting(TrechoEncontrado::texto)
+				.containsExactly("texto D", "texto B", "texto F", "texto C");
+	}
+
+	@Test
+	@DisplayName("BH09 todas as notas abaixo do corte devolve vazio, depois de chamar o rerank")
+	void deveDevolverVazio_quandoTodasAsNotasFicamAbaixoDoCorte() {
+		listas(List.of(trecho("A"), trecho("B")), List.of());
+		when(reranker.reordenar(any(String.class), anyList()))
+				.thenReturn(List.of(new NotaRelevancia(0, 0.1), new NotaRelevancia(1, 0.49)));
+
+		assertThat(service.buscar(EMPRESA, "pergunta")).isEmpty();
+
+		verify(reranker).reordenar(any(String.class), anyList());
+	}
+
+	@Test
+	@DisplayName("BH10 manda ao rerank a pergunta e o texto do trecho, e devolve título, seção e texto do candidato")
+	void deveEnviarOTextoDoTrechoEMapearOResultado_quandoRerankResponde() {
+		String texto = "Política > Frete\n\nEntregamos em 3 dias.";
+		Document encontrado = Document.builder().id("A").text(texto)
+				.metadata("titulo", "Política").metadata("secao", "Frete").build();
+		listas(List.of(encontrado), List.of());
+		when(reranker.reordenar(any(String.class), anyList())).thenReturn(List.of(new NotaRelevancia(0, 0.9)));
+
+		List<TrechoEncontrado> trechos = service.buscar(EMPRESA, "Qual o prazo de entrega?");
+
+		verify(reranker).reordenar("Qual o prazo de entrega?", List.of(texto));
+		assertThat(trechos).containsExactly(new TrechoEncontrado("Política", "Frete", texto));
+	}
+
+	@Test
+	@DisplayName("BH11 falha do rerank propaga a mesma exceção")
+	void devePropagarAFalhaDoRerank_quandoORerankFalha() {
+		listas(List.of(trecho("A")), List.of());
+		FalhaRerankException falha = new FalhaRerankException("Falha simulada");
+		when(reranker.reordenar(any(String.class), anyList())).thenThrow(falha);
+
+		assertThatThrownBy(() -> service.buscar(EMPRESA, "pergunta")).isSameAs(falha);
+	}
+
+	private static Document trecho(String id) {
+		return Document.builder().id(id).text("texto " + id)
+				.metadata("titulo", "Título " + id).metadata("secao", "Seção " + id).build();
+	}
+
+	private static Document doc(String id) {
+		return Document.builder().id(id).text("texto " + id).build();
+	}
+
+	private void listas(List<Document> vetoriais, List<Document> lexicais) {
+		when(vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(vetoriais);
+		when(buscaLexical.buscar(any(UUID.class), any(String.class), anyInt())).thenReturn(lexicais);
+	}
+
+	@Test
+	@DisplayName("BH03 funde por RRF: o trecho nas duas listas soma os pontos, sobe e entra uma vez")
+	void deveFundirPorRrf_quandoTrechoEstaNasDuasListas() {
+		Document a = doc("A");
+		Document b = doc("B");
+		listas(List.of(a, b), List.of(doc("B"), doc("C")));
+
+		List<Document> candidatos = service.candidatos(EMPRESA, "pergunta");
+
+		assertThat(candidatos).extracting(Document::getId).containsExactly("B", "A", "C");
+		assertThat(candidatos.get(0)).isSameAs(b);
+	}
+
+	@Test
+	@DisplayName("BH04 empate de pontos RRF: quem tem melhor posição na lista vetorial vem primeiro")
+	void deveDesempatarPelaPosicaoVetorial_quandoPontuacaoRrfEmpata() {
+		listas(List.of(doc("A")), List.of(doc("C")));
+
+		assertThat(service.candidatos(EMPRESA, "pergunta")).extracting(Document::getId).containsExactly("A", "C");
+	}
+
+	@Test
+	@DisplayName("BH04 o rrf-k de 60 faz o trecho nas duas listas passar o que só lidera uma (com k = 0 empataria)")
+	void deveSomarOsPontosComORrfKPadrao_quandoTrechoEstaNasDuasListasEOutroLideraUma() {
+		listas(List.of(doc("X"), doc("Y")), List.of(doc("Z"), doc("Y")));
+
+		assertThat(service.candidatos(EMPRESA, "pergunta")).extracting(Document::getId)
+				.containsExactly("Y", "X", "Z");
+	}
+
+	@Test
+	@DisplayName("BH05 lista lexical vazia: devolve os vetoriais na ordem vetorial")
+	void deveManterOsVetoriais_quandoListaLexicalVazia() {
+		listas(List.of(doc("A"), doc("B")), List.of());
+
+		assertThat(service.candidatos(EMPRESA, "pergunta")).extracting(Document::getId).containsExactly("A", "B");
 	}
 }

@@ -1,162 +1,42 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1746" height="900" viewBox="0 0 1746 900" font-family="'Segoe UI', 'Inter', system-ui, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1246" height="500" viewBox="0 0 1246 500" font-family="'Segoe UI', 'Inter', system-ui, sans-serif">
 <rect width="100%" height="100%" fill="#faf8f4"/>
-<rect x="28" y="140" width="298" height="556" rx="12" fill="none" stroke="#d6d0c6" stroke-width="1.6" stroke-dasharray="6 5"/>
-<text x="48" y="168" font-size="13" font-weight="700" letter-spacing="1.6" fill="#8a6a3b">DONO DA LOJA</text>
-<rect x="354" y="140" width="930" height="270" rx="12" fill="none" stroke="#d6d0c6" stroke-width="1.6" stroke-dasharray="6 5"/>
-<text x="374" y="168" font-size="13" font-weight="700" letter-spacing="1.6" fill="#8a6a3b">1 · PREPARAÇÃO · NADA É GRAVADO</text>
-<rect x="354" y="440" width="930" height="276" rx="12" fill="none" stroke="#d6d0c6" stroke-width="1.6" stroke-dasharray="6 5"/>
-<text x="374" y="468" font-size="13" font-weight="700" letter-spacing="1.6" fill="#8a6a3b">2 · CADASTRO · UMA TRANSAÇÃO</text>
-<rect x="1382" y="140" width="282" height="576" rx="12" fill="none" stroke="#d6d0c6" stroke-width="1.6" stroke-dasharray="6 5"/>
-<text x="1402" y="168" font-size="13" font-weight="700" letter-spacing="1.6" fill="#8a6a3b">APIS EXTERNAS</text>
-<rect x="676" y="746" width="286" height="130" rx="12" fill="none" stroke="#d6d0c6" stroke-width="1.6" stroke-dasharray="6 5"/>
-<g transform="translate(696,847) scale(0.625)" fill="none" stroke="#8a6a3b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></g>
-<text x="718" y="860" font-size="13" font-weight="700" letter-spacing="1.6" fill="#8a6a3b">SUPABASE</text>
-<line x1="50" y1="746" x2="84" y2="746" stroke="#2e8b57" stroke-width="2.4" stroke-dasharray="7 6"/>
-<text x="96" y="751" font-size="14" fill="#2b333d">preparação e revisão</text>
-<line x1="280" y1="746" x2="314" y2="746" stroke="#5a52d6" stroke-width="2.4" stroke-dasharray="7 6"/>
-<text x="326" y="751" font-size="14" fill="#2b333d">extração</text>
-<line x1="50" y1="780" x2="84" y2="780" stroke="#e08a35" stroke-width="2.4" stroke-dasharray="7 6"/>
-<text x="96" y="785" font-size="14" fill="#2b333d">cadastro</text>
-<line x1="280" y1="780" x2="314" y2="780" stroke="#d84a57" stroke-width="2.4" stroke-dasharray="7 6"/>
-<text x="326" y="785" font-size="14" fill="#2b333d">falha</text>
-<rect x="50" y="825" width="26" height="18" rx="4" fill="#e3e1f5" />
-<text x="86" y="840" font-size="14" fill="#2b333d">nosso código</text>
-<rect x="208.8" y="825" width="26" height="18" rx="4" fill="#f6e6d6" />
-<text x="244.8" y="840" font-size="14" fill="#2b333d">regra do cadastro</text>
-<polyline points="133.0,393.0 133.0,204.0 384,204.0" fill="none" stroke="#2e8b57" stroke-width="2.2" stroke-dasharray="7 6"/>
-<polygon points="384,204.0 372,197.0 372,211.0" fill="#2e8b57"/>
-<polyline points="384,226.0 193.0,226.0 193.0,393.0" fill="none" stroke="#2e8b57" stroke-width="2.2" stroke-dasharray="7 6"/>
-<polygon points="193.0,393.0 186.0,381.0 200.0,381.0" fill="#2e8b57"/>
-<polyline points="610,214.0 706,214.0" fill="none" stroke="#5a52d6" stroke-width="2.2" stroke-dasharray="7 6"/>
-<polygon points="706,214.0 694,207.0 694,221.0" fill="#5a52d6"/>
-<polyline points="497.0,242 497.0,334.0 706,334.0" fill="none" stroke="#5a52d6" stroke-width="2.2" stroke-dasharray="7 6"/>
-<polygon points="706,334.0 694,327.0 694,341.0" fill="#5a52d6"/>
-<polyline points="932,214.0 1028,214.0" fill="none" stroke="#5a52d6" stroke-width="2.2" stroke-dasharray="7 6"/>
-<polygon points="1028,214.0 1016,207.0 1016,221.0" fill="#5a52d6"/>
-<polyline points="902,306 902,262 1068,262 1068,242" fill="none" stroke="#5a52d6" stroke-width="2.2" stroke-dasharray="7 6"/>
-<polygon points="1068,242 1061,254 1075,254" fill="#5a52d6"/>
-<polyline points="932,342.0 1028,342.0" fill="none" stroke="#5a52d6" stroke-width="2.2" stroke-dasharray="7 6"/>
-<polygon points="1028,342.0 1016,335.0 1016,349.0" fill="#5a52d6"/>
-<polyline points="1254,203.0 1410,203.0" fill="none" stroke="#5a52d6" stroke-width="2.2" stroke-dasharray="7 6"/>
-<polygon points="1410,203.0 1398,196.0 1398,210.0" fill="#5a52d6"/>
-<polyline points="1410,227.0 1254,227.0" fill="none" stroke="#5a52d6" stroke-width="2.2" stroke-dasharray="7 6"/>
-<polygon points="1254,227.0 1266,220.0 1266,234.0" fill="#5a52d6"/>
-<polyline points="163.0,489.0 163.0,514.0 384,514.0" fill="none" stroke="#e08a35" stroke-width="2.2" stroke-dasharray="7 6"/>
-<polygon points="384,514.0 372,507.0 372,521.0" fill="#e08a35"/>
-<polyline points="610,514.0 706,514.0" fill="none" stroke="#e08a35" stroke-width="2.2" stroke-dasharray="7 6"/>
-<polygon points="706,514.0 694,507.0 694,521.0" fill="#e08a35"/>
-<polyline points="932,514.0 1028,514.0" fill="none" stroke="#e08a35" stroke-width="2.2" stroke-dasharray="7 6"/>
-<polygon points="1028,514.0 1016,507.0 1016,521.0" fill="#e08a35"/>
-<polyline points="1181.0,542 1181.0,640" fill="none" stroke="#e08a35" stroke-width="2.2" stroke-dasharray="7 6"/>
-<polygon points="1181.0,640 1174.0,628 1188.0,628" fill="#e08a35"/>
-<polyline points="1254,657.0 1410,657.0" fill="none" stroke="#e08a35" stroke-width="2.2" stroke-dasharray="7 6"/>
-<polygon points="1410,657.0 1398,650.0 1398,664.0" fill="#e08a35"/>
-<polyline points="1410,681.0 1254,681.0" fill="none" stroke="#e08a35" stroke-width="2.2" stroke-dasharray="7 6"/>
-<polygon points="1254,681.0 1266,674.0 1266,688.0" fill="#e08a35"/>
-<polyline points="1028,668.0 932,668.0" fill="none" stroke="#e08a35" stroke-width="2.2" stroke-dasharray="7 6"/>
-<polygon points="932,668.0 944,661.0 944,675.0" fill="#e08a35"/>
-<polyline points="859.0,696 859.0,790" fill="none" stroke="#e08a35" stroke-width="2.2" stroke-dasharray="7 6"/>
-<polygon points="859.0,790 852.0,778 866.0,778" fill="#e08a35"/>
-<polyline points="746,542 746,572 497.0,572 497.0,818.0 706,818.0" fill="none" stroke="#e08a35" stroke-width="2.2" stroke-dasharray="7 6"/>
-<polygon points="706,818.0 694,811.0 694,825.0" fill="#e08a35"/>
-<polyline points="1523.0,696 1523.0,740" fill="none" stroke="#d84a57" stroke-width="2.2" stroke-dasharray="7 6"/>
-<text x="40" y="62" font-size="34" font-weight="800" fill="#1f2a37">RAG da Loja Demo · pipeline de ingestão</text>
-<text x="40" y="96" font-size="16.5" fill="#4b5b70">Duas etapas: a preparação transforma o arquivo ou o texto em Markdown sem gravar nada; o cadastro divide o</text>
-<text x="40" y="118" font-size="16.5" fill="#4b5b70">texto revisado pelo dono em trechos e grava documento e trechos com embedding numa transação só.</text>
-<rect x="50" y="393.0" width="226" height="96" rx="7" fill="#4a5563"/>
-<g transform="translate(65,429.0) scale(1.0)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v1.5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 13v8h14v-8"/></g>
-<text x="182.0" y="438.0" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">Dono da loja</text>
-<text x="182.0" y="457.0" text-anchor="middle" font-size="12.5" fill="#e6e9ee">página do simulador</text>
-<rect x="384" y="186" width="226" height="56" rx="7" fill="#e3e1f5"/>
-<circle cx="412" cy="214.0" r="14" fill="#4a44c2"/>
-<g transform="translate(403,205.0) scale(0.75)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></g>
-<text x="516.0" y="211.0" text-anchor="middle" font-size="16" font-weight="700" fill="#3b36b5">POST /extracoes</text>
-<text x="516.0" y="230.0" text-anchor="middle" font-size="12.5" fill="#4c48b8">arquivo ou {texto}</text>
-<rect x="706" y="186" width="226" height="56" rx="7" fill="#e3e1f5"/>
-<circle cx="734" cy="214.0" r="14" fill="#4a44c2"/>
-<g transform="translate(725,205.0) scale(0.75)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></g>
-<text x="838.0" y="211.0" text-anchor="middle" font-size="16" font-weight="700" fill="#3b36b5">prepararArquivo</text>
-<text x="838.0" y="230.0" text-anchor="middle" font-size="12.5" fill="#4c48b8">≤ 10 MB · tipo pelos bytes</text>
-<rect x="1028" y="186" width="226" height="56" rx="7" fill="#e3e1f5"/>
-<circle cx="1056" cy="214.0" r="14" fill="#4a44c2"/>
-<g transform="translate(1047,205.0) scale(0.75)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></g>
-<text x="1160.0" y="211.0" text-anchor="middle" font-size="16" font-weight="700" fill="#3b36b5">ExtratorDeTexto</text>
-<text x="1160.0" y="230.0" text-anchor="middle" font-size="12.5" fill="#4c48b8">transcreve · estrutura</text>
-<rect x="706" y="306" width="226" height="56" rx="7" fill="#e3e1f5"/>
-<circle cx="734" cy="334.0" r="14" fill="#4a44c2"/>
-<g transform="translate(725,325.0) scale(0.75)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></g>
-<text x="838.0" y="331.0" text-anchor="middle" font-size="16" font-weight="700" fill="#3b36b5">prepararTexto</text>
-<text x="838.0" y="350.0" text-anchor="middle" font-size="12.5" fill="#4c48b8">já tem #? volta igual</text>
-<rect x="1028" y="306" width="226" height="56" rx="7" fill="#e3e1f5"/>
-<circle cx="1056" cy="334.0" r="14" fill="#4a44c2"/>
-<g transform="translate(1047,325.0) scale(0.75)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></g>
-<text x="1160.0" y="331.0" text-anchor="middle" font-size="16" font-weight="700" fill="#3b36b5">Verificador</text>
-<text x="1160.0" y="350.0" text-anchor="middle" font-size="12.5" fill="#4c48b8">só títulos inseridos? sem IA</text>
-<text x="1141.0" y="384" text-anchor="middle" font-size="12.5" fill="#3d4652">2 tentativas; senão original + aviso</text>
-<rect x="384" y="486" width="226" height="56" rx="7" fill="#e3e1f5"/>
-<circle cx="412" cy="514.0" r="14" fill="#4a44c2"/>
-<g transform="translate(403,505.0) scale(0.75)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></g>
-<text x="516.0" y="511.0" text-anchor="middle" font-size="16" font-weight="700" fill="#3b36b5">POST /documentos</text>
-<text x="516.0" y="530.0" text-anchor="middle" font-size="12.5" fill="#4c48b8">título · texto · origem</text>
-<rect x="706" y="486" width="226" height="56" rx="7" fill="#f6e6d6"/>
-<g transform="translate(721,502.0) scale(1.0)" fill="none" stroke="#b5651d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></g>
-<text x="838.0" y="511.0" text-anchor="middle" font-size="16" font-weight="700" fill="#b5651d">cadastrar</text>
-<text x="838.0" y="530.0" text-anchor="middle" font-size="12.5" fill="#a0581a">título ≤ 200 · texto ≤ 20 mil</text>
-<rect x="1028" y="486" width="226" height="56" rx="7" fill="#f6e6d6"/>
-<g transform="translate(1043,502.0) scale(1.0)" fill="none" stroke="#b5651d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88"/><path d="M14.47 14.48 20 20"/><path d="M8.12 8.12 12 12"/></g>
-<text x="1160.0" y="511.0" text-anchor="middle" font-size="16" font-weight="700" fill="#b5651d">DivisorDeTrechos</text>
-<text x="1160.0" y="530.0" text-anchor="middle" font-size="12.5" fill="#a0581a">1 trecho por seção · ≤ 2000</text>
-<text x="1167.0" y="568" text-anchor="end" font-size="12.5" fill="#3d4652">corta nos #, entre parágrafos; tabela inteira</text>
-<rect x="1028" y="640" width="226" height="56" rx="7" fill="#e3e1f5"/>
-<circle cx="1056" cy="668.0" r="14" fill="#4a44c2"/>
-<g transform="translate(1047,659.0) scale(0.75)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></g>
-<text x="1160.0" y="665.0" text-anchor="middle" font-size="16" font-weight="700" fill="#3b36b5">VoyageEmbedding</text>
-<text x="1160.0" y="684.0" text-anchor="middle" font-size="12.5" fill="#4c48b8">lotes · 2 retentativas</text>
-<rect x="706" y="640" width="226" height="56" rx="7" fill="#e3e1f5"/>
-<circle cx="734" cy="668.0" r="14" fill="#4a44c2"/>
-<g transform="translate(725,659.0) scale(0.75)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></g>
-<text x="838.0" y="665.0" text-anchor="middle" font-size="16" font-weight="700" fill="#3b36b5">PgVectorStore</text>
-<text x="838.0" y="684.0" text-anchor="middle" font-size="12.5" fill="#4c48b8">Spring AI · vectorStore.add</text>
-<rect x="706" y="790" width="226" height="56" rx="7" fill="#2f6593"/>
-<g transform="translate(721,806.0) scale(1.0)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></g>
-<text x="838.0" y="815.0" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">Postgres</text>
-<text x="838.0" y="834.0" text-anchor="middle" font-size="12.5" fill="#e3edf6">pgvector · vector(1024)</text>
-<text x="956" y="814" text-anchor="start" font-size="12.5" fill="#3d4652">documento_loja</text>
-<text x="956" y="832" text-anchor="start" font-size="12.5" fill="#3d4652">trecho_documento + metadados</text>
-<rect x="1410" y="186" width="226" height="56" rx="7" fill="#faf8f4" stroke="#4a5563" stroke-width="2" stroke-dasharray="6 4"/>
-<g transform="translate(1425,202.0) scale(1.0)" fill="none" stroke="#1f2a37" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9 4.9 19.1"/></g>
-<text x="1542.0" y="211.0" text-anchor="middle" font-size="16" font-weight="700" fill="#1f2a37">Claude Haiku 5.5</text>
-<text x="1542.0" y="230.0" text-anchor="middle" font-size="12.5" fill="#3d4652">Anthropic · extração</text>
-<text x="1523.0" y="264" text-anchor="middle" font-size="12.5" fill="#3d4652">PDF e imagem viram Markdown</text>
-<rect x="1410" y="640" width="226" height="56" rx="7" fill="#faf8f4" stroke="#4a5563" stroke-width="2" stroke-dasharray="6 4"/>
-<g transform="translate(1425,656.0) scale(1.0)" fill="none" stroke="#1f2a37" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></g>
-<text x="1542.0" y="665.0" text-anchor="middle" font-size="16" font-weight="700" fill="#1f2a37">Voyage AI</text>
-<text x="1542.0" y="684.0" text-anchor="middle" font-size="12.5" fill="#3d4652">input_type = document</text>
-<rect x="243.6" y="192.0" width="140.8" height="24" rx="12" fill="#2e8b57"/>
-<text x="314" y="208.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">arquivo ou texto</text>
-<rect x="122.6" y="311.5" width="140.8" height="24" rx="12" fill="#2e8b57"/>
-<text x="193.0" y="328.0" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">Markdown + aviso</text>
-<rect x="620.45" y="202.0" width="75.1" height="24" rx="12" fill="#5a52d6"/>
-<text x="658.0" y="218.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">arquivo</text>
-<rect x="441.2" y="280.0" width="111.6" height="24" rx="12" fill="#5a52d6"/>
-<text x="497.0" y="296.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">texto colado</text>
-<rect x="955.85" y="250" width="104.3" height="24" rx="12" fill="#5a52d6"/>
-<text x="1008" y="266.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">sem títulos</text>
-<rect x="1301.75" y="191.0" width="60.5" height="24" rx="12" fill="#5a52d6"/>
-<text x="1332.0" y="207.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">Media</text>
-<rect x="1290.8" y="215.0" width="82.4" height="24" rx="12" fill="#5a52d6"/>
-<text x="1332.0" y="231.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">Markdown</text>
-<rect x="99.9" y="495.5" width="126.2" height="24" rx="12" fill="#e08a35"/>
-<text x="163.0" y="512.0" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">texto revisado</text>
-<rect x="1110.6" y="593.0" width="140.8" height="24" rx="12" fill="#e08a35"/>
-<text x="1181.0" y="609.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">contexto + texto</text>
-<rect x="1268.9" y="645.0" width="126.2" height="24" rx="12" fill="#e08a35"/>
-<text x="1332.0" y="661.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">lote de textos</text>
-<rect x="1279.85" y="669.0" width="104.3" height="24" rx="12" fill="#e08a35"/>
-<text x="1332.0" y="685.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">1024 floats</text>
-<rect x="784.95" y="733.0" width="148.1" height="24" rx="12" fill="#e08a35"/>
-<text x="859.0" y="749.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">trechos + vetores</text>
-<rect x="452.15" y="678.0" width="89.7" height="24" rx="12" fill="#e08a35"/>
-<text x="497.0" y="694.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">documento</text>
-<text x="1523.0" y="760" text-anchor="middle" font-size="12.5" fill="#3d4652">Voyage falhou: nada é gravado</text>
+<polyline points="276,348.0 470,348.0" fill="none" stroke="#e08a35" stroke-width="2.2" stroke-dasharray="7 6"/>
+<polygon points="470,348.0 458,341.0 458,355.0" fill="#e08a35"/>
+<polyline points="533.0,320 533.0,206" fill="none" stroke="#e08a35" stroke-width="2.2" stroke-dasharray="7 6"/>
+<polygon points="533.0,206 526.0,218 540.0,218" fill="#e08a35"/>
+<polyline points="643.0,206 643.0,320" fill="none" stroke="#e08a35" stroke-width="2.2" stroke-dasharray="7 6"/>
+<polygon points="643.0,320 636.0,308 650.0,308" fill="#e08a35"/>
+<polyline points="696,348.0 960,348.0" fill="none" stroke="#e08a35" stroke-width="2.2" stroke-dasharray="7 6"/>
+<polygon points="960,348.0 948,341.0 948,355.0" fill="#e08a35"/>
+<text x="40" y="62" font-size="34" font-weight="800" fill="#1f2a37">RAG da Loja Demo · ingestão</text>
+<text x="40" y="96" font-size="16.5" fill="#4b5b70">Roda quando o dono da loja cadastra um documento já revisado; ou grava tudo, ou não grava nada.</text>
+<rect x="470" y="150" width="226" height="56" rx="7" fill="#faf8f4" stroke="#4a5563" stroke-width="2" stroke-dasharray="6 4"/>
+<g transform="translate(485,166.0) scale(1.0)" fill="none" stroke="#1f2a37" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></g>
+<text x="602.0" y="175.0" text-anchor="middle" font-size="16" font-weight="700" fill="#1f2a37">Voyage AI</text>
+<text x="602.0" y="194.0" text-anchor="middle" font-size="12.5" fill="#3d4652">voyage-4-lite · document</text>
+<rect x="50" y="320" width="226" height="56" rx="7" fill="#e3e1f5"/>
+<circle cx="78" cy="348.0" r="14" fill="#4a44c2"/>
+<g transform="translate(69,339.0) scale(0.75)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></g>
+<text x="182.0" y="345.0" text-anchor="middle" font-size="16" font-weight="700" fill="#3b36b5">POST /documentos</text>
+<text x="182.0" y="364.0" text-anchor="middle" font-size="12.5" fill="#4c48b8">texto revisado</text>
+<text x="163.0" y="398" text-anchor="middle" font-size="12.5" fill="#3d4652">título ≤ 200 · texto ≤ 20 mil caracteres</text>
+<rect x="470" y="320" width="226" height="56" rx="7" fill="#f6e6d6"/>
+<g transform="translate(485,336.0) scale(1.0)" fill="none" stroke="#b5651d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88"/><path d="M14.47 14.48 20 20"/><path d="M8.12 8.12 12 12"/></g>
+<text x="602.0" y="345.0" text-anchor="middle" font-size="16" font-weight="700" fill="#b5651d">Ingestão</text>
+<text x="602.0" y="364.0" text-anchor="middle" font-size="12.5" fill="#a0581a">1 trecho por seção</text>
+<text x="583.0" y="398" text-anchor="middle" font-size="12.5" fill="#3d4652">seção longa é dividida entre parágrafos</text>
+<rect x="960" y="320" width="226" height="56" rx="7" fill="#2f6593"/>
+<g transform="translate(975,336.0) scale(1.0)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></g>
+<text x="1092.0" y="345.0" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">Postgres</text>
+<text x="1092.0" y="364.0" text-anchor="middle" font-size="12.5" fill="#e3edf6">Supabase · pgvector + full-text</text>
+<text x="1073.0" y="398" text-anchor="middle" font-size="12.5" fill="#3d4652">Voyage falhou: nada é gravado</text>
+<rect x="298.95" y="336.0" width="148.1" height="24" rx="12" fill="#e08a35"/>
+<text x="373.0" y="352.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">1. título + texto</text>
+<rect x="451.65" y="270.0" width="162.7" height="24" rx="12" fill="#e08a35"/>
+<text x="533.0" y="286.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">2. trechos (≤ 2000)</text>
+<rect x="568.95" y="232.0" width="148.1" height="24" rx="12" fill="#e08a35"/>
+<text x="643.0" y="248.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">3. vetores (1024)</text>
+<rect x="735.7" y="336.0" width="184.6" height="24" rx="12" fill="#e08a35"/>
+<text x="828.0" y="352.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">4. documento + trechos</text>
+<text x="50" y="470" text-anchor="start" font-size="12.5" fill="#3d4652">O texto que vai para a Voyage leva o contexto na frente: “título do documento &gt; seção: conteúdo”.</text>
 </svg>

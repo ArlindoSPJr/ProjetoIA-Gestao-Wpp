@@ -72,7 +72,7 @@ class VoyageRerankerTest {
 				.andExpect(method(HttpMethod.POST))
 				.andExpect(header("Authorization", "Bearer chave-secreta-de-teste"))
 				.andExpect(jsonPath("$.query").value(PERGUNTA))
-				.andExpect(jsonPath("$.model").value("rerank-2.5"))
+				.andExpect(jsonPath("$.model").value("rerank-3-lite"))
 				.andExpect(jsonPath("$.documents[0]").value(TEXTOS.get(0)))
 				.andExpect(jsonPath("$.documents[1]").value(TEXTOS.get(1)))
 				.andExpect(jsonPath("$.documents.length()").value(2))

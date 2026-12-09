@@ -31,10 +31,10 @@ public final class ConhecimentoTeste {
 		return new ConhecimentoProperties(
 				new ConhecimentoProperties.Extracao("claude-haiku-5-5", 8192),
 				new ConhecimentoProperties.Trecho(2000),
-				new ConhecimentoProperties.Busca(4, 20, 60, 0.5, 0.5),
+				new ConhecimentoProperties.Busca(4, 20, 60, 0.5),
 				new ConhecimentoProperties.Embedding(url, "voyage-4-lite", 1024,
 						Duration.ofSeconds(2), timeoutLeitura, retentativas, esperaInicial, CHAVE),
-				new ConhecimentoProperties.Rerank("rerank-2.5", Duration.ofSeconds(2), Duration.ofSeconds(3), 1,
+				new ConhecimentoProperties.Rerank("rerank-3-lite", Duration.ofSeconds(2), Duration.ofSeconds(3), 1,
 						esperaInicial));
 	}
 

@@ -14,15 +14,21 @@ A base de conhecimento é uma **tool** do agente (`consultar_base_conhecimento`)
 
 ### Pipeline de ingestão
 
-A preparação transforma o arquivo ou o texto em Markdown sem gravar nada. O cadastro divide o texto revisado pelo dono da loja em trechos e grava o documento e os trechos com embedding numa transação só.
+O texto revisado pelo dono da loja vira um trecho por seção, a Voyage gera o vetor de cada trecho e o documento é gravado com os trechos numa transação só.
 
 ![Pipeline de ingestão do RAG](docs/arquitetura/img/rag-ingestao.png)
 
 ### Pipeline da consulta
 
-O Claude escreve a pergunta já considerando o histórico e chama a tool. A empresa vem do `ToolContext`, nunca do modelo. A busca usa cosseno com filtro por empresa (top 4, similaridade ≥ 0,5), e uma falha técnica leva o turno ao fallback.
+O Claude decide se precisa da base de conhecimento e, se precisar, chama a tool com a pergunta já reescrita a partir do histórico.
 
 ![Pipeline da consulta do RAG](docs/arquitetura/img/rag-consulta.png)
+
+### Busca híbrida
+
+A busca vetorial (significado) e a full-text (palavras) rodam em paralelo, sempre filtradas pela empresa. Os 20 melhores de cada uma são fundidos por RRF, a Voyage reordena por relevância e voltam até 4 trechos com nota ≥ 0,5.
+
+![Busca híbrida do RAG](docs/arquitetura/img/rag-busca-hibrida.png)
 
 ## Stack
 
