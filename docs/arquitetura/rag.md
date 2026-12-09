@@ -85,7 +85,7 @@ flowchart LR
 
 ## Consulta
 
-Diagrama detalhado: `docs/arquitetura/img/rag-consulta.png` (e `.svg`).
+Diagramas: `docs/arquitetura/img/rag-consulta.png` (o caminho da mensagem até a busca) e `docs/arquitetura/img/rag-busca-hibrida.png` (a busca por dentro), com o `.svg` ao lado.
 
 ```mermaid
 flowchart LR

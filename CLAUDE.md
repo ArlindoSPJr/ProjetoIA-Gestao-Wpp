@@ -98,7 +98,7 @@ Modelo, effort e limite de iterações do agente ficam no bloco `agente:` do `ap
 
 O limite do loop tem duas camadas: `agente.max-iteracoes` (principal, 5 chamadas à API por turno, aplicado pelo `LimiteIteracoesAdvisor`) e `spring.ai.tools.limits.max-total-tool-calls` (rede de segurança, 10 tools por turno, do próprio Spring AI). Estourar qualquer uma devolve a mensagem de fallback e restaura a memória ao estado de antes do turno.
 
-Diagramas do RAG (visão geral, ingestão e consulta) em `docs/arquitetura/img/rag-*.png`, com o SVG ao lado; a descrição em texto fica em `docs/arquitetura/rag.md`.
+Diagramas do RAG (visão geral, ingestão, consulta e busca híbrida) em `docs/arquitetura/img/rag-*.png`, com o SVG ao lado; a descrição em texto fica em `docs/arquitetura/rag.md`.
 
 Histórico do fluxo anterior: o plano da demo está em `docs/superpowers/plans/2026-11-20-demo-agente-atendimento.md` (spec em `docs/superpowers/specs/`). `docs/superpowers/`, `docs/plans/` e `docs/reviews/` são registros de antes do dev-flow.
 
