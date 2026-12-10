@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.ai.anthropic.AnthropicCacheStrategy;
 import org.springframework.ai.anthropic.AnthropicChatOptions;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -533,6 +534,16 @@ class AgenteSpringAiTest {
         assertThat(((ToolCallingChatOptions) opcoes).getToolCallbacks()).hasSize(5);
         assertThat(primeiro.getInstructions()).filteredOn(m -> m instanceof SystemMessage)
                 .singleElement().extracting(Message::getText).asString().isNotBlank();
+    }
+
+    @Test
+    void requisicaoLevaEstrategiaDeCacheConversationHistory() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(texto("olá"));
+
+        agente.responder(EMPRESA, CLIENTE, "oi");
+
+        AnthropicChatOptions opcoes = (AnthropicChatOptions) prompts(1).get(0).getOptions();
+        assertThat(opcoes.getCacheOptions().getStrategy()).isEqualTo(AnthropicCacheStrategy.CONVERSATION_HISTORY);
     }
 
     @Test
