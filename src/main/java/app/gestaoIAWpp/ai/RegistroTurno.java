@@ -13,16 +13,17 @@ public final class RegistroTurno {
 
     public int iniciarIteracao() {
         int numero = iteracoes.size() + 1;
-        iteracoes.add(new IteracaoTurnoResponse(numero, null, 0, 0, List.of(), null));
+        iteracoes.add(new IteracaoTurnoResponse(numero, null, 0, 0, 0, 0, List.of(), null));
         return numero;
     }
 
     public void concluirIteracao(
-            String finishReason, long tokensEntrada, long tokensSaida, List<ToolPedidaResponse> toolsPedidas) {
+            String finishReason, long tokensEntrada, long tokensSaida,
+            long tokensCacheLido, long tokensCacheGravado, List<ToolPedidaResponse> toolsPedidas) {
         IteracaoTurnoResponse atual = ultima();
         iteracoes.set(iteracoes.size() - 1, new IteracaoTurnoResponse(
                 atual.numero(), finishReason, tokensEntrada, tokensSaida,
-                List.copyOf(toolsPedidas), atual.observacao()));
+                tokensCacheLido, tokensCacheGravado, List.copyOf(toolsPedidas), atual.observacao()));
     }
 
     public void observar(String texto) {
@@ -32,7 +33,7 @@ public final class RegistroTurno {
         IteracaoTurnoResponse atual = ultima();
         iteracoes.set(iteracoes.size() - 1, new IteracaoTurnoResponse(
                 atual.numero(), atual.finishReason(), atual.tokensEntrada(), atual.tokensSaida(),
-                atual.toolsPedidas(), texto));
+                atual.tokensCacheLido(), atual.tokensCacheGravado(), atual.toolsPedidas(), texto));
     }
 
     /**
@@ -52,7 +53,7 @@ public final class RegistroTurno {
                 tools.set(i, new ToolPedidaResponse(tool.nome(), tool.entradaJson(), status, erro));
                 iteracoes.set(iteracoes.size() - 1, new IteracaoTurnoResponse(
                         atual.numero(), atual.finishReason(), atual.tokensEntrada(), atual.tokensSaida(),
-                        List.copyOf(tools), atual.observacao()));
+                        atual.tokensCacheLido(), atual.tokensCacheGravado(), List.copyOf(tools), atual.observacao()));
                 return;
             }
         }

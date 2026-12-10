@@ -48,7 +48,7 @@ class ToolCallbackMonitoradoTest {
         when(alvo.call(any(), any())).thenThrow(direta);
         RegistroTurno registro = new RegistroTurno();
         registro.iniciarIteracao();
-        registro.concluirIteracao("tool_use", 0, 0, List.of(new ToolPedidaResponse("ver_carrinho", "{}")));
+        registro.concluirIteracao("tool_use", 0, 0, 0, 0, List.of(new ToolPedidaResponse("ver_carrinho", "{}")));
         ToolContext ctx = new ToolContext(Map.of(RegistroTurno.CHAVE, registro));
         ToolCallback monitorado = ToolCallbackMonitorado.envolver(new ToolCallback[] {alvo})[0];
 

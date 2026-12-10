@@ -64,7 +64,9 @@ public class LimiteIteracoesAdvisor extends ToolCallingAdvisor {
         Usage usage = chatResponse.getMetadata().getUsage();
         long entrada = usage == null || usage.getPromptTokens() == null ? 0 : usage.getPromptTokens();
         long saida = usage == null || usage.getCompletionTokens() == null ? 0 : usage.getCompletionTokens();
-        registro.concluirIteracao(finish, entrada, saida, pedidas);
+        long cacheLido = usage == null ? 0 : valorOuZero(usage.getCacheReadInputTokens());
+        long cacheGravado = usage == null ? 0 : valorOuZero(usage.getCacheWriteInputTokens());
+        registro.concluirIteracao(finish, entrada, saida, cacheLido, cacheGravado, pedidas);
 
         if (chatResponse.hasToolCalls() && registro.iteracoesIniciadas() >= maxIteracoes) {
             registro.observar("Atingiu o limite de " + maxIteracoes
@@ -76,5 +78,9 @@ public class LimiteIteracoesAdvisor extends ToolCallingAdvisor {
                     .build();
         }
         return base;
+    }
+
+    private static long valorOuZero(Long valor) {
+        return valor == null ? 0 : valor;
     }
 }

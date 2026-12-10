@@ -79,10 +79,14 @@ class LimiteIteracoesAdvisorTest {
     }
 
     private ChatResponse resposta(AssistantMessage msg, String finish) {
+        return resposta(msg, finish, new DefaultUsage(10, 5));
+    }
+
+    private ChatResponse resposta(AssistantMessage msg, String finish, DefaultUsage usage) {
         return ChatResponse.builder()
                 .generations(List.of(new Generation(msg,
                         ChatGenerationMetadata.builder().finishReason(finish).build())))
-                .metadata(ChatResponseMetadata.builder().usage(new DefaultUsage(10, 5)).build())
+                .metadata(ChatResponseMetadata.builder().usage(usage).build())
                 .build();
     }
 
@@ -119,6 +123,41 @@ class LimiteIteracoesAdvisorTest {
         assertThat(registro.iteracoes()).hasSize(1);
         assertThat(registro.iteracoes().get(0).tokensEntrada()).isEqualTo(10);
         assertThat(registro.iteracoes().get(0).tokensSaida()).isEqualTo(5);
+    }
+
+    @Test
+    void registraTokensDeCache_quandoUsageInformaCache() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(
+                resposta(new AssistantMessage("olá"), "end_turn", new DefaultUsage(10, 5, 15, null, 7L, 3L)));
+
+        executar();
+
+        IteracaoTurnoResponse it = registro.iteracoes().get(0);
+        assertThat(it.tokensCacheLido()).isEqualTo(7);
+        assertThat(it.tokensCacheGravado()).isEqualTo(3);
+    }
+
+    @Test
+    void registraCacheZero_quandoUsageNaoInformaCache() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(texto("olá"));
+
+        executar();
+
+        IteracaoTurnoResponse it = registro.iteracoes().get(0);
+        assertThat(it.tokensCacheLido()).isZero();
+        assertThat(it.tokensCacheGravado()).isZero();
+    }
+
+    @Test
+    void registraCacheIndependente_quandoSoUmValorEhNulo() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(
+                resposta(new AssistantMessage("olá"), "end_turn", new DefaultUsage(10, 5, 15, null, 7L, null)));
+
+        executar();
+
+        IteracaoTurnoResponse it = registro.iteracoes().get(0);
+        assertThat(it.tokensCacheLido()).isEqualTo(7);
+        assertThat(it.tokensCacheGravado()).isZero();
     }
 
     @Test
