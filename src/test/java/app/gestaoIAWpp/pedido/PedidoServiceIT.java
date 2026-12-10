@@ -1,9 +1,15 @@
 package app.gestaoIAWpp.pedido;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase.Replace.NONE;
 
 import app.gestaoIAWpp.TestcontainersConfiguration;
+import app.gestaoIAWpp.carrinho.CarrinhoService;
+import app.gestaoIAWpp.produto.ProdutoService;
+import jakarta.persistence.EntityManager;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -12,17 +18,63 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = NONE)
-@Import({TestcontainersConfiguration.class, PedidoService.class})
+@RecordApplicationEvents
+@Import({TestcontainersConfiguration.class, PedidoService.class, CarrinhoService.class, ProdutoService.class})
 class PedidoServiceIT {
 
 	@Autowired
 	PedidoService service;
 
 	@Autowired
+	CarrinhoService carrinho;
+
+	@Autowired
 	JdbcTemplate jdbc;
+
+	@Autowired
+	EntityManager em;
+
+	@Autowired
+	ApplicationEvents eventos;
+
+	private UUID lojaDemo() {
+		return jdbc.queryForObject("SELECT id FROM empresa WHERE documento = '11222333000181'", UUID.class);
+	}
+
+	private UUID novoCliente(UUID empresa) {
+		return jdbc.queryForObject("INSERT INTO cliente (empresa_id, user_id) VALUES (?, ?) RETURNING id",
+				UUID.class, empresa, "u-" + UUID.randomUUID());
+	}
+
+	/** Cliente da Loja Demo com uma unidade da Camisa Básica de maior estoque no carrinho. */
+	private UUID clienteComCarrinho(UUID empresa) {
+		UUID cliente = novoCliente(empresa);
+		UUID variante = jdbc.queryForObject("""
+				SELECT v.id FROM variante v JOIN produto p ON p.id = v.produto_id
+				WHERE p.nome = 'Camisa Básica' ORDER BY v.quantidade_estoque DESC LIMIT 1
+				""", UUID.class);
+		carrinho.adicionar(empresa, cliente, variante, 1);
+		return cliente;
+	}
+
+	private UUID formaDaLojaDemo(String tabela, UUID empresa, String nome) {
+		return jdbc.queryForObject("SELECT id FROM " + tabela + " WHERE empresa_id = ? AND nome = ?", UUID.class,
+				empresa, nome);
+	}
+
+	private Endereco enderecoSujo() {
+		return new Endereco("01310-100", " Avenida Paulista ", "1000", null, "Bela Vista", "São Paulo", " sp ");
+	}
+
+	private int pedidosDe(UUID cliente) {
+		em.flush();
+		return jdbc.queryForObject("SELECT count(*) FROM pedido WHERE cliente_id = ?", Integer.class, cliente);
+	}
 
 	private UUID novaEmpresa(String documento) {
 		return jdbc.queryForObject("""
@@ -79,5 +131,84 @@ class PedidoServiceIT {
 
 		assertThat(formas.entregas()).isEmpty();
 		assertThat(formas.pagamentos()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("T49 formas de outra empresa viram pendência e nada é gravado")
+	void devePendenciarAsDuasFormas_quandoIdsSaoDeOutraEmpresa() {
+		UUID empresa = lojaDemo();
+		UUID cliente = clienteComCarrinho(empresa);
+		UUID outraEmpresa = novaEmpresa("12345678000195");
+		UUID entregaDaOutra = entrega(outraEmpresa, "Drone", false, true);
+		UUID pagamentoDaOutra = pagamento(outraEmpresa, "Cripto", true);
+
+		assertThatThrownBy(() -> service.finalizar(empresa, cliente,
+				new NovoPedido(entregaDaOutra, null, pagamentoDaOutra)))
+				.isInstanceOfSatisfying(PedidoIncompletoException.class, e -> {
+					assertThat(e.getPendencias()).containsExactly("forma de entrega", "forma de pagamento");
+					assertThat(e.getMessage()).doesNotContain("Drone").doesNotContain("Cripto");
+				});
+
+		assertThat(pedidosDe(cliente)).isZero();
+	}
+
+	@Test
+	@DisplayName("Pedido completo grava pedido e endereço normalizado, mantém o carrinho ABERTO e publica o evento")
+	void deveGravarPedidoEEndereco_eManterCarrinhoAberto_quandoPedidoCompleto() {
+		UUID empresa = lojaDemo();
+		UUID cliente = clienteComCarrinho(empresa);
+		UUID entregaId = formaDaLojaDemo("forma_entrega", empresa, "Entrega própria");
+		UUID pagamentoId = formaDaLojaDemo("forma_pagamento", empresa, "Pix");
+
+		PedidoResumo resumo = service.finalizar(empresa, cliente, new NovoPedido(entregaId, enderecoSujo(), pagamentoId));
+		em.flush();
+
+		assertThat(resumo.status()).isEqualTo(StatusPedido.AGUARDANDO_VALIDACAO);
+		assertThat(resumo.formaEntrega()).isEqualTo("Entrega própria");
+		assertThat(resumo.formaPagamento()).isEqualTo("Pix");
+		Map<String, Object> pedido = jdbc.queryForMap("""
+				SELECT p.id, p.status, p.forma_entrega_id, p.forma_pagamento_id, c.status AS status_carrinho
+				FROM pedido p JOIN carrinho c ON c.id = p.carrinho_id WHERE p.cliente_id = ?
+				""", cliente);
+		assertThat(pedido).containsEntry("id", resumo.id()).containsEntry("status", "AGUARDANDO_VALIDACAO")
+				.containsEntry("forma_entrega_id", entregaId).containsEntry("forma_pagamento_id", pagamentoId)
+				.containsEntry("status_carrinho", "ABERTO");
+		Map<String, Object> endereco = jdbc.queryForMap("SELECT cep, uf, logradouro FROM pedido_endereco WHERE pedido_id = ?",
+				resumo.id());
+		assertThat(endereco).containsEntry("cep", "01310100").containsEntry("uf", "SP")
+				.containsEntry("logradouro", "Avenida Paulista");
+		List<PedidoFinalizado> publicados = eventos.stream(PedidoFinalizado.class).toList();
+		assertThat(publicados).containsExactly(new PedidoFinalizado(resumo.id(), empresa, cliente));
+	}
+
+	@Test
+	@DisplayName("Pedido aguardando validação de outro cliente não bloqueia o finalizar")
+	void devePermitirFinalizar_quandoOutroClienteTemPedidoAguardandoValidacao() {
+		UUID empresa = lojaDemo();
+		UUID entregaId = formaDaLojaDemo("forma_entrega", empresa, "Retirada na loja");
+		UUID pagamentoId = formaDaLojaDemo("forma_pagamento", empresa, "Pix");
+		UUID primeiro = clienteComCarrinho(empresa);
+		UUID segundo = clienteComCarrinho(empresa);
+		service.finalizar(empresa, primeiro, new NovoPedido(entregaId, null, pagamentoId));
+
+		PedidoResumo resumo = service.finalizar(empresa, segundo, new NovoPedido(entregaId, null, pagamentoId));
+
+		assertThat(resumo.status()).isEqualTo(StatusPedido.AGUARDANDO_VALIDACAO);
+		assertThat(pedidosDe(segundo)).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("RN04 segundo finalizar do mesmo cliente é recusado e não grava outro pedido")
+	void deveRecusarSegundoFinalizar_quandoClienteJaTemPedidoAguardandoValidacao() {
+		UUID empresa = lojaDemo();
+		UUID entregaId = formaDaLojaDemo("forma_entrega", empresa, "Retirada na loja");
+		UUID pagamentoId = formaDaLojaDemo("forma_pagamento", empresa, "Pix");
+		UUID cliente = clienteComCarrinho(empresa);
+		service.finalizar(empresa, cliente, new NovoPedido(entregaId, null, pagamentoId));
+
+		assertThatThrownBy(() -> service.finalizar(empresa, cliente, new NovoPedido(entregaId, null, pagamentoId)))
+				.isInstanceOf(PedidoJaAguardandoValidacaoException.class);
+
+		assertThat(pedidosDe(cliente)).isEqualTo(1);
 	}
 }
