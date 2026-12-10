@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -43,6 +44,7 @@ import app.gestaoIAWpp.conhecimento.TextoPreparado;
 import app.gestaoIAWpp.conhecimento.TipoArquivoNaoSuportadoException;
 import app.gestaoIAWpp.empresa.NumeroNaoCadastradoException;
 import app.gestaoIAWpp.empresa.NumeroWhatsappService;
+import app.gestaoIAWpp.pedido.PedidoService;
 import app.gestaoIAWpp.produto.ProdutoService;
 import app.gestaoIAWpp.produto.VarianteResumo;
 import java.math.BigDecimal;
@@ -56,6 +58,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
@@ -71,6 +74,7 @@ class SimuladorControllerTest {
     @MockitoBean NumeroWhatsappService numeros;
     @MockitoBean AgenteAtendimento agente;
     @MockitoBean CarrinhoService carrinho;
+    @MockitoBean PedidoService pedidos;
     @MockitoBean ProdutoService produtos;
     @MockitoBean ClienteService clientes;
     @MockitoBean ConhecimentoService conhecimento;
@@ -175,13 +179,17 @@ class SimuladorControllerTest {
     }
 
     @Test
-    @DisplayName("T27 reset limpa as conversas, reinicia os carrinhos da empresa da demo e devolve 204")
+    @DisplayName("T27 T45 reset limpa as conversas, apaga os pedidos e depois os carrinhos da empresa da demo e devolve 204")
     void resetReiniciaConversasECarrinhosDaEmpresaERetorna204() throws Exception {
         UUID empresa = UUID.randomUUID();
         when(numeros.empresaDoNumero("simulador-loja-demo")).thenReturn(empresa);
         mvc.perform(post("/api/simulador/reset")).andExpect(status().isNoContent());
         verify(agente).reiniciarConversas();
         verify(carrinho).reiniciarDemo(empresa);
+        InOrder ordem = inOrder(agente, pedidos, carrinho);
+        ordem.verify(agente).reiniciarConversas();
+        ordem.verify(pedidos).reiniciarDemo(empresa);
+        ordem.verify(carrinho).reiniciarDemo(empresa);
     }
 
     @Test

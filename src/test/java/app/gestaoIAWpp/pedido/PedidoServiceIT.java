@@ -97,6 +97,37 @@ class PedidoServiceIT {
 				""", UUID.class, empresa, nome, ativo);
 	}
 
+	/** Pedido com endereço da empresa, todo por JDBC: cliente, carrinho aberto, formas e pedido. */
+	private UUID pedidoComEnderecoPorJdbc(UUID empresa) {
+		UUID cliente = novoCliente(empresa);
+		UUID carrinhoId = jdbc.queryForObject(
+				"INSERT INTO carrinho (empresa_id, cliente_id, status) VALUES (?, ?, 'ABERTO') RETURNING id",
+				UUID.class, empresa, cliente);
+		UUID entregaId = entrega(empresa, "Motoboy", true, true);
+		UUID pagamentoId = pagamento(empresa, "Pix", true);
+		UUID pedidoId = jdbc.queryForObject("""
+				INSERT INTO pedido (empresa_id, cliente_id, carrinho_id, forma_entrega_id, forma_pagamento_id, status)
+				VALUES (?, ?, ?, ?, ?, 'AGUARDANDO_VALIDACAO') RETURNING id
+				""", UUID.class, empresa, cliente, carrinhoId, entregaId, pagamentoId);
+		jdbc.update("""
+				INSERT INTO pedido_endereco (pedido_id, cep, logradouro, numero, bairro, cidade, uf)
+				VALUES (?, '01310100', 'Avenida Paulista', '1000', 'Bela Vista', 'São Paulo', 'SP')
+				""", pedidoId);
+		return pedidoId;
+	}
+
+	private int contar(String tabelaDoPedido, UUID empresa) {
+		em.flush();
+		String sql = tabelaDoPedido.equals("pedido")
+				? "SELECT count(*) FROM pedido WHERE empresa_id = ?"
+				: "SELECT count(*) FROM pedido_endereco e JOIN pedido p ON p.id = e.pedido_id WHERE p.empresa_id = ?";
+		return jdbc.queryForObject(sql, Integer.class, empresa);
+	}
+
+	private int carrinhosDa(UUID empresa) {
+		return jdbc.queryForObject("SELECT count(*) FROM carrinho WHERE empresa_id = ?", Integer.class, empresa);
+	}
+
 	@Test
 	@DisplayName("T18 consultarFormas devolve só as ativas da empresa, por nome, com exigeEndereco")
 	void deveDevolverSoAsAtivasDaEmpresaOrdenadasPorNome_quandoConsultarFormas() {
@@ -210,5 +241,40 @@ class PedidoServiceIT {
 				.isInstanceOf(PedidoJaAguardandoValidacaoException.class);
 
 		assertThat(pedidosDe(cliente)).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("T45 reiniciarDemo apaga pedidos e endereços só da empresa e o reset do carrinho não falha por FK")
+	void deveApagarPedidosEEnderecosSoDaEmpresa_eLiberarOResetDoCarrinho_quandoReiniciarDemo() {
+		UUID empresaA = lojaDemo();
+		UUID clienteA = clienteComCarrinho(empresaA);
+		UUID entregaId = formaDaLojaDemo("forma_entrega", empresaA, "Entrega própria");
+		UUID pagamentoId = formaDaLojaDemo("forma_pagamento", empresaA, "Pix");
+		service.finalizar(empresaA, clienteA, new NovoPedido(entregaId, enderecoSujo(), pagamentoId));
+		UUID empresaB = novaEmpresa("12345678000195");
+		pedidoComEnderecoPorJdbc(empresaB);
+		assertThat(contar("pedido_endereco", empresaA)).isEqualTo(1);
+
+		service.reiniciarDemo(empresaA);
+
+		assertThat(contar("pedido", empresaA)).isZero();
+		assertThat(contar("pedido_endereco", empresaA)).isZero();
+		assertThat(contar("pedido", empresaB)).isEqualTo(1);
+		assertThat(contar("pedido_endereco", empresaB)).isEqualTo(1);
+		carrinho.reiniciarDemo(empresaA);
+		assertThat(carrinhosDa(empresaA)).isZero();
+	}
+
+	@Test
+	@DisplayName("T45 reiniciarDemo de empresa sem pedidos não falha e não toca nos pedidos de outra empresa")
+	void deveManterPedidosDeOutraEmpresa_quandoReiniciarDemoDeEmpresaSemPedidos() {
+		UUID empresaSemPedidos = novaEmpresa("12345678000195");
+		UUID outra = novaEmpresa("98765432000198");
+		pedidoComEnderecoPorJdbc(outra);
+
+		service.reiniciarDemo(empresaSemPedidos);
+
+		assertThat(contar("pedido", outra)).isEqualTo(1);
+		assertThat(contar("pedido_endereco", outra)).isEqualTo(1);
 	}
 }

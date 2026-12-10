@@ -14,6 +14,7 @@ import app.gestaoIAWpp.conhecimento.ArquivoEnviado;
 import app.gestaoIAWpp.conhecimento.ConhecimentoService;
 import app.gestaoIAWpp.conhecimento.TextoPreparado;
 import app.gestaoIAWpp.empresa.NumeroWhatsappService;
+import app.gestaoIAWpp.pedido.PedidoService;
 import app.gestaoIAWpp.produto.ProdutoService;
 import java.io.ByteArrayOutputStream;
 import java.net.URI;
@@ -65,6 +66,7 @@ class SimuladorUploadIT {
     @MockitoBean ClienteService clientes;
     @MockitoBean AgenteAtendimento agente;
     @MockitoBean CarrinhoService carrinho;
+    @MockitoBean PedidoService pedidos;
     @MockitoBean ProdutoService produtos;
 
     @Test

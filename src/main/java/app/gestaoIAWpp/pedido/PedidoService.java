@@ -125,4 +125,13 @@ public class PedidoService {
         eventos.publishEvent(new PedidoFinalizado(pedido.getId(), empresaId, clienteId));
         return new PedidoResumo(pedido.getId(), pedido.getStatus(), entrega.getNome(), pagamento.getNome(), gravado);
     }
+
+    /**
+     * Reset da demo (RN12): apaga os pedidos da empresa e, em cascata, os endereços. Precisa rodar antes do reset do
+     * carrinho, porque o pedido referencia o carrinho por chave estrangeira sem cascata.
+     */
+    @Transactional
+    public void reiniciarDemo(UUID empresaId) {
+        pedidos.apagarDaEmpresa(empresaId);
+    }
 }
