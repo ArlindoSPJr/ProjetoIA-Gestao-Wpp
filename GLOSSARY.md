@@ -45,3 +45,37 @@ _Evitar_: RAG, vector store
 **Trecho**:
 Parte de um documento da loja que a consulta à base de conhecimento devolve ao agente.
 _Evitar_: chunk
+
+## Pedido e atendimento
+
+**Carrinho**:
+Os itens que o cliente está juntando para comprar. Continua aberto até o pedido ser pago; só então é dado como convertido.
+_Evitar_: cesta, sacola
+
+**Pedido**:
+O pedido de compra que o cliente finaliza com o bot: o carrinho mais o endereço de entrega e a forma de pagamento. Nasce aguardando validação do atendente.
+_Evitar_: compra, venda, ordem
+
+**Pedido completo**:
+Pedido com pelo menos um item no carrinho, uma forma de entrega e uma forma de pagamento ativas da empresa, e o endereço quando a forma de entrega exige. Só um pedido completo pode ser finalizado e chamar o atendente.
+_Evitar_: pedido válido, pedido pronto
+
+**Atendente**:
+A pessoa da loja que valida o pedido e assume a conversa quando o bot não deve ou não consegue seguir.
+_Evitar_: operador, humano, agente (agente é a IA)
+
+**Conversa**:
+O atendimento de um cliente pelo WhatsApp, com um estado que diz quem responde: o bot ou o atendente.
+_Evitar_: chat, sessão, ticket
+
+**Chamado**:
+O registro de que uma conversa precisa de um atendente, com o motivo (pedido finalizado, cliente pediu, falha técnica). Uma conversa tem no máximo um chamado aberto.
+_Evitar_: handoff, transbordo, ticket
+
+**Forma de entrega**:
+Um jeito de o cliente receber o pedido que a empresa oferece (ex.: entrega própria, retirada na loja). Cada empresa cadastra as suas.
+_Evitar_: frete, envio, modalidade
+
+**Forma de pagamento**:
+Um meio de pagamento que a empresa aceita (ex.: Pix, cartão por link, dinheiro). O bot só registra a preferência do cliente, nunca dados de pagamento.
+_Evitar_: meio de pagamento, método de pagamento
