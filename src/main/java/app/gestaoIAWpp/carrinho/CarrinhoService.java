@@ -81,6 +81,12 @@ public class CarrinhoService {
                 .orElse(VAZIO);
     }
 
+    /** O id do carrinho ABERTO do cliente, só se for da empresa informada (isolamento por empresa). */
+    @Transactional(readOnly = true)
+    public Optional<UUID> idDoAberto(UUID empresaId, UUID clienteId) {
+        return carrinhoAberto(empresaId, clienteId).map(Carrinho::getId);
+    }
+
     /**
      * RN14: devolve ao estoque os itens dos carrinhos ABERTO da empresa e apaga esses carrinhos (os
      * itens vão junto pelo ON DELETE CASCADE). Os carrinhos são travados antes de ler os itens: um
