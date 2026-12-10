@@ -177,6 +177,7 @@ function caixaIteracao(it) {
   const titulo = el('div', 'Iteração ' + it.numero, 'titulo');
   titulo.appendChild(el('span', 'finish: ' + it.finishReason, 'etiqueta ' + it.finishReason));
   titulo.appendChild(el('span', 'tokens: ' + it.tokensEntrada + ' entrada / ' + it.tokensSaida + ' saída', 'etiqueta'));
+  titulo.appendChild(el('span', 'cache: ' + (it.tokensCacheLido || 0) + ' lido / ' + (it.tokensCacheGravado || 0) + ' gravado', 'etiqueta'));
   box.appendChild(titulo);
 
   if (it.toolsPedidas && it.toolsPedidas.length > 0) {
@@ -206,8 +207,10 @@ function mostrarIteracoes(iteracoes) {
   }
   const entrada = iteracoes.reduce((s, it) => s + (it.tokensEntrada || 0), 0);
   const saida = iteracoes.reduce((s, it) => s + (it.tokensSaida || 0), 0);
+  const cacheLido = iteracoes.reduce((s, it) => s + (it.tokensCacheLido || 0), 0);
+  const cacheGravado = iteracoes.reduce((s, it) => s + (it.tokensCacheGravado || 0), 0);
   const resumo = el('div', iteracoes.length + ' chamada(s) à API · ' + entrada + ' tokens de entrada / '
-    + saida + ' de saída no turno', 'resumo-turno');
+    + saida + ' de saída no turno · cache: ' + cacheLido + ' lido / ' + cacheGravado + ' gravado', 'resumo-turno');
   resumo.appendChild(el('div', 'Resultado das tools e JSON de cada rodada: ligue o SimpleLoggerAdvisor em DEBUG no application.yaml.'));
   div.appendChild(resumo);
   iteracoes.forEach(it => div.appendChild(caixaIteracao(it)));
