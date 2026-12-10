@@ -149,14 +149,16 @@ class LimiteIteracoesAdvisorTest {
     }
 
     @Test
-    void registraCacheIndependente_quandoSoUmValorEhNulo() {
+    void deveRegistrarZeros_quandoRespostaNaoTemUsage() {
         when(chatModel.call(any(Prompt.class))).thenReturn(
-                resposta(new AssistantMessage("olá"), "end_turn", new DefaultUsage(10, 5, 15, null, 7L, null)));
+                resposta(new AssistantMessage("olá"), "end_turn", null));
 
         executar();
 
         IteracaoTurnoResponse it = registro.iteracoes().get(0);
-        assertThat(it.tokensCacheLido()).isEqualTo(7);
+        assertThat(it.tokensEntrada()).isZero();
+        assertThat(it.tokensSaida()).isZero();
+        assertThat(it.tokensCacheLido()).isZero();
         assertThat(it.tokensCacheGravado()).isZero();
     }
 
