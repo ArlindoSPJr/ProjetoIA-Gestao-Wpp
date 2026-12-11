@@ -8,5 +8,7 @@ public record IteracaoTurnoResponse(
         String finishReason,
         long tokensEntrada,
         long tokensSaida,
+        long tokensCacheLido,
+        long tokensCacheGravado,
         List<ToolPedidaResponse> toolsPedidas,
         String observacao) {}

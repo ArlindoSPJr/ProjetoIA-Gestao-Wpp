@@ -14,23 +14,39 @@ class RegistroTurnoTest {
         List<ToolPedidaResponse> tools = List.of(new ToolPedidaResponse("ver_carrinho", "{}"));
 
         assertThat(registro.iniciarIteracao()).isEqualTo(1);
-        registro.concluirIteracao("tool_use", 10, 5, tools);
+        registro.concluirIteracao("tool_use", 10, 5, 0, 0, tools);
         assertThat(registro.iniciarIteracao()).isEqualTo(2);
-        registro.concluirIteracao("end_turn", 20, 8, List.of());
+        registro.concluirIteracao("end_turn", 20, 8, 4, 2, List.of());
 
         assertThat(registro.iteracoesIniciadas()).isEqualTo(2);
         assertThat(registro.iteracoes()).containsExactly(
-                new IteracaoTurnoResponse(1, "tool_use", 10, 5, tools, null),
-                new IteracaoTurnoResponse(2, "end_turn", 20, 8, List.of(), null));
+                new IteracaoTurnoResponse(1, "tool_use", 10, 5, 0, 0, tools, null),
+                new IteracaoTurnoResponse(2, "end_turn", 20, 8, 4, 2, List.of(), null));
+    }
+
+    @Test
+    void deveManterTokensDeCache_quandoObservarOuRegistrarExecucaoDepoisDeConcluir() {
+        RegistroTurno registro = new RegistroTurno();
+        registro.iniciarIteracao();
+        registro.concluirIteracao("end_turn", 20, 8, 4, 2, List.of(new ToolPedidaResponse("ver_carrinho", "{}")));
+
+        registro.observar("nota");
+        registro.registrarExecucao("ver_carrinho", StatusTool.OK, null);
+
+        IteracaoTurnoResponse it = registro.iteracoes().get(0);
+        assertThat(it.tokensCacheLido()).isEqualTo(4);
+        assertThat(it.tokensCacheGravado()).isEqualTo(2);
+        assertThat(it.observacao()).isEqualTo("nota");
+        assertThat(it.toolsPedidas().get(0).status()).isEqualTo(StatusTool.OK);
     }
 
     @Test
     void observacaoVaiParaAUltimaIteracao() {
         RegistroTurno registro = new RegistroTurno();
         registro.iniciarIteracao();
-        registro.concluirIteracao("tool_use", 1, 1, List.of());
+        registro.concluirIteracao("tool_use", 1, 1, 0, 0, List.of());
         registro.iniciarIteracao();
-        registro.concluirIteracao("end_turn", 2, 2, List.of());
+        registro.concluirIteracao("end_turn", 2, 2, 0, 0, List.of());
         registro.observar("limite atingido");
 
         List<IteracaoTurnoResponse> iteracoes = registro.iteracoes();
@@ -115,9 +131,9 @@ class RegistroTurnoTest {
     void deveAtualizarSoAUltimaIteracao_quandoHaVarias() {
         RegistroTurno registro = new RegistroTurno();
         registro.iniciarIteracao();
-        registro.concluirIteracao("tool_use", 1, 1, List.of(new ToolPedidaResponse("ver_carrinho", "{}")));
+        registro.concluirIteracao("tool_use", 1, 1, 0, 0, List.of(new ToolPedidaResponse("ver_carrinho", "{}")));
         registro.iniciarIteracao();
-        registro.concluirIteracao("tool_use", 1, 1, List.of(new ToolPedidaResponse("ver_carrinho", "{}")));
+        registro.concluirIteracao("tool_use", 1, 1, 0, 0, List.of(new ToolPedidaResponse("ver_carrinho", "{}")));
 
         registro.registrarExecucao("ver_carrinho", StatusTool.OK, null);
 
@@ -128,7 +144,7 @@ class RegistroTurnoTest {
     private static RegistroTurno registroComTools(ToolPedidaResponse... tools) {
         RegistroTurno registro = new RegistroTurno();
         registro.iniciarIteracao();
-        registro.concluirIteracao("tool_use", 1, 1, List.of(tools));
+        registro.concluirIteracao("tool_use", 1, 1, 0, 0, List.of(tools));
         return registro;
     }
 

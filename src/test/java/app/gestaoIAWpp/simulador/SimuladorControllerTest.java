@@ -78,7 +78,7 @@ class SimuladorControllerTest {
     @Test
     @DisplayName("T23 telefone formatado vira só dígitos e o user_id leva o prefixo BR.SIM")
     void postMensagemRetornaTextoEIteracoes() throws Exception {
-        var iteracao = new IteracaoTurnoResponse(1, "tool_use", 10, 5,
+        var iteracao = new IteracaoTurnoResponse(1, "tool_use", 10, 5, 7, 3,
                 List.of(new ToolPedidaResponse("consultar_produto", "{}")), null);
         when(atendimento.processarMensagem("simulador-loja-demo", "BR.SIM5511999990000", "5511999990000", "oi"))
                 .thenReturn(new AgenteResponse("olá", List.of(iteracao)));
@@ -87,6 +87,8 @@ class SimuladorControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.texto").value("olá"))
                 .andExpect(jsonPath("$.iteracoes[0].finishReason").value("tool_use"))
+                .andExpect(jsonPath("$.iteracoes[0].tokensCacheLido").value(7))
+                .andExpect(jsonPath("$.iteracoes[0].tokensCacheGravado").value(3))
                 .andExpect(jsonPath("$.iteracoes[0].toolsPedidas[0].nome").value("consultar_produto"))
                 .andExpect(jsonPath("$.chamadas").doesNotExist());
     }

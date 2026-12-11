@@ -35,7 +35,7 @@ class ConhecimentoToolMonitoradaTest {
         monitorado = ToolCallbackMonitorado.envolver(registry.callbacks())[0];
         registro = new RegistroTurno();
         registro.iniciarIteracao();
-        registro.concluirIteracao("tool_use", 0, 0, List.of(new ToolPedidaResponse(NOME_TOOL, "{}")));
+        registro.concluirIteracao("tool_use", 0, 0, 0, 0, List.of(new ToolPedidaResponse(NOME_TOOL, "{}")));
         ctx = new ToolContext(Map.of(CHAVE_EMPRESA_ID, UUID.randomUUID(), RegistroTurno.CHAVE, registro));
     }
 

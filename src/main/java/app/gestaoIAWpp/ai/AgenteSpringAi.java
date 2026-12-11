@@ -12,6 +12,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.ai.anthropic.AnthropicCacheOptions;
+import org.springframework.ai.anthropic.AnthropicCacheStrategy;
 import org.springframework.ai.anthropic.AnthropicChatOptions;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
@@ -52,6 +54,11 @@ public class AgenteSpringAi implements AgenteAtendimento {
 
     private static final Logger log = LoggerFactory.getLogger(AgenteSpringAi.class);
     private static final int MAX_TOKENS = 16000;
+
+    /** Prompt caching do histórico da conversa; TTL e tamanho mínimo ficam nos padrões do Spring AI. */
+    private static final AnthropicCacheOptions CACHE_CONVERSA = AnthropicCacheOptions.builder()
+            .strategy(AnthropicCacheStrategy.CONVERSATION_HISTORY)
+            .build();
     private static final String CAMINHO_PROMPT = "prompts/sistema-atendimento.txt";
 
     private final ChatClient chatClient;
@@ -74,7 +81,8 @@ public class AgenteSpringAi implements AgenteAtendimento {
                 .defaultOptions(AnthropicChatOptions.builder()
                         .model(props.modelo())
                         .maxTokens(MAX_TOKENS)
-                        .effort(OutputConfig.Effort.of(props.effort())))
+                        .effort(OutputConfig.Effort.of(props.effort()))
+                        .cacheOptions(CACHE_CONVERSA))
                 .defaultToolCallbacks(ToolCallbackMonitorado.envolver(tools.callbacks()))
                 .defaultAdvisors(
                         new LimiteIteracoesAdvisor(manager, props.maxIteracoes()),

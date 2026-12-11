@@ -2,6 +2,7 @@ package app.gestaoIAWpp.ai;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
@@ -9,6 +10,7 @@ import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
 import org.springframework.ai.chat.client.advisor.api.CallAdvisorChain;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
+import org.springframework.ai.chat.metadata.EmptyUsage;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
@@ -61,10 +63,9 @@ public class LimiteIteracoesAdvisor extends ToolCallingAdvisor {
         }
         String finish = chatResponse.getResult() == null
                 ? null : chatResponse.getResult().getMetadata().getFinishReason();
-        Usage usage = chatResponse.getMetadata().getUsage();
-        long entrada = usage == null || usage.getPromptTokens() == null ? 0 : usage.getPromptTokens();
-        long saida = usage == null || usage.getCompletionTokens() == null ? 0 : usage.getCompletionTokens();
-        registro.concluirIteracao(finish, entrada, saida, pedidas);
+        Usage usage = Objects.requireNonNullElseGet(chatResponse.getMetadata().getUsage(), EmptyUsage::new);
+        registro.concluirIteracao(finish, valorOuZero(usage.getPromptTokens()), valorOuZero(usage.getCompletionTokens()),
+                valorOuZero(usage.getCacheReadInputTokens()), valorOuZero(usage.getCacheWriteInputTokens()), pedidas);
 
         if (chatResponse.hasToolCalls() && registro.iteracoesIniciadas() >= maxIteracoes) {
             registro.observar("Atingiu o limite de " + maxIteracoes
@@ -76,5 +77,9 @@ public class LimiteIteracoesAdvisor extends ToolCallingAdvisor {
                     .build();
         }
         return base;
+    }
+
+    private static long valorOuZero(Number valor) {
+        return valor == null ? 0 : valor.longValue();
     }
 }
