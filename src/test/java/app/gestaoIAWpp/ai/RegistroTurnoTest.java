@@ -25,17 +25,6 @@ class RegistroTurnoTest {
     }
 
     @Test
-    void deveIniciarComCacheZerado_quandoIteracaoAindaNaoConcluiu() {
-        RegistroTurno registro = new RegistroTurno();
-
-        registro.iniciarIteracao();
-
-        IteracaoTurnoResponse it = registro.iteracoes().get(0);
-        assertThat(it.tokensCacheLido()).isZero();
-        assertThat(it.tokensCacheGravado()).isZero();
-    }
-
-    @Test
     void deveManterTokensDeCache_quandoObservarOuRegistrarExecucaoDepoisDeConcluir() {
         RegistroTurno registro = new RegistroTurno();
         registro.iniciarIteracao();

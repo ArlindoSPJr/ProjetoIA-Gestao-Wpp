@@ -126,7 +126,7 @@ class LimiteIteracoesAdvisorTest {
     }
 
     @Test
-    void registraTokensDeCache_quandoUsageInformaCache() {
+    void deveRegistrarTokensDeCache_quandoUsageInformaCache() {
         when(chatModel.call(any(Prompt.class))).thenReturn(
                 resposta(new AssistantMessage("olá"), "end_turn", new DefaultUsage(10, 5, 15, null, 7L, 3L)));
 
@@ -138,7 +138,7 @@ class LimiteIteracoesAdvisorTest {
     }
 
     @Test
-    void registraCacheZero_quandoUsageNaoInformaCache() {
+    void deveRegistrarCacheZero_quandoUsageNaoInformaCache() {
         when(chatModel.call(any(Prompt.class))).thenReturn(texto("olá"));
 
         executar();

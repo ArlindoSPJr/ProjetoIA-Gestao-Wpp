@@ -537,7 +537,7 @@ class AgenteSpringAiTest {
     }
 
     @Test
-    void requisicaoLevaEstrategiaDeCacheConversationHistory() {
+    void deveEnviarEstrategiaConversationHistory_quandoTurnoChamaModelo() {
         when(chatModel.call(any(Prompt.class))).thenReturn(texto("olá"));
 
         agente.responder(EMPRESA, CLIENTE, "oi");
