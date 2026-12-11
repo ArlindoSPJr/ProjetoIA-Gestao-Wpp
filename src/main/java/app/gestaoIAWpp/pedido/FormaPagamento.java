@@ -28,26 +28,11 @@ class FormaPagamento {
     protected FormaPagamento() {
     }
 
-    /** Para fixtures de teste; as formas reais nascem por migration (seed). A forma nasce ativa. */
-    FormaPagamento(UUID id, UUID empresaId, String nome) {
-        this.id = id;
-        this.empresaId = empresaId;
-        this.nome = nome;
-    }
-
     UUID getId() {
         return id;
     }
 
-    UUID getEmpresaId() {
-        return empresaId;
-    }
-
     String getNome() {
         return nome;
-    }
-
-    boolean isAtivo() {
-        return ativo;
     }
 }

@@ -25,7 +25,7 @@ class ModulosTest {
 
 	// O Documenter escreve cada módulo como componente com o nome capitalizado (ex.: "Ai", $techn="Module").
 	private static final List<String> COMPONENTES = List.of(
-			"Empresa", "Cliente", "Produto", "Carrinho", "Pedido", "Conhecimento", "Ai", "Atendimento", "Simulador").stream()
+            "Empresa", "Cliente", "Produto", "Carrinho", "Pedido", "Conhecimento", "Ai", "Atendimento", "Simulador").stream()
 			.map(nome -> "\"" + nome + "\", $techn=\"Module\"")
 			.toList();
 

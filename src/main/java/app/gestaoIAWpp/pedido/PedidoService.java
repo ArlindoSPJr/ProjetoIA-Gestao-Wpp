@@ -59,7 +59,7 @@ public class PedidoService {
         Optional<UUID> carrinhoId = carrinho.idDoAberto(empresaId, clienteId);
         FormaEntrega entrega = buscarEntrega(empresaId, novo.formaEntregaId());
         FormaPagamento pagamento = buscarPagamento(empresaId, novo.formaPagamentoId());
-        Endereco endereco = ValidadorDeEndereco.normalizar(novo.endereco());
+        Endereco endereco = novo.endereco();
 
         List<String> pendencias = validarPedido(temItens(carrinhoId, clienteId), entrega, endereco, pagamento);
         if (!pendencias.isEmpty()) {
@@ -107,11 +107,11 @@ public class PedidoService {
         return pendencias;
     }
 
-    private List<String> pendenciasDoEndereco(Endereco enderecoNormalizado) {
-        if (enderecoNormalizado == null) {
+    private List<String> pendenciasDoEndereco(Endereco endereco) {
+        if (endereco == null) {
             return List.of("endereço de entrega");
         }
-        return ValidadorDeEndereco.pendencias(enderecoNormalizado);
+        return endereco.pendencias();
     }
 
     private PedidoResumo gravar(UUID empresaId, UUID clienteId, UUID carrinhoId, FormaEntrega entrega,

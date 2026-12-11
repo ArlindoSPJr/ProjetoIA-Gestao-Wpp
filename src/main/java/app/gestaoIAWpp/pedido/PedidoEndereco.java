@@ -52,12 +52,4 @@ class PedidoEndereco {
         this.cidade = endereco.cidade();
         this.uf = endereco.uf();
     }
-
-    UUID getPedidoId() {
-        return pedidoId;
-    }
-
-    Endereco toEndereco() {
-        return new Endereco(cep, logradouro, numero, complemento, bairro, cidade, uf);
-    }
 }

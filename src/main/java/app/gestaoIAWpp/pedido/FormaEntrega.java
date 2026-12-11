@@ -31,28 +31,12 @@ class FormaEntrega {
     protected FormaEntrega() {
     }
 
-    /** Para fixtures de teste; as formas reais nascem por migration (seed). A forma nasce ativa. */
-    FormaEntrega(UUID id, UUID empresaId, String nome, boolean exigeEndereco) {
-        this.id = id;
-        this.empresaId = empresaId;
-        this.nome = nome;
-        this.exigeEndereco = exigeEndereco;
-    }
-
     UUID getId() {
         return id;
     }
 
-    UUID getEmpresaId() {
-        return empresaId;
-    }
-
     String getNome() {
         return nome;
-    }
-
-    boolean isAtivo() {
-        return ativo;
     }
 
     boolean isExigeEndereco() {

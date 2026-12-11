@@ -27,141 +27,141 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @Import(TestcontainersConfiguration.class)
 class PedidoSchemaIT {
 
-	private static final String DOCUMENTO_LOJA_DEMO = "11222333000181";
-	private static final String DOCUMENTO_OUTRA_EMPRESA = "12345678000195";
+    private static final String DOCUMENTO_LOJA_DEMO = "11222333000181";
+    private static final String DOCUMENTO_OUTRA_EMPRESA = "12345678000195";
 
-	/** Qual das quatro referências do pedido vem da outra empresa. */
-	enum ReferenciaDeOutraEmpresa {
-		CLIENTE, CARRINHO, FORMA_ENTREGA, FORMA_PAGAMENTO
-	}
+    /** Qual das quatro referências do pedido vem da outra empresa. */
+    enum ReferenciaDeOutraEmpresa {
+        CLIENTE, CARRINHO, FORMA_ENTREGA, FORMA_PAGAMENTO
+    }
 
-	/** Cliente, carrinho e formas de uma mesma empresa. */
-	private record Referencias(UUID empresa, UUID cliente, UUID carrinho, UUID formaEntrega, UUID formaPagamento) {
-	}
+    /** Cliente, carrinho e formas de uma mesma empresa. */
+    private record Referencias(UUID empresa, UUID cliente, UUID carrinho, UUID formaEntrega, UUID formaPagamento) {
+    }
 
-	@Autowired
-	JdbcTemplate jdbc;
+    @Autowired
+    JdbcTemplate jdbc;
 
-	private UUID lojaDemo() {
-		return jdbc.queryForObject("SELECT id FROM empresa WHERE documento = ?", UUID.class, DOCUMENTO_LOJA_DEMO);
-	}
+    private UUID lojaDemo() {
+        return jdbc.queryForObject("SELECT id FROM empresa WHERE documento = ?", UUID.class, DOCUMENTO_LOJA_DEMO);
+    }
 
-	private UUID outraEmpresa() {
-		return jdbc.queryForObject("""
-				INSERT INTO empresa (razao_social, nome_fantasia, documento)
-				VALUES ('Outra Loja LTDA', 'Outra Loja', ?) RETURNING id
-				""", UUID.class, DOCUMENTO_OUTRA_EMPRESA);
-	}
+    private UUID outraEmpresa() {
+        return jdbc.queryForObject("""
+                INSERT INTO empresa (razao_social, nome_fantasia, documento)
+                VALUES ('Outra Loja LTDA', 'Outra Loja', ?) RETURNING id
+                """, UUID.class, DOCUMENTO_OUTRA_EMPRESA);
+    }
 
-	private Referencias referenciasDa(UUID empresa) {
-		UUID cliente = jdbc.queryForObject("INSERT INTO cliente (empresa_id, user_id) VALUES (?, ?) RETURNING id",
-				UUID.class, empresa, "u-" + UUID.randomUUID());
-		UUID carrinho = jdbc.queryForObject(
-				"INSERT INTO carrinho (empresa_id, cliente_id, status) VALUES (?, ?, 'ABERTO') RETURNING id",
-				UUID.class, empresa, cliente);
-		UUID formaEntrega = jdbc.queryForObject("""
-				INSERT INTO forma_entrega (empresa_id, nome, exige_endereco)
-				VALUES (?, ?, true) RETURNING id
-				""", UUID.class, empresa, "entrega-" + UUID.randomUUID());
-		UUID formaPagamento = jdbc.queryForObject(
-				"INSERT INTO forma_pagamento (empresa_id, nome) VALUES (?, ?) RETURNING id",
-				UUID.class, empresa, "pagamento-" + UUID.randomUUID());
-		return new Referencias(empresa, cliente, carrinho, formaEntrega, formaPagamento);
-	}
+    private Referencias referenciasDa(UUID empresa) {
+        UUID cliente = jdbc.queryForObject("INSERT INTO cliente (empresa_id, user_id) VALUES (?, ?) RETURNING id",
+                UUID.class, empresa, "u-" + UUID.randomUUID());
+        UUID carrinho = jdbc.queryForObject(
+                "INSERT INTO carrinho (empresa_id, cliente_id, status) VALUES (?, ?, 'ABERTO') RETURNING id",
+                UUID.class, empresa, cliente);
+        UUID formaEntrega = jdbc.queryForObject("""
+                INSERT INTO forma_entrega (empresa_id, nome, exige_endereco)
+                VALUES (?, ?, true) RETURNING id
+                """, UUID.class, empresa, "entrega-" + UUID.randomUUID());
+        UUID formaPagamento = jdbc.queryForObject(
+                "INSERT INTO forma_pagamento (empresa_id, nome) VALUES (?, ?) RETURNING id",
+                UUID.class, empresa, "pagamento-" + UUID.randomUUID());
+        return new Referencias(empresa, cliente, carrinho, formaEntrega, formaPagamento);
+    }
 
-	private UUID inserirPedido(UUID empresa, UUID cliente, UUID carrinho, UUID formaEntrega, UUID formaPagamento,
-			String status) {
-		return jdbc.queryForObject("""
-				INSERT INTO pedido (empresa_id, cliente_id, carrinho_id, forma_entrega_id, forma_pagamento_id, status)
-				VALUES (?, ?, ?, ?, ?, ?) RETURNING id
-				""", UUID.class, empresa, cliente, carrinho, formaEntrega, formaPagamento, status);
-	}
+    private UUID inserirPedido(UUID empresa, UUID cliente, UUID carrinho, UUID formaEntrega, UUID formaPagamento,
+            String status) {
+        return jdbc.queryForObject("""
+                INSERT INTO pedido (empresa_id, cliente_id, carrinho_id, forma_entrega_id, forma_pagamento_id, status)
+                VALUES (?, ?, ?, ?, ?, ?) RETURNING id
+                """, UUID.class, empresa, cliente, carrinho, formaEntrega, formaPagamento, status);
+    }
 
-	private UUID inserirPedido(Referencias r) {
-		return inserirPedido(r.empresa(), r.cliente(), r.carrinho(), r.formaEntrega(), r.formaPagamento(),
-				"AGUARDANDO_VALIDACAO");
-	}
+    private UUID inserirPedido(Referencias r) {
+        return inserirPedido(r.empresa(), r.cliente(), r.carrinho(), r.formaEntrega(), r.formaPagamento(),
+                "AGUARDANDO_VALIDACAO");
+    }
 
-	private void inserirEndereco(UUID pedido, String cep, String uf) {
-		jdbc.update("""
-				INSERT INTO pedido_endereco (pedido_id, cep, logradouro, numero, bairro, cidade, uf)
-				VALUES (?, ?, 'Rua A', '10', 'Centro', 'São Paulo', ?)
-				""", pedido, cep, uf);
-	}
+    private void inserirEndereco(UUID pedido, String cep, String uf) {
+        jdbc.update("""
+                INSERT INTO pedido_endereco (pedido_id, cep, logradouro, numero, bairro, cidade, uf)
+                VALUES (?, ?, 'Rua A', '10', 'Centro', 'São Paulo', ?)
+                """, pedido, cep, uf);
+    }
 
-	@Test
-	@DisplayName("T19 seed da Loja Demo tem as formas da RN14")
-	void deveTerAsFormasDaRn14_quandoMigrationsAplicadas() {
-		UUID empresa = lojaDemo();
+    @Test
+    @DisplayName("T19 seed da Loja Demo tem as formas da RN14")
+    void deveTerAsFormasDaRn14_quandoMigrationsAplicadas() {
+        UUID empresa = lojaDemo();
 
-		List<Map<String, Object>> entregas = jdbc.queryForList(
-				"SELECT nome, ativo, exige_endereco FROM forma_entrega WHERE empresa_id = ? ORDER BY nome", empresa);
-		List<Map<String, Object>> pagamentos = jdbc.queryForList(
-				"SELECT nome, ativo FROM forma_pagamento WHERE empresa_id = ? ORDER BY nome", empresa);
+        List<Map<String, Object>> entregas = jdbc.queryForList(
+                "SELECT nome, ativo, exige_endereco FROM forma_entrega WHERE empresa_id = ? ORDER BY nome", empresa);
+        List<Map<String, Object>> pagamentos = jdbc.queryForList(
+                "SELECT nome, ativo FROM forma_pagamento WHERE empresa_id = ? ORDER BY nome", empresa);
 
-		assertThat(entregas).hasSize(2);
-		assertThat(entregas).extracting(l -> l.get("nome"), l -> l.get("exige_endereco"))
-				.containsExactlyInAnyOrder(
-						tuple("Entrega própria", true),
-						tuple("Retirada na loja", false));
-		assertThat(entregas).extracting(l -> l.get("ativo")).containsOnly(true);
-		assertThat(pagamentos).hasSize(3);
-		assertThat(pagamentos).extracting(l -> l.get("nome"))
-				.containsExactlyInAnyOrder("Pix", "Cartão de crédito (link)", "Dinheiro");
-		assertThat(pagamentos).extracting(l -> l.get("ativo")).containsOnly(true);
-	}
+        assertThat(entregas).hasSize(2);
+        assertThat(entregas).extracting(l -> l.get("nome"), l -> l.get("exige_endereco"))
+                .containsExactlyInAnyOrder(
+                        tuple("Entrega própria", true),
+                        tuple("Retirada na loja", false));
+        assertThat(entregas).extracting(l -> l.get("ativo")).containsOnly(true);
+        assertThat(pagamentos).hasSize(3);
+        assertThat(pagamentos).extracting(l -> l.get("nome"))
+                .containsExactlyInAnyOrder("Pix", "Cartão de crédito (link)", "Dinheiro");
+        assertThat(pagamentos).extracting(l -> l.get("ativo")).containsOnly(true);
+    }
 
-	@Test
-	@DisplayName("deve aceitar pedido com todas as referências da mesma empresa")
-	void deveAceitarPedido_quandoTodasAsReferenciasSaoDaMesmaEmpresa() {
-		Referencias a = referenciasDa(lojaDemo());
+    @Test
+    @DisplayName("deve aceitar pedido com todas as referências da mesma empresa")
+    void deveAceitarPedido_quandoTodasAsReferenciasSaoDaMesmaEmpresa() {
+        Referencias a = referenciasDa(lojaDemo());
 
-		assertThatCode(() -> inserirPedido(a)).doesNotThrowAnyException();
-	}
+        assertThatCode(() -> inserirPedido(a)).doesNotThrowAnyException();
+    }
 
-	@ParameterizedTest(name = "T50 pedido recusa {0} de outra empresa")
-	@EnumSource(ReferenciaDeOutraEmpresa.class)
-	void deveRecusarPedido_quandoUmaReferenciaEDeOutraEmpresa(ReferenciaDeOutraEmpresa intrusa) {
-		Referencias a = referenciasDa(lojaDemo());
-		Referencias b = referenciasDa(outraEmpresa());
+    @ParameterizedTest(name = "T50 pedido recusa {0} de outra empresa")
+    @EnumSource(ReferenciaDeOutraEmpresa.class)
+    void deveRecusarPedido_quandoUmaReferenciaEDeOutraEmpresa(ReferenciaDeOutraEmpresa intrusa) {
+        Referencias a = referenciasDa(lojaDemo());
+        Referencias b = referenciasDa(outraEmpresa());
 
-		UUID cliente = intrusa == ReferenciaDeOutraEmpresa.CLIENTE ? b.cliente() : a.cliente();
-		UUID carrinho = intrusa == ReferenciaDeOutraEmpresa.CARRINHO ? b.carrinho() : a.carrinho();
-		UUID formaEntrega = intrusa == ReferenciaDeOutraEmpresa.FORMA_ENTREGA ? b.formaEntrega() : a.formaEntrega();
-		UUID formaPagamento = intrusa == ReferenciaDeOutraEmpresa.FORMA_PAGAMENTO ? b.formaPagamento()
-				: a.formaPagamento();
+        UUID cliente = intrusa == ReferenciaDeOutraEmpresa.CLIENTE ? b.cliente() : a.cliente();
+        UUID carrinho = intrusa == ReferenciaDeOutraEmpresa.CARRINHO ? b.carrinho() : a.carrinho();
+        UUID formaEntrega = intrusa == ReferenciaDeOutraEmpresa.FORMA_ENTREGA ? b.formaEntrega() : a.formaEntrega();
+        UUID formaPagamento = intrusa == ReferenciaDeOutraEmpresa.FORMA_PAGAMENTO ? b.formaPagamento()
+                : a.formaPagamento();
 
-		assertThatThrownBy(() -> inserirPedido(a.empresa(), cliente, carrinho, formaEntrega, formaPagamento,
-				"AGUARDANDO_VALIDACAO")).isInstanceOf(DataIntegrityViolationException.class);
-	}
+        assertThatThrownBy(() -> inserirPedido(a.empresa(), cliente, carrinho, formaEntrega, formaPagamento,
+                "AGUARDANDO_VALIDACAO")).isInstanceOf(DataIntegrityViolationException.class);
+    }
 
-	@Test
-	@DisplayName("deve recusar status fora da lista")
-	void deveRecusarPedido_quandoStatusForaDaLista() {
-		Referencias a = referenciasDa(lojaDemo());
+    @Test
+    @DisplayName("deve recusar status fora da lista")
+    void deveRecusarPedido_quandoStatusForaDaLista() {
+        Referencias a = referenciasDa(lojaDemo());
 
-		assertThatThrownBy(() -> inserirPedido(a.empresa(), a.cliente(), a.carrinho(), a.formaEntrega(),
-				a.formaPagamento(), "XPTO")).isInstanceOf(DataIntegrityViolationException.class);
-	}
+        assertThatThrownBy(() -> inserirPedido(a.empresa(), a.cliente(), a.carrinho(), a.formaEntrega(),
+                a.formaPagamento(), "XPTO")).isInstanceOf(DataIntegrityViolationException.class);
+    }
 
-	@ParameterizedTest(name = "deve recusar endereço com cep={0} e uf={1}")
-	@CsvSource({"1234567, SP", "12345678, XX"})
-	void deveRecusarEndereco_quandoCepOuUfInvalidos(String cep, String uf) {
-		UUID pedido = inserirPedido(referenciasDa(lojaDemo()));
+    @ParameterizedTest(name = "deve recusar endereço com cep={0} e uf={1}")
+    @CsvSource({"1234567, SP", "12345678, XX"})
+    void deveRecusarEndereco_quandoCepOuUfInvalidos(String cep, String uf) {
+        UUID pedido = inserirPedido(referenciasDa(lojaDemo()));
 
-		assertThatThrownBy(() -> inserirEndereco(pedido, cep, uf)).isInstanceOf(DataIntegrityViolationException.class);
-	}
+        assertThatThrownBy(() -> inserirEndereco(pedido, cep, uf)).isInstanceOf(DataIntegrityViolationException.class);
+    }
 
-	@Test
-	@DisplayName("deve apagar o endereço junto com o pedido")
-	void deveApagarEndereco_quandoPedidoApagado() {
-		UUID pedido = inserirPedido(referenciasDa(lojaDemo()));
-		inserirEndereco(pedido, "01310100", "SP");
+    @Test
+    @DisplayName("deve apagar o endereço junto com o pedido")
+    void deveApagarEndereco_quandoPedidoApagado() {
+        UUID pedido = inserirPedido(referenciasDa(lojaDemo()));
+        inserirEndereco(pedido, "01310100", "SP");
 
-		jdbc.update("DELETE FROM pedido WHERE id = ?", pedido);
+        jdbc.update("DELETE FROM pedido WHERE id = ?", pedido);
 
-		Integer restantes = jdbc.queryForObject("SELECT count(*) FROM pedido_endereco WHERE pedido_id = ?",
-				Integer.class, pedido);
-		assertThat(restantes).isZero();
-	}
+        Integer restantes = jdbc.queryForObject("SELECT count(*) FROM pedido_endereco WHERE pedido_id = ?",
+                Integer.class, pedido);
+        assertThat(restantes).isZero();
+    }
 }

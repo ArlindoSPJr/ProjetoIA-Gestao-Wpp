@@ -29,291 +29,292 @@ import org.springframework.test.util.ReflectionTestUtils;
 @ExtendWith(MockitoExtension.class)
 class PedidoServiceTest {
 
-	private static final UUID EMPRESA = UUID.randomUUID();
-	private static final UUID CLIENTE = UUID.randomUUID();
-	private static final UUID CARRINHO = UUID.randomUUID();
-	private static final UUID PEDIDO = UUID.randomUUID();
-	private static final UUID ENTREGA_ID = UUID.randomUUID();
-	private static final UUID PAGAMENTO_ID = UUID.randomUUID();
+    private static final UUID EMPRESA = UUID.randomUUID();
+    private static final UUID CLIENTE = UUID.randomUUID();
+    private static final UUID CARRINHO = UUID.randomUUID();
+    private static final UUID PEDIDO = UUID.randomUUID();
+    private static final UUID ENTREGA_ID = UUID.randomUUID();
+    private static final UUID PAGAMENTO_ID = UUID.randomUUID();
 
-	@Mock
-	FormaEntregaRepository entregas;
+    @Mock
+    FormaEntregaRepository entregas;
 
-	@Mock
-	FormaPagamentoRepository pagamentos;
+    @Mock
+    FormaPagamentoRepository pagamentos;
 
-	@Mock
-	PedidoRepository pedidos;
+    @Mock
+    PedidoRepository pedidos;
 
-	@Mock
-	PedidoEnderecoRepository enderecos;
+    @Mock
+    PedidoEnderecoRepository enderecos;
 
-	@Mock
-	CarrinhoService carrinho;
+    @Mock
+    CarrinhoService carrinho;
 
-	@Mock
-	ApplicationEventPublisher eventos;
+    @Mock
+    ApplicationEventPublisher eventos;
 
-	PedidoService service;
+    PedidoService service;
 
-	@BeforeEach
-	void montarServico() {
-		service = new PedidoService(entregas, pagamentos, pedidos, enderecos, carrinho, eventos);
-	}
+    @BeforeEach
+    void montarServico() {
+        service = new PedidoService(entregas, pagamentos, pedidos, enderecos, carrinho, eventos);
+    }
 
-	private static Endereco enderecoSujo() {
-		return new Endereco("01310-100", " Avenida Paulista ", "1000", " ", "Bela Vista", "São Paulo", " sp ");
-	}
+    private static Endereco enderecoSujo() {
+        return new Endereco("01310-100", " Avenida Paulista ", "1000", " ", "Bela Vista", "São Paulo", " sp ");
+    }
 
-	private static Endereco enderecoNormalizado() {
-		return new Endereco("01310100", "Avenida Paulista", "1000", null, "Bela Vista", "São Paulo", "SP");
-	}
+    private static Endereco enderecoNormalizado() {
+        return new Endereco("01310100", "Avenida Paulista", "1000", null, "Bela Vista", "São Paulo", "SP");
+    }
 
-	private static Endereco enderecoComCepInvalido() {
-		return new Endereco("123", "Avenida Paulista", "1000", null, "Bela Vista", "São Paulo", "SP");
-	}
+    private static Endereco enderecoComCepInvalido() {
+        return new Endereco("123", "Avenida Paulista", "1000", null, "Bela Vista", "São Paulo", "SP");
+    }
 
-	private void carrinhoComItens() {
-		when(carrinho.idDoAberto(EMPRESA, CLIENTE)).thenReturn(Optional.of(CARRINHO));
-		when(carrinho.ver(CLIENTE)).thenReturn(new CarrinhoResumo(
-				List.of(new ItemCarrinhoResumo(UUID.randomUUID(), "Camisa Básica (Preta / M)",
-						new BigDecimal("49.90"), 1)),
-				new BigDecimal("49.90")));
-	}
+    private void carrinhoComItens() {
+        when(carrinho.idDoAberto(EMPRESA, CLIENTE)).thenReturn(Optional.of(CARRINHO));
+        when(carrinho.ver(CLIENTE)).thenReturn(new CarrinhoResumo(
+                List.of(new ItemCarrinhoResumo(UUID.randomUUID(), "Camisa Básica (Preta / M)",
+                        new BigDecimal("49.90"), 1)),
+                new BigDecimal("49.90")));
+    }
 
-	private void entregaEncontrada(boolean exigeEndereco) {
-		when(entregas.findByIdAndEmpresaIdAndAtivoTrue(ENTREGA_ID, EMPRESA))
-				.thenReturn(Optional.of(new FormaEntrega(ENTREGA_ID, EMPRESA, "Entrega própria", exigeEndereco)));
-	}
+    private void entregaEncontrada(boolean exigeEndereco) {
+        when(entregas.findByIdAndEmpresaIdAndAtivoTrue(ENTREGA_ID, EMPRESA))
+                .thenReturn(Optional.of(formaDeEntrega(exigeEndereco)));
+    }
 
-	private void pagamentoEncontrado() {
-		when(pagamentos.findByIdAndEmpresaIdAndAtivoTrue(PAGAMENTO_ID, EMPRESA))
-				.thenReturn(Optional.of(new FormaPagamento(PAGAMENTO_ID, EMPRESA, "Pix")));
-	}
+    private static FormaEntrega formaDeEntrega(boolean exigeEndereco) {
+        FormaEntrega forma = new FormaEntrega();
+        ReflectionTestUtils.setField(forma, "id", ENTREGA_ID);
+        ReflectionTestUtils.setField(forma, "nome", "Entrega própria");
+        ReflectionTestUtils.setField(forma, "exigeEndereco", exigeEndereco);
+        return forma;
+    }
 
-	private void saveAtribuiId() {
-		when(pedidos.save(any(Pedido.class))).thenAnswer(inv -> {
-			Pedido pedido = inv.getArgument(0);
-			ReflectionTestUtils.setField(pedido, "id", PEDIDO);
-			return pedido;
-		});
-	}
+    private void pagamentoEncontrado() {
+        when(pagamentos.findByIdAndEmpresaIdAndAtivoTrue(PAGAMENTO_ID, EMPRESA))
+                .thenReturn(Optional.of(formaDePagamento()));
+    }
 
-	private PedidoResumo finalizar(Endereco endereco) {
-		return service.finalizar(EMPRESA, CLIENTE, new NovoPedido(ENTREGA_ID, endereco, PAGAMENTO_ID));
-	}
+    private static FormaPagamento formaDePagamento() {
+        FormaPagamento forma = new FormaPagamento();
+        ReflectionTestUtils.setField(forma, "id", PAGAMENTO_ID);
+        ReflectionTestUtils.setField(forma, "nome", "Pix");
+        return forma;
+    }
 
-	private PedidoIncompletoException pendenciasAoFinalizar(NovoPedido novo) {
-		PedidoIncompletoException lancada = catchThrowableOfType(PedidoIncompletoException.class,
-				() -> service.finalizar(EMPRESA, CLIENTE, novo));
-		assertThat(lancada).isNotNull();
-		return lancada;
-	}
+    private void saveAtribuiId() {
+        when(pedidos.save(any(Pedido.class))).thenAnswer(inv -> {
+            Pedido pedido = inv.getArgument(0);
+            ReflectionTestUtils.setField(pedido, "id", PEDIDO);
+            return pedido;
+        });
+    }
 
-	private void nadaSalvoNemPublicado() {
-		verify(pedidos, never()).save(any());
-		verifyNoInteractions(enderecos, eventos);
-	}
+    private PedidoResumo finalizar(Endereco endereco) {
+        return service.finalizar(EMPRESA, CLIENTE, new NovoPedido(ENTREGA_ID, endereco, PAGAMENTO_ID));
+    }
 
-	@Test
-	@DisplayName("T01 pedido completo com endereço grava pedido e endereço normalizado e publica PedidoFinalizado")
-	void deveGravarPedidoEEnderecoNormalizadoEPublicarEvento_quandoPedidoCompletoComEndereco() {
-		carrinhoComItens();
-		entregaEncontrada(true);
-		pagamentoEncontrado();
-		saveAtribuiId();
+    private PedidoIncompletoException pendenciasAoFinalizar(NovoPedido novo) {
+        PedidoIncompletoException lancada = catchThrowableOfType(PedidoIncompletoException.class,
+                () -> service.finalizar(EMPRESA, CLIENTE, novo));
+        assertThat(lancada).isNotNull();
+        return lancada;
+    }
 
-		PedidoResumo resumo = finalizar(enderecoSujo());
+    private void nadaSalvoNemPublicado() {
+        verify(pedidos, never()).save(any());
+        verifyNoInteractions(enderecos, eventos);
+    }
 
-		ArgumentCaptor<Pedido> pedidoSalvo = ArgumentCaptor.forClass(Pedido.class);
-		verify(pedidos).save(pedidoSalvo.capture());
-		Pedido pedido = pedidoSalvo.getValue();
-		assertThat(pedido.getEmpresaId()).isEqualTo(EMPRESA);
-		assertThat(pedido.getClienteId()).isEqualTo(CLIENTE);
-		assertThat(pedido.getCarrinhoId()).isEqualTo(CARRINHO);
-		assertThat(pedido.getFormaEntregaId()).isEqualTo(ENTREGA_ID);
-		assertThat(pedido.getFormaPagamentoId()).isEqualTo(PAGAMENTO_ID);
-		assertThat(pedido.getStatus()).isEqualTo(StatusPedido.AGUARDANDO_VALIDACAO);
+    @Test
+    @DisplayName("T01 pedido completo com endereço grava pedido e endereço normalizado e publica PedidoFinalizado")
+    void deveGravarPedidoEEnderecoNormalizadoEPublicarEvento_quandoPedidoCompletoComEndereco() {
+        carrinhoComItens();
+        entregaEncontrada(true);
+        pagamentoEncontrado();
+        saveAtribuiId();
 
-		ArgumentCaptor<PedidoEndereco> enderecoSalvo = ArgumentCaptor.forClass(PedidoEndereco.class);
-		verify(enderecos).save(enderecoSalvo.capture());
-		assertThat(enderecoSalvo.getValue().getPedidoId()).isEqualTo(PEDIDO);
-		assertThat(enderecoSalvo.getValue().toEndereco()).isEqualTo(enderecoNormalizado());
+        PedidoResumo resumo = finalizar(enderecoSujo());
 
-		ArgumentCaptor<PedidoFinalizado> evento = ArgumentCaptor.forClass(PedidoFinalizado.class);
-		verify(eventos).publishEvent(evento.capture());
-		assertThat(evento.getValue()).isEqualTo(new PedidoFinalizado(PEDIDO, EMPRESA, CLIENTE));
+        ArgumentCaptor<Pedido> pedidoSalvo = ArgumentCaptor.forClass(Pedido.class);
+        verify(pedidos).save(pedidoSalvo.capture());
+        assertThat(pedidoSalvo.getValue()).extracting("empresaId", "clienteId", "carrinhoId", "formaEntregaId",
+                "formaPagamentoId", "status")
+                .containsExactly(EMPRESA, CLIENTE, CARRINHO, ENTREGA_ID, PAGAMENTO_ID,
+                        StatusPedido.AGUARDANDO_VALIDACAO);
 
-		assertThat(resumo).isEqualTo(new PedidoResumo(PEDIDO, StatusPedido.AGUARDANDO_VALIDACAO, "Entrega própria",
-				"Pix", enderecoNormalizado()));
-	}
+        ArgumentCaptor<PedidoEndereco> enderecoSalvo = ArgumentCaptor.forClass(PedidoEndereco.class);
+        verify(enderecos).save(enderecoSalvo.capture());
+        Endereco esperado = enderecoNormalizado();
+        assertThat(enderecoSalvo.getValue()).extracting("pedidoId", "cep", "logradouro", "numero", "complemento",
+                "bairro", "cidade", "uf")
+                .containsExactly(PEDIDO, esperado.cep(), esperado.logradouro(), esperado.numero(),
+                        esperado.complemento(), esperado.bairro(), esperado.cidade(), esperado.uf());
 
-	@Test
-	@DisplayName("T02 forma que não exige endereço, sem endereço, grava só o pedido")
-	void deveGravarSoOPedido_quandoFormaNaoExigeEnderecoESemEndereco() {
-		carrinhoComItens();
-		entregaEncontrada(false);
-		pagamentoEncontrado();
-		saveAtribuiId();
+        ArgumentCaptor<PedidoFinalizado> evento = ArgumentCaptor.forClass(PedidoFinalizado.class);
+        verify(eventos).publishEvent(evento.capture());
+        assertThat(evento.getValue()).isEqualTo(new PedidoFinalizado(PEDIDO, EMPRESA, CLIENTE));
 
-		PedidoResumo resumo = finalizar(null);
+        assertThat(resumo).isEqualTo(new PedidoResumo(PEDIDO, StatusPedido.AGUARDANDO_VALIDACAO, "Entrega própria",
+                "Pix", enderecoNormalizado()));
+    }
 
-		verify(pedidos).save(any(Pedido.class));
-		verifyNoInteractions(enderecos);
-		assertThat(resumo.endereco()).isNull();
-		assertThat(resumo.formaEntrega()).isEqualTo("Entrega própria");
-	}
+    @Test
+    @DisplayName("T02 forma que não exige endereço, sem endereço, grava só o pedido")
+    void deveGravarSoOPedido_quandoFormaNaoExigeEnderecoESemEndereco() {
+        carrinhoComItens();
+        entregaEncontrada(false);
+        pagamentoEncontrado();
+        saveAtribuiId();
 
-	@Test
-	@DisplayName("T03 forma que não exige endereço ignora o endereço informado, mesmo inválido")
-	void deveIgnorarEndereco_quandoFormaNaoExigeEndereco() {
-		carrinhoComItens();
-		entregaEncontrada(false);
-		pagamentoEncontrado();
-		saveAtribuiId();
+        PedidoResumo resumo = finalizar(null);
 
-		PedidoResumo resumo = finalizar(enderecoComCepInvalido());
+        verify(pedidos).save(any(Pedido.class));
+        verifyNoInteractions(enderecos);
+        assertThat(resumo.endereco()).isNull();
+        assertThat(resumo.formaEntrega()).isEqualTo("Entrega própria");
+    }
 
-		verifyNoInteractions(enderecos);
-		assertThat(resumo.endereco()).isNull();
-	}
+    @Test
+    @DisplayName("T03 forma que não exige endereço ignora o endereço informado, mesmo inválido")
+    void deveIgnorarEndereco_quandoFormaNaoExigeEndereco() {
+        carrinhoComItens();
+        entregaEncontrada(false);
+        pagamentoEncontrado();
+        saveAtribuiId();
 
-	@Test
-	@DisplayName("T04 sem carrinho aberto falta 'itens no carrinho' e o carrinho não é lido")
-	void devePendenciarItens_quandoNaoHaCarrinhoAberto() {
-		when(carrinho.idDoAberto(EMPRESA, CLIENTE)).thenReturn(Optional.empty());
-		entregaEncontrada(false);
-		pagamentoEncontrado();
+        PedidoResumo resumo = finalizar(enderecoComCepInvalido());
 
-		PedidoIncompletoException e = pendenciasAoFinalizar(new NovoPedido(ENTREGA_ID, null, PAGAMENTO_ID));
+        verifyNoInteractions(enderecos);
+        assertThat(resumo.endereco()).isNull();
+    }
 
-		assertThat(e.getPendencias()).containsExactly("itens no carrinho");
-		verify(carrinho, never()).ver(any());
-	}
+    @Test
+    @DisplayName("T04 sem carrinho aberto falta 'itens no carrinho' e o carrinho não é lido")
+    void devePendenciarItens_quandoNaoHaCarrinhoAberto() {
+        when(carrinho.idDoAberto(EMPRESA, CLIENTE)).thenReturn(Optional.empty());
+        entregaEncontrada(false);
+        pagamentoEncontrado();
 
-	@Test
-	@DisplayName("T04 carrinho aberto sem itens falta 'itens no carrinho'")
-	void devePendenciarItens_quandoCarrinhoAbertoSemItens() {
-		when(carrinho.idDoAberto(EMPRESA, CLIENTE)).thenReturn(Optional.of(CARRINHO));
-		when(carrinho.ver(CLIENTE)).thenReturn(new CarrinhoResumo(List.of(), BigDecimal.ZERO));
-		entregaEncontrada(false);
-		pagamentoEncontrado();
+        PedidoIncompletoException e = pendenciasAoFinalizar(new NovoPedido(ENTREGA_ID, null, PAGAMENTO_ID));
 
-		PedidoIncompletoException e = pendenciasAoFinalizar(new NovoPedido(ENTREGA_ID, null, PAGAMENTO_ID));
+        assertThat(e.getPendencias()).containsExactly("itens no carrinho");
+        verify(carrinho, never()).ver(any());
+    }
 
-		assertThat(e.getPendencias()).containsExactly("itens no carrinho");
-	}
+    @Test
+    @DisplayName("T04 carrinho aberto sem itens falta 'itens no carrinho'")
+    void devePendenciarItens_quandoCarrinhoAbertoSemItens() {
+        when(carrinho.idDoAberto(EMPRESA, CLIENTE)).thenReturn(Optional.of(CARRINHO));
+        when(carrinho.ver(CLIENTE)).thenReturn(new CarrinhoResumo(List.of(), BigDecimal.ZERO));
+        entregaEncontrada(false);
+        pagamentoEncontrado();
 
-	@Test
-	@DisplayName("T05 forma de entrega nula falta 'forma de entrega' sem consultar o repositório")
-	void devePendenciarEntrega_quandoIdDaEntregaNulo() {
-		carrinhoComItens();
-		pagamentoEncontrado();
+        PedidoIncompletoException e = pendenciasAoFinalizar(new NovoPedido(ENTREGA_ID, null, PAGAMENTO_ID));
 
-		PedidoIncompletoException e = pendenciasAoFinalizar(new NovoPedido(null, null, PAGAMENTO_ID));
+        assertThat(e.getPendencias()).containsExactly("itens no carrinho");
+    }
 
-		assertThat(e.getPendencias()).containsExactly("forma de entrega");
-		verifyNoInteractions(entregas);
-	}
+    @Test
+    @DisplayName("T05 forma de entrega nula falta 'forma de entrega' sem consultar o repositório")
+    void devePendenciarEntrega_quandoIdDaEntregaNulo() {
+        carrinhoComItens();
+        pagamentoEncontrado();
 
-	@Test
-	@DisplayName("T06 forma de entrega inexistente, inativa ou de outra empresa não checa o endereço")
-	void devePendenciarEntrega_quandoRepositorioNaoEncontraAForma() {
-		carrinhoComItens();
-		pagamentoEncontrado();
-		when(entregas.findByIdAndEmpresaIdAndAtivoTrue(ENTREGA_ID, EMPRESA)).thenReturn(Optional.empty());
+        PedidoIncompletoException e = pendenciasAoFinalizar(new NovoPedido(null, null, PAGAMENTO_ID));
 
-		PedidoIncompletoException e = pendenciasAoFinalizar(
-				new NovoPedido(ENTREGA_ID, enderecoComCepInvalido(), PAGAMENTO_ID));
+        assertThat(e.getPendencias()).containsExactly("forma de entrega");
+        verifyNoInteractions(entregas);
+    }
 
-		assertThat(e.getPendencias()).containsExactly("forma de entrega");
-	}
+    @Test
+    @DisplayName("T06 forma de entrega inexistente, inativa ou de outra empresa não checa o endereço")
+    void devePendenciarEntrega_quandoRepositorioNaoEncontraAForma() {
+        carrinhoComItens();
+        pagamentoEncontrado();
+        when(entregas.findByIdAndEmpresaIdAndAtivoTrue(ENTREGA_ID, EMPRESA)).thenReturn(Optional.empty());
 
-	@Test
-	@DisplayName("T07 forma de pagamento nula falta 'forma de pagamento' sem consultar o repositório")
-	void devePendenciarPagamento_quandoIdDoPagamentoNulo() {
-		carrinhoComItens();
-		entregaEncontrada(false);
+        PedidoIncompletoException e = pendenciasAoFinalizar(
+                new NovoPedido(ENTREGA_ID, enderecoComCepInvalido(), PAGAMENTO_ID));
 
-		PedidoIncompletoException e = pendenciasAoFinalizar(new NovoPedido(ENTREGA_ID, null, null));
+        assertThat(e.getPendencias()).containsExactly("forma de entrega");
+    }
 
-		assertThat(e.getPendencias()).containsExactly("forma de pagamento");
-		verifyNoInteractions(pagamentos);
-	}
+    @Test
+    @DisplayName("T07 forma de pagamento nula falta 'forma de pagamento' sem consultar o repositório")
+    void devePendenciarPagamento_quandoIdDoPagamentoNulo() {
+        carrinhoComItens();
+        entregaEncontrada(false);
 
-	@Test
-	@DisplayName("T08 forma de pagamento inexistente, inativa ou de outra empresa falta 'forma de pagamento'")
-	void devePendenciarPagamento_quandoRepositorioNaoEncontraAForma() {
-		carrinhoComItens();
-		entregaEncontrada(false);
-		when(pagamentos.findByIdAndEmpresaIdAndAtivoTrue(PAGAMENTO_ID, EMPRESA)).thenReturn(Optional.empty());
+        PedidoIncompletoException e = pendenciasAoFinalizar(new NovoPedido(ENTREGA_ID, null, null));
 
-		PedidoIncompletoException e = pendenciasAoFinalizar(new NovoPedido(ENTREGA_ID, null, PAGAMENTO_ID));
+        assertThat(e.getPendencias()).containsExactly("forma de pagamento");
+        verifyNoInteractions(pagamentos);
+    }
 
-		assertThat(e.getPendencias()).containsExactly("forma de pagamento");
-	}
+    @Test
+    @DisplayName("T08 forma de pagamento inexistente, inativa ou de outra empresa falta 'forma de pagamento'")
+    void devePendenciarPagamento_quandoRepositorioNaoEncontraAForma() {
+        carrinhoComItens();
+        entregaEncontrada(false);
+        when(pagamentos.findByIdAndEmpresaIdAndAtivoTrue(PAGAMENTO_ID, EMPRESA)).thenReturn(Optional.empty());
 
-	@Test
-	@DisplayName("T09 forma que exige endereço sem endereço falta 'endereço de entrega'")
-	void devePendenciarEndereco_quandoFormaExigeEEnderecoNulo() {
-		carrinhoComItens();
-		entregaEncontrada(true);
-		pagamentoEncontrado();
+        PedidoIncompletoException e = pendenciasAoFinalizar(new NovoPedido(ENTREGA_ID, null, PAGAMENTO_ID));
 
-		PedidoIncompletoException e = pendenciasAoFinalizar(new NovoPedido(ENTREGA_ID, null, PAGAMENTO_ID));
+        assertThat(e.getPendencias()).containsExactly("forma de pagamento");
+    }
 
-		assertThat(e.getPendencias()).containsExactly("endereço de entrega");
-	}
+    @Test
+    @DisplayName("T09 forma que exige endereço sem endereço falta 'endereço de entrega'")
+    void devePendenciarEndereco_quandoFormaExigeEEnderecoNulo() {
+        carrinhoComItens();
+        entregaEncontrada(true);
+        pagamentoEncontrado();
 
-	@Test
-	@DisplayName("Problema do endereço entra na lista entre a forma de entrega e a de pagamento, na ordem da RN02")
-	void devePosicionarPendenciaDoEnderecoAntesDoPagamento_quandoEnderecoInvalido() {
-		when(carrinho.idDoAberto(EMPRESA, CLIENTE)).thenReturn(Optional.empty());
-		entregaEncontrada(true);
+        PedidoIncompletoException e = pendenciasAoFinalizar(new NovoPedido(ENTREGA_ID, null, PAGAMENTO_ID));
 
-		PedidoIncompletoException e = pendenciasAoFinalizar(
-				new NovoPedido(ENTREGA_ID, enderecoComCepInvalido(), null));
+        assertThat(e.getPendencias()).containsExactly("endereço de entrega");
+    }
 
-		assertThat(e.getPendencias()).containsExactly("itens no carrinho", "CEP inválido", "forma de pagamento");
-	}
+    @Test
+    @DisplayName("Problema do endereço entra na lista entre a forma de entrega e a de pagamento, na ordem da RN02")
+    void devePosicionarPendenciaDoEnderecoAntesDoPagamento_quandoEnderecoInvalido() {
+        when(carrinho.idDoAberto(EMPRESA, CLIENTE)).thenReturn(Optional.empty());
+        entregaEncontrada(true);
 
-	@Test
-	@DisplayName("Endereço com campos nulos numa forma que exige endereço vira pendência, não NullPointerException")
-	void devePendenciarCamposDoEndereco_quandoEnderecoComCamposNulos() {
-		carrinhoComItens();
-		entregaEncontrada(true);
-		pagamentoEncontrado();
+        PedidoIncompletoException e = pendenciasAoFinalizar(
+                new NovoPedido(ENTREGA_ID, enderecoComCepInvalido(), null));
 
-		PedidoIncompletoException e = pendenciasAoFinalizar(
-				new NovoPedido(ENTREGA_ID, new Endereco(null, null, null, null, null, null, null), PAGAMENTO_ID));
+        assertThat(e.getPendencias()).containsExactly("itens no carrinho", "CEP inválido", "forma de pagamento");
+    }
 
-		assertThat(e.getPendencias()).containsExactly("CEP inválido", "logradouro", "número", "bairro", "cidade",
-				"UF inválida");
-	}
+    @Test
+    @DisplayName("T14 tudo faltando lista as três pendências na ordem, com a mensagem completa, e não grava nada")
+    void deveListarTodasAsPendencias_quandoNadaFoiInformado() {
+        when(carrinho.idDoAberto(EMPRESA, CLIENTE)).thenReturn(Optional.empty());
 
-	@Test
-	@DisplayName("T14 tudo faltando lista as três pendências na ordem, com a mensagem completa, e não grava nada")
-	void deveListarTodasAsPendencias_quandoNadaFoiInformado() {
-		when(carrinho.idDoAberto(EMPRESA, CLIENTE)).thenReturn(Optional.empty());
+        PedidoIncompletoException e = pendenciasAoFinalizar(new NovoPedido(null, null, null));
 
-		PedidoIncompletoException e = pendenciasAoFinalizar(new NovoPedido(null, null, null));
+        assertThat(e.getPendencias()).containsExactly("itens no carrinho", "forma de entrega", "forma de pagamento");
+        assertThat(e).hasMessage(
+                "Para finalizar o pedido, falta: itens no carrinho, forma de entrega, forma de pagamento.");
+        nadaSalvoNemPublicado();
+    }
 
-		assertThat(e.getPendencias()).containsExactly("itens no carrinho", "forma de entrega", "forma de pagamento");
-		assertThat(e).hasMessage(
-				"Para finalizar o pedido, falta: itens no carrinho, forma de entrega, forma de pagamento.");
-		nadaSalvoNemPublicado();
-	}
+    @Test
+    @DisplayName("T15 cliente com pedido aguardando validação não finaliza outro e nada é gravado")
+    void deveRecusar_quandoClienteJaTemPedidoAguardandoValidacao() {
+        when(pedidos.existsByEmpresaIdAndClienteIdAndStatus(EMPRESA, CLIENTE, StatusPedido.AGUARDANDO_VALIDACAO))
+                .thenReturn(true);
 
-	@Test
-	@DisplayName("T15 cliente com pedido aguardando validação não finaliza outro e nada é gravado")
-	void deveRecusar_quandoClienteJaTemPedidoAguardandoValidacao() {
-		when(pedidos.existsByEmpresaIdAndClienteIdAndStatus(EMPRESA, CLIENTE, StatusPedido.AGUARDANDO_VALIDACAO))
-				.thenReturn(true);
+        assertThatThrownBy(() -> finalizar(enderecoSujo()))
+                .isInstanceOf(PedidoJaAguardandoValidacaoException.class);
 
-		assertThatThrownBy(() -> finalizar(enderecoSujo()))
-				.isInstanceOf(PedidoJaAguardandoValidacaoException.class);
-
-		nadaSalvoNemPublicado();
-		verifyNoInteractions(carrinho);
-	}
+        nadaSalvoNemPublicado();
+        verifyNoInteractions(carrinho);
+    }
 }

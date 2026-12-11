@@ -61,31 +61,7 @@ class Pedido {
         return id;
     }
 
-    UUID getEmpresaId() {
-        return empresaId;
-    }
-
-    UUID getClienteId() {
-        return clienteId;
-    }
-
-    UUID getCarrinhoId() {
-        return carrinhoId;
-    }
-
-    UUID getFormaEntregaId() {
-        return formaEntregaId;
-    }
-
-    UUID getFormaPagamentoId() {
-        return formaPagamentoId;
-    }
-
     StatusPedido getStatus() {
         return status;
-    }
-
-    OffsetDateTime getCriadoEm() {
-        return criadoEm;
     }
 }

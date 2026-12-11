@@ -22,77 +22,77 @@ import jakarta.persistence.PersistenceException;
 @Import(TestcontainersConfiguration.class)
 class PedidoRepositoryIT {
 
-	@Autowired
-	PedidoRepository pedidos;
+    @Autowired
+    PedidoRepository pedidos;
 
-	@Autowired
-	EntityManager em;
+    @Autowired
+    EntityManager em;
 
-	@Autowired
-	JdbcTemplate jdbc;
+    @Autowired
+    JdbcTemplate jdbc;
 
-	private UUID lojaDemo() {
-		return jdbc.queryForObject("SELECT id FROM empresa WHERE documento = '11222333000181'", UUID.class);
-	}
+    private UUID lojaDemo() {
+        return jdbc.queryForObject("SELECT id FROM empresa WHERE documento = '11222333000181'", UUID.class);
+    }
 
-	private UUID novoCliente(UUID empresa) {
-		return jdbc.queryForObject("INSERT INTO cliente (empresa_id, user_id) VALUES (?, ?) RETURNING id",
-				UUID.class, empresa, "u-" + UUID.randomUUID());
-	}
+    private UUID novoCliente(UUID empresa) {
+        return jdbc.queryForObject("INSERT INTO cliente (empresa_id, user_id) VALUES (?, ?) RETURNING id",
+                UUID.class, empresa, "u-" + UUID.randomUUID());
+    }
 
-	private UUID novoCarrinho(UUID empresa, UUID cliente) {
-		return jdbc.queryForObject(
-				"INSERT INTO carrinho (empresa_id, cliente_id, status) VALUES (?, ?, 'ABERTO') RETURNING id",
-				UUID.class, empresa, cliente);
-	}
+    private UUID novoCarrinho(UUID empresa, UUID cliente) {
+        return jdbc.queryForObject(
+                "INSERT INTO carrinho (empresa_id, cliente_id, status) VALUES (?, ?, 'ABERTO') RETURNING id",
+                UUID.class, empresa, cliente);
+    }
 
-	private UUID formaEntrega(UUID empresa) {
-		return jdbc.queryForObject("SELECT id FROM forma_entrega WHERE empresa_id = ? AND nome = 'Retirada na loja'",
-				UUID.class, empresa);
-	}
+    private UUID formaEntrega(UUID empresa) {
+        return jdbc.queryForObject("SELECT id FROM forma_entrega WHERE empresa_id = ? AND nome = 'Retirada na loja'",
+                UUID.class, empresa);
+    }
 
-	private UUID formaPagamento(UUID empresa) {
-		return jdbc.queryForObject("SELECT id FROM forma_pagamento WHERE empresa_id = ? AND nome = 'Pix'",
-				UUID.class, empresa);
-	}
+    private UUID formaPagamento(UUID empresa) {
+        return jdbc.queryForObject("SELECT id FROM forma_pagamento WHERE empresa_id = ? AND nome = 'Pix'",
+                UUID.class, empresa);
+    }
 
-	/** Pedido AGUARDANDO_VALIDACAO do cliente, com o carrinho dado e as formas da Loja Demo. */
-	private Pedido pedidoDe(UUID empresa, UUID cliente, UUID carrinho) {
-		return new Pedido(empresa, cliente, carrinho, formaEntrega(empresa), formaPagamento(empresa));
-	}
+    /** Pedido AGUARDANDO_VALIDACAO do cliente, com o carrinho dado e as formas da Loja Demo. */
+    private Pedido pedidoDe(UUID empresa, UUID cliente, UUID carrinho) {
+        return new Pedido(empresa, cliente, carrinho, formaEntrega(empresa), formaPagamento(empresa));
+    }
 
-	@Test
-	@DisplayName("T47 dois pedidos AGUARDANDO_VALIDACAO do mesmo cliente violam o índice único")
-	void deveFalhar_quandoClienteTemDoisPedidosAguardandoValidacao() {
-		UUID empresa = lojaDemo();
-		UUID cliente = novoCliente(empresa);
-		UUID carrinho = novoCarrinho(empresa, cliente);
-		pedidos.save(pedidoDe(empresa, cliente, carrinho));
-		em.flush();
-		pedidos.save(pedidoDe(empresa, cliente, carrinho));
+    @Test
+    @DisplayName("T47 dois pedidos AGUARDANDO_VALIDACAO do mesmo cliente violam o índice único")
+    void deveFalhar_quandoClienteTemDoisPedidosAguardandoValidacao() {
+        UUID empresa = lojaDemo();
+        UUID cliente = novoCliente(empresa);
+        UUID carrinho = novoCarrinho(empresa, cliente);
+        pedidos.save(pedidoDe(empresa, cliente, carrinho));
+        em.flush();
+        pedidos.save(pedidoDe(empresa, cliente, carrinho));
 
-		// O flush direto no EntityManager não passa pela tradução de exceções do Spring Data: chega a do Hibernate.
-		assertThatThrownBy(em::flush)
-				.isInstanceOf(PersistenceException.class)
-				.hasMessageContaining("ux_pedido_aguardando_por_cliente");
-	}
+        // O flush direto no EntityManager não passa pela tradução de exceções do Spring Data: chega a do Hibernate.
+        assertThatThrownBy(em::flush)
+                .isInstanceOf(PersistenceException.class)
+                .hasMessageContaining("ux_pedido_aguardando_por_cliente");
+    }
 
-	@Test
-	@DisplayName("T47 pedidos AGUARDANDO_VALIDACAO de clientes diferentes coexistem")
-	void devePermitir_quandoClientesDiferentesTemPedidoAguardandoValidacao() {
-		UUID empresa = lojaDemo();
-		UUID primeiro = novoCliente(empresa);
-		UUID segundo = novoCliente(empresa);
-		pedidos.save(pedidoDe(empresa, primeiro, novoCarrinho(empresa, primeiro)));
-		pedidos.save(pedidoDe(empresa, segundo, novoCarrinho(empresa, segundo)));
-		UUID semPedido = novoCliente(empresa);
-		em.flush();
+    @Test
+    @DisplayName("T47 pedidos AGUARDANDO_VALIDACAO de clientes diferentes coexistem")
+    void devePermitir_quandoClientesDiferentesTemPedidoAguardandoValidacao() {
+        UUID empresa = lojaDemo();
+        UUID primeiro = novoCliente(empresa);
+        UUID segundo = novoCliente(empresa);
+        pedidos.save(pedidoDe(empresa, primeiro, novoCarrinho(empresa, primeiro)));
+        pedidos.save(pedidoDe(empresa, segundo, novoCarrinho(empresa, segundo)));
+        UUID semPedido = novoCliente(empresa);
+        em.flush();
 
-		assertThat(pedidos.existsByEmpresaIdAndClienteIdAndStatus(empresa, primeiro, StatusPedido.AGUARDANDO_VALIDACAO))
-				.isTrue();
-		assertThat(pedidos.existsByEmpresaIdAndClienteIdAndStatus(empresa, segundo, StatusPedido.AGUARDANDO_VALIDACAO))
-				.isTrue();
-		assertThat(pedidos.existsByEmpresaIdAndClienteIdAndStatus(empresa, semPedido, StatusPedido.AGUARDANDO_VALIDACAO))
-				.isFalse();
-	}
+        assertThat(pedidos.existsByEmpresaIdAndClienteIdAndStatus(empresa, primeiro, StatusPedido.AGUARDANDO_VALIDACAO))
+                .isTrue();
+        assertThat(pedidos.existsByEmpresaIdAndClienteIdAndStatus(empresa, segundo, StatusPedido.AGUARDANDO_VALIDACAO))
+                .isTrue();
+        assertThat(pedidos.existsByEmpresaIdAndClienteIdAndStatus(empresa, semPedido, StatusPedido.AGUARDANDO_VALIDACAO))
+                .isFalse();
+    }
 }
