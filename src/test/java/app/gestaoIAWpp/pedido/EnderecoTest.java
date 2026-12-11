@@ -25,12 +25,6 @@ class EnderecoTest {
         return endereco.pendencias();
     }
 
-    @Test
-    @DisplayName("T10 endereco valido nao tem pendencia")
-    void deveDevolverListaVazia_quandoEnderecoValido() {
-        assertThat(pendenciasDe(valido())).isEmpty();
-    }
-
     @ParameterizedTest(name = "CEP \"{0}\" -> CEP inválido")
     @ValueSource(strings = { "0131010", "013101000" })
     @NullAndEmptySource

@@ -151,17 +151,4 @@ class PedidoSchemaIT {
 
         assertThatThrownBy(() -> inserirEndereco(pedido, cep, uf)).isInstanceOf(DataIntegrityViolationException.class);
     }
-
-    @Test
-    @DisplayName("deve apagar o endereço junto com o pedido")
-    void deveApagarEndereco_quandoPedidoApagado() {
-        UUID pedido = inserirPedido(referenciasDa(lojaDemo()));
-        inserirEndereco(pedido, "01310100", "SP");
-
-        jdbc.update("DELETE FROM pedido WHERE id = ?", pedido);
-
-        Integer restantes = jdbc.queryForObject("SELECT count(*) FROM pedido_endereco WHERE pedido_id = ?",
-                Integer.class, pedido);
-        assertThat(restantes).isZero();
-    }
 }

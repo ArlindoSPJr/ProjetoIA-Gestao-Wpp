@@ -173,6 +173,22 @@ class PedidoServiceIT {
     }
 
     @Test
+    @DisplayName("RN01 formas inativas da própria empresa viram pendência e nada é gravado")
+    void devePendenciarAsDuasFormas_quandoIdsSaoDeFormasInativasDaPropriaEmpresa() {
+        UUID empresa = lojaDemo();
+        UUID cliente = clienteComCarrinho(empresa);
+        UUID entregaInativa = entrega(empresa, "Entrega suspensa", false, false);
+        UUID pagamentoInativo = pagamento(empresa, "Pagamento suspenso", false);
+
+        assertThatThrownBy(() -> service.finalizar(empresa, cliente,
+                new NovoPedido(entregaInativa, null, pagamentoInativo)))
+                .isInstanceOfSatisfying(PedidoIncompletoException.class,
+                        e -> assertThat(e.getPendencias()).containsExactly("forma de entrega", "forma de pagamento"));
+
+        assertThat(pedidosDe(cliente)).isZero();
+    }
+
+    @Test
     @DisplayName("Pedido completo grava pedido e endereço normalizado, mantém o carrinho ABERTO e publica o evento")
     void deveGravarPedidoEEndereco_eManterCarrinhoAberto_quandoPedidoCompleto() {
         UUID empresa = lojaDemo();

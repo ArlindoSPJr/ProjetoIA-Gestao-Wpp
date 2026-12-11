@@ -261,22 +261,22 @@ class CarrinhoServiceIT {
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM item_carrinho", Integer.class)).isZero();
 	}
 
-    @Test
-    @DisplayName("T52 idDoAberto devolve o id na mesma empresa e vazio em outra")
-    void deveDevolverIdSoNaMesmaEmpresa_quandoBuscaIdDoCarrinhoAberto() {
-        UUID empresa = lojaDemo();
-        UUID cliente = novoCliente(empresa);
-        UUID semCarrinho = novoCliente(empresa);
-        UUID outraEmpresa = jdbc.queryForObject("""
-                INSERT INTO empresa (razao_social, nome_fantasia, documento)
-                VALUES ('Outra LTDA', 'Outra', '99888777000166') RETURNING id
-                """, UUID.class);
-        service.adicionar(empresa, cliente, camisaBasica(12), 1);
-        UUID idNoBanco = jdbc.queryForObject("SELECT id FROM carrinho WHERE cliente_id = ?", UUID.class, cliente);
+	@Test
+	@DisplayName("T52 idDoAberto devolve o id na mesma empresa e vazio em outra")
+	void deveDevolverIdSoNaMesmaEmpresa_quandoBuscaIdDoCarrinhoAberto() {
+		UUID empresa = lojaDemo();
+		UUID cliente = novoCliente(empresa);
+		UUID semCarrinho = novoCliente(empresa);
+		UUID outraEmpresa = jdbc.queryForObject("""
+				INSERT INTO empresa (razao_social, nome_fantasia, documento)
+				VALUES ('Outra LTDA', 'Outra', '99888777000166') RETURNING id
+				""", UUID.class);
+		service.adicionar(empresa, cliente, camisaBasica(12), 1);
+		UUID idNoBanco = jdbc.queryForObject("SELECT id FROM carrinho WHERE cliente_id = ?", UUID.class, cliente);
 
-        assertThat(service.idDoAberto(empresa, cliente)).contains(idNoBanco);
-        assertThat(service.idDoAberto(outraEmpresa, cliente)).isEmpty();
-        assertThat(service.idDoAberto(empresa, semCarrinho)).isEmpty();
-    }
+		assertThat(service.idDoAberto(empresa, cliente)).contains(idNoBanco);
+		assertThat(service.idDoAberto(outraEmpresa, cliente)).isEmpty();
+		assertThat(service.idDoAberto(empresa, semCarrinho)).isEmpty();
+	}
 
 }
