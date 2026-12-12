@@ -18,6 +18,7 @@ top to bottom direction
 System_Boundary("GestaoIaWppApplication_boundary", "GestaoIaWppApplication", $tags="") {
   Container_Boundary("GestaoIaWppApplication.GestaoIaWppApplication_boundary", "GestaoIaWppApplication", $tags="") {
     Component(GestaoIaWppApplication.GestaoIaWppApplication.Pedido, "Pedido", $techn="Module", $descr="", $tags="", $link="")
+    Component(GestaoIaWppApplication.GestaoIaWppApplication.Conversa, "Conversa", $techn="Module", $descr="", $tags="", $link="")
     Component(GestaoIaWppApplication.GestaoIaWppApplication.Atendimento, "Atendimento", $techn="Module", $descr="", $tags="", $link="")
     Component(GestaoIaWppApplication.GestaoIaWppApplication.Simulador, "Simulador", $techn="Module", $descr="", $tags="", $link="")
     Component(GestaoIaWppApplication.GestaoIaWppApplication.Cliente, "Cliente", $techn="Module", $descr="", $tags="", $link="")
@@ -41,8 +42,10 @@ Rel(GestaoIaWppApplication.GestaoIaWppApplication.Ai, GestaoIaWppApplication.Ges
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Ai, GestaoIaWppApplication.GestaoIaWppApplication.Produto, "uses", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Pedido, GestaoIaWppApplication.GestaoIaWppApplication.Comum, "depends on", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Pedido, GestaoIaWppApplication.GestaoIaWppApplication.Carrinho, "uses", $techn="", $tags="", $link="")
+Rel(GestaoIaWppApplication.GestaoIaWppApplication.Conversa, GestaoIaWppApplication.GestaoIaWppApplication.Pedido, "listens to", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Atendimento, GestaoIaWppApplication.GestaoIaWppApplication.Empresa, "uses", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Atendimento, GestaoIaWppApplication.GestaoIaWppApplication.Cliente, "uses", $techn="", $tags="", $link="")
+Rel(GestaoIaWppApplication.GestaoIaWppApplication.Atendimento, GestaoIaWppApplication.GestaoIaWppApplication.Conversa, "uses", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Atendimento, GestaoIaWppApplication.GestaoIaWppApplication.Ai, "uses", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Simulador, GestaoIaWppApplication.GestaoIaWppApplication.Atendimento, "uses", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Simulador, GestaoIaWppApplication.GestaoIaWppApplication.Empresa, "uses", $techn="", $tags="", $link="")
@@ -52,6 +55,7 @@ Rel(GestaoIaWppApplication.GestaoIaWppApplication.Simulador, GestaoIaWppApplicat
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Simulador, GestaoIaWppApplication.GestaoIaWppApplication.Produto, "uses", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Simulador, GestaoIaWppApplication.GestaoIaWppApplication.Conhecimento, "uses", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Simulador, GestaoIaWppApplication.GestaoIaWppApplication.Pedido, "uses", $techn="", $tags="", $link="")
+Rel(GestaoIaWppApplication.GestaoIaWppApplication.Simulador, GestaoIaWppApplication.GestaoIaWppApplication.Conversa, "uses", $techn="", $tags="", $link="")
 
 SHOW_LEGEND(true)
 hide stereotypes

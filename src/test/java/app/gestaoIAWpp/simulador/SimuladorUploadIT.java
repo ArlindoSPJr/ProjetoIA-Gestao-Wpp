@@ -13,6 +13,7 @@ import app.gestaoIAWpp.cliente.ClienteService;
 import app.gestaoIAWpp.conhecimento.ArquivoEnviado;
 import app.gestaoIAWpp.conhecimento.ConhecimentoService;
 import app.gestaoIAWpp.conhecimento.TextoPreparado;
+import app.gestaoIAWpp.conversa.ConversaService;
 import app.gestaoIAWpp.empresa.NumeroWhatsappService;
 import app.gestaoIAWpp.pedido.PedidoService;
 import app.gestaoIAWpp.produto.ProdutoService;
@@ -61,6 +62,7 @@ class SimuladorUploadIT {
     @LocalServerPort int porta;
 
     @MockitoBean ConhecimentoService conhecimento;
+    @MockitoBean ConversaService conversas;
     @MockitoBean AtendimentoService atendimento;
     @MockitoBean NumeroWhatsappService numeros;
     @MockitoBean ClienteService clientes;

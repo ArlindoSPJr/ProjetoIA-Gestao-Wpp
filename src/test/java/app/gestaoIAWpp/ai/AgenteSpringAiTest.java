@@ -153,6 +153,7 @@ class AgenteSpringAiTest {
         AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "tem camisa preta?");
 
         assertThat(r.texto()).isEqualTo("Temos sim!");
+        assertThat(r.fallback()).isFalse();
         assertThat(r.iteracoes()).hasSize(2);
         IteracaoTurnoResponse primeira = r.iteracoes().get(0);
         assertThat(primeira.finishReason()).isEqualTo("tool_use");
@@ -185,6 +186,7 @@ class AgenteSpringAiTest {
         AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "quero uma camisa");
 
         assertThat(r.texto()).isEqualTo(AgenteSpringAi.MENSAGEM_FALLBACK);
+        assertThat(r.fallback()).isTrue();
         verify(chatModel, times(5)).call(any(Prompt.class));
         verify(produtos, times(4)).baixarEstoque(UUID.fromString(pretaM), 1);
         assertThat(r.iteracoes()).hasSize(5);
@@ -209,6 +211,7 @@ class AgenteSpringAiTest {
         AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "meu carrinho");
 
         assertThat(r.texto()).isEqualTo(AgenteSpringAi.MENSAGEM_FALLBACK);
+        assertThat(r.fallback()).isTrue();
         assertThat(r.iteracoes()).last().extracting(IteracaoTurnoResponse::observacao).asString()
                 .contains("limite de tools");
     }
@@ -322,6 +325,7 @@ class AgenteSpringAiTest {
 
         verify(chatModel, times(1)).call(any(Prompt.class));
         assertThat(r.texto()).isEqualTo(AgenteSpringAi.MENSAGEM_FALLBACK);
+        assertThat(r.fallback()).isTrue();
         IteracaoTurnoResponse primeira = r.iteracoes().get(0);
         assertThat(primeira.toolsPedidas()).singleElement().satisfies(t -> {
             assertThat(t.status()).isEqualTo(StatusTool.FALHA_TECNICA);
@@ -384,6 +388,7 @@ class AgenteSpringAiTest {
         AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "oi");
 
         assertThat(r.texto()).isEqualTo(AgenteSpringAi.MENSAGEM_FALLBACK);
+        assertThat(r.fallback()).isTrue();
         assertThat(r.iteracoes()).last().extracting(IteracaoTurnoResponse::observacao)
                 .isEqualTo("Falha técnica: RuntimeException");
     }
@@ -426,6 +431,7 @@ class AgenteSpringAiTest {
         agente.responder(EMPRESA, CLIENTE, "oi de novo");
 
         assertThat(r.texto()).isEqualTo(AgenteSpringAi.MENSAGEM_FALLBACK);
+        assertThat(r.fallback()).isTrue();
         assertThat(r.iteracoes()).last().extracting(IteracaoTurnoResponse::observacao).asString().contains("sem texto");
         assertThat(resumo(prompts(2).get(1))).containsExactly("user:oi de novo");
     }
@@ -568,6 +574,7 @@ class AgenteSpringAiTest {
         AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "oi");
 
         assertThat(r.texto()).isEqualTo("olá");
+        assertThat(r.fallback()).isFalse();
     }
 
     @Test
@@ -578,6 +585,7 @@ class AgenteSpringAiTest {
         AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "oi");
 
         assertThat(r.texto()).isEqualTo(AgenteSpringAi.MENSAGEM_FALLBACK);
+        assertThat(r.fallback()).isTrue();
     }
 
     @Test
