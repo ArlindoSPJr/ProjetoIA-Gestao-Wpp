@@ -82,7 +82,7 @@ class SimuladorControllerTest {
     @MockitoBean ConversaService conversas;
 
     @Test
-    @DisplayName("T23 telefone formatado vira só dígitos e o user_id leva o prefixo BR.SIM")
+    @DisplayName("Telefone formatado vira só dígitos e o user_id leva o prefixo BR.SIM")
     void postMensagemRetornaTextoEIteracoes() throws Exception {
         var iteracao = new IteracaoTurnoResponse(1, "tool_use", 10, 5, 7, 3,
                 List.of(new ToolPedidaResponse("consultar_produto", "{}")), null);
@@ -100,7 +100,7 @@ class SimuladorControllerTest {
     }
 
     @Test
-    @DisplayName("T23 telefone com dígitos fora de 10 a 15 retorna 400 sem chamar o atendimento")
+    @DisplayName("Telefone com dígitos fora de 10 a 15 retorna 400 sem chamar o atendimento")
     void deveRetornar400_quandoTelefoneInvalido() throws Exception {
         mvc.perform(post("/api/simulador/mensagens").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"telefone\":\"123\",\"texto\":\"oi\"}"))
@@ -121,7 +121,7 @@ class SimuladorControllerTest {
     }
 
     @Test
-    @DisplayName("T22 número não cadastrado retorna 400 com a mensagem da exceção")
+    @DisplayName("Número não cadastrado retorna 400 com a mensagem da exceção")
     void deveRetornar400_quandoNumeroNaoCadastrado() throws Exception {
         when(atendimento.processarMensagem(anyString(), anyString(), anyString(), anyString()))
                 .thenThrow(new NumeroNaoCadastradoException());
@@ -132,7 +132,7 @@ class SimuladorControllerTest {
     }
 
     @Test
-    @DisplayName("T27 CA17 estado lista as variantes da empresa com o nome completo e o carrinho do cliente")
+    @DisplayName("Estado lista as variantes da empresa com o nome completo e o carrinho do cliente")
     void getEstadoRetornaCarrinhoEEstoque() throws Exception {
         UUID empresa = UUID.randomUUID();
         UUID clienteId = UUID.randomUUID();
@@ -181,7 +181,7 @@ class SimuladorControllerTest {
     }
 
     @Test
-    @DisplayName("T43 T27 T45 reset limpa o agente, as conversas, os pedidos e depois os carrinhos da empresa da demo e devolve 204")
+    @DisplayName("T43 reset limpa o agente, as conversas, os pedidos e depois os carrinhos da empresa da demo e devolve 204")
     void resetReiniciaConversasECarrinhosDaEmpresaERetorna204() throws Exception {
         UUID empresa = UUID.randomUUID();
         when(numeros.empresaDoNumero("simulador-loja-demo")).thenReturn(empresa);
@@ -203,7 +203,7 @@ class SimuladorControllerTest {
     }
 
     @Test
-    @DisplayName("T27 estado com telefone em branco retorna 400 sem consultar a empresa")
+    @DisplayName("Estado com telefone em branco retorna 400 sem consultar a empresa")
     void deveRetornar400ComMensagemDoTelefone_quandoEstadoComTelefoneEmBranco() throws Exception {
         mvc.perform(get("/api/simulador/estado").param("telefone", " "))
                 .andExpect(status().isBadRequest())
@@ -219,7 +219,7 @@ class SimuladorControllerTest {
     }
 
     @Test
-    @DisplayName("T54 arquivo enviado por multipart devolve o texto preparado sem aviso")
+    @DisplayName("Arquivo enviado por multipart devolve o texto preparado sem aviso")
     void deveRetornar200ComTextoEAviso_quandoArquivoEnviadoPorMultipart() throws Exception {
         byte[] bytes = "%PDF-conteudo".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         when(conhecimento.prepararArquivo(new ArquivoEnviado(bytes))).thenReturn(new TextoPreparado("# Trocas", null));
@@ -231,7 +231,7 @@ class SimuladorControllerTest {
     }
 
     @Test
-    @DisplayName("T54 texto enviado por JSON devolve o texto preparado com o aviso do serviço")
+    @DisplayName("Texto enviado por JSON devolve o texto preparado com o aviso do serviço")
     void deveRetornar200ComAviso_quandoTextoEnviadoPorJson() throws Exception {
         String aviso = "Não consegui organizar o texto em seções. Revise antes de cadastrar.";
         when(conhecimento.prepararTexto("Prazo de 7 dias")).thenReturn(new TextoPreparado("Prazo de 7 dias", aviso));
@@ -251,7 +251,7 @@ class SimuladorControllerTest {
     }
 
     @Test
-    @DisplayName("T54 cadastrar documento devolve 201 com o resumo, usando a empresa do número do simulador")
+    @DisplayName("Cadastrar documento devolve 201 com o resumo, usando a empresa do número do simulador")
     void deveRetornar201ComODocumento_quandoCadastra() throws Exception {
         UUID empresa = UUID.randomUUID();
         UUID id = UUID.randomUUID();
@@ -268,7 +268,7 @@ class SimuladorControllerTest {
     }
 
     @Test
-    @DisplayName("T54 listar documentos devolve 200 com os documentos da empresa")
+    @DisplayName("Listar documentos devolve 200 com os documentos da empresa")
     void deveRetornar200ComAListaDaEmpresa_quandoLista() throws Exception {
         UUID empresa = UUID.randomUUID();
         when(numeros.empresaDoNumero("simulador-loja-demo")).thenReturn(empresa);
@@ -282,7 +282,7 @@ class SimuladorControllerTest {
     }
 
     @Test
-    @DisplayName("T54 apagar documento devolve 204 e apaga só da empresa do número do simulador")
+    @DisplayName("Apagar documento devolve 204 e apaga só da empresa do número do simulador")
     void deveRetornar204EApagarDaEmpresa_quandoApaga() throws Exception {
         UUID empresa = UUID.randomUUID();
         UUID id = UUID.randomUUID();
@@ -303,7 +303,7 @@ class SimuladorControllerTest {
 
     @ParameterizedTest
     @MethodSource("errosDeNegocioDaBase")
-    @DisplayName("T55 cada erro de negócio da base vira o status da RN20 com a mensagem da exceção")
+    @DisplayName("Cada erro de negócio da base vira o status da RN20 com a mensagem da exceção")
     void deveRetornarStatusECorpoDeErro_quandoServicoLancaErroDeNegocio(RuntimeException erro, int status)
             throws Exception {
         when(conhecimento.prepararTexto(any())).thenThrow(erro);
@@ -321,7 +321,7 @@ class SimuladorControllerTest {
 
     @ParameterizedTest
     @MethodSource("falhasTecnicasDaBase")
-    @DisplayName("T57 falha técnica vira 503 com mensagem fixa, sem vazar o detalhe")
+    @DisplayName("Falha técnica vira 503 com mensagem fixa, sem vazar o detalhe")
     void deveRetornar503ComMensagemFixa_quandoFalhaTecnica(RuntimeException falha) throws Exception {
         when(conhecimento.prepararTexto(any())).thenThrow(falha);
         mvc.perform(post("/api/simulador/conhecimento/extracoes").contentType(MediaType.APPLICATION_JSON)

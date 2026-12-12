@@ -23,8 +23,6 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InOrder;
 
 class AtendimentoServiceTest {
@@ -45,14 +43,22 @@ class AtendimentoServiceTest {
     }
 
     private void clienteComConversa(EstadoConversa estado, String textoGravado) {
+        clienteComConversa("5511999990000", estado, textoGravado);
+    }
+
+    private void clienteComConversa(String telefone, EstadoConversa estado, String textoGravado) {
         numeroAtivo();
-        when(clientes.identificar(EMPRESA, USER_ID, "5511999990000"))
-                .thenReturn(new ClienteResumo(CLIENTE, USER_ID, "5511999990000"));
+        when(clientes.identificar(EMPRESA, USER_ID, telefone))
+                .thenReturn(new ClienteResumo(CLIENTE, USER_ID, telefone));
         when(conversas.registrarMensagemDoCliente(EMPRESA, CLIENTE, textoGravado)).thenReturn(estado);
     }
 
+    private void agenteResponde(String texto, boolean fallback) {
+        when(agente.responder(EMPRESA, CLIENTE, "oi")).thenReturn(new AgenteResponse(texto, List.of(), fallback));
+    }
+
     @Test
-    @DisplayName("T22 recusa sem chamar o agente quando o número não existe ou está inativo")
+    @DisplayName("Recusa sem chamar o agente quando o número não existe ou está inativo")
     void deveRecusarSemChamarAgente_quandoNumeroNaoCadastradoOuInativo() {
         when(numeros.empresaDoNumero(NUMERO)).thenThrow(new NumeroNaoCadastradoException());
 
@@ -63,13 +69,10 @@ class AtendimentoServiceTest {
     }
 
     @Test
-    @DisplayName("T23 identifica o cliente e passa os ids ao agente")
+    @DisplayName("Identifica o cliente e passa os ids ao agente")
     void deveIdentificarClienteEPassarIdsAoAgente_quandoNumeroValido() {
-        numeroAtivo();
-        ClienteResumo cliente = new ClienteResumo(CLIENTE, USER_ID, "5511999990000");
-        when(clientes.identificar(EMPRESA, USER_ID, "5511999990000")).thenReturn(cliente);
-        when(conversas.registrarMensagemDoCliente(EMPRESA, CLIENTE, "oi")).thenReturn(EstadoConversa.BOT);
-        when(agente.responder(EMPRESA, CLIENTE, "oi")).thenReturn(new AgenteResponse("olá", List.of(), false));
+        clienteComConversa(EstadoConversa.BOT, "oi");
+        agenteResponde("olá", false);
 
         AgenteResponse r = service.processarMensagem(NUMERO, USER_ID, "5511999990000", "  oi ");
 
@@ -79,11 +82,8 @@ class AtendimentoServiceTest {
 
     @Test
     void deveAceitarTelefoneNulo_quandoCanalNaoInformaTelefone() {
-        numeroAtivo();
-        ClienteResumo cliente = new ClienteResumo(CLIENTE, USER_ID, null);
-        when(clientes.identificar(EMPRESA, USER_ID, null)).thenReturn(cliente);
-        when(conversas.registrarMensagemDoCliente(EMPRESA, CLIENTE, "oi")).thenReturn(EstadoConversa.BOT);
-        when(agente.responder(EMPRESA, CLIENTE, "oi")).thenReturn(new AgenteResponse("olá", List.of(), false));
+        clienteComConversa(null, EstadoConversa.BOT, "oi");
+        agenteResponde("olá", false);
 
         assertThat(service.processarMensagem(NUMERO, USER_ID, null, "oi").texto()).isEqualTo("olá");
     }
@@ -114,22 +114,11 @@ class AtendimentoServiceTest {
         verify(conversas).registrarRespostaDoBot(EMPRESA, CLIENTE, AtendimentoService.MENSAGEM_AGUARDANDO_ATENDENTE);
     }
 
-    @ParameterizedTest
-    @EnumSource(names = {"HUMANO", "ENCERRADA"})
-    void deveResponderMensagemFixa_quandoConversaEstaEmOutroEstadoQueNaoBot(EstadoConversa estado) {
-        clienteComConversa(estado, "oi");
-
-        AgenteResponse r = service.processarMensagem(NUMERO, USER_ID, "5511999990000", "oi");
-
-        assertThat(r.texto()).isEqualTo(AtendimentoService.MENSAGEM_AGUARDANDO_ATENDENTE);
-        verifyNoInteractions(agente);
-    }
-
     @Test
     @DisplayName("T29 grava a resposta do agente sem chamar atendente no turno normal")
     void deveGravarRespostaDoAgenteSemChamarAtendente_quandoTurnoNormal() {
         clienteComConversa(EstadoConversa.BOT, "oi");
-        when(agente.responder(EMPRESA, CLIENTE, "oi")).thenReturn(new AgenteResponse("olá", List.of(), false));
+        agenteResponde("olá", false);
 
         AgenteResponse r = service.processarMensagem(NUMERO, USER_ID, "5511999990000", "  oi ");
 
@@ -143,7 +132,7 @@ class AtendimentoServiceTest {
     @DisplayName("T30 chama o atendente e depois grava a resposta quando o turno cai no fallback")
     void deveChamarAtendenteEGravarResposta_quandoTurnoCaiNoFallback() {
         clienteComConversa(EstadoConversa.BOT, "oi");
-        when(agente.responder(EMPRESA, CLIENTE, "oi")).thenReturn(new AgenteResponse("vou chamar um atendente", List.of(), true));
+        agenteResponde("vou chamar um atendente", true);
 
         AgenteResponse r = service.processarMensagem(NUMERO, USER_ID, "5511999990000", "oi");
 
