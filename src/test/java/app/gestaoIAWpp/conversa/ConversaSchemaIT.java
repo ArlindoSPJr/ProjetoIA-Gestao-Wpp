@@ -28,11 +28,19 @@ class ConversaSchemaIT {
 
     /** Qual referência da conversa ou do chamado vem da outra empresa. */
     enum ReferenciaDeOutraEmpresa {
-        CLIENTE_DA_CONVERSA, CONVERSA_DO_CHAMADO, PEDIDO_DO_CHAMADO
+        CLIENTE_DA_CONVERSA("fk_conversa_cliente_empresa"),
+        CONVERSA_DO_CHAMADO("fk_chamado_conversa_empresa"),
+        PEDIDO_DO_CHAMADO("fk_chamado_pedido_empresa");
+
+        private final String constraint;
+
+        ReferenciaDeOutraEmpresa(String constraint) {
+            this.constraint = constraint;
+        }
     }
 
-    /** Uma empresa com um cliente, uma conversa e um pedido dele. */
-    private record Dono(UUID empresa, UUID cliente, UUID conversa, UUID pedido) {
+    /** Uma empresa com um cliente e a conversa dele. */
+    private record Dono(UUID empresa, UUID cliente, UUID conversa) {
     }
 
     @Autowired
@@ -76,7 +84,7 @@ class ConversaSchemaIT {
     private Dono dono(String documento) {
         UUID empresa = empresa(documento);
         UUID cliente = cliente(empresa);
-        return new Dono(empresa, cliente, conversa(empresa, cliente), pedido(empresa, cliente));
+        return new Dono(empresa, cliente, conversa(empresa, cliente));
     }
 
     private UUID chamado(UUID empresa, UUID conversa, UUID pedido, String status) {
@@ -97,7 +105,7 @@ class ConversaSchemaIT {
 
         assertThatCode(() -> {
             chamado(a.empresa(), a.conversa(), null, "ATENDIDO");
-            chamado(a.empresa(), a.conversa(), a.pedido(), "ABERTO");
+            chamado(a.empresa(), a.conversa(), pedido(a.empresa(), a.cliente()), "ABERTO");
         }).doesNotThrowAnyException();
     }
 
@@ -109,11 +117,13 @@ class ConversaSchemaIT {
 
         assertThatThrownBy(() -> {
             switch (intrusa) {
-                case CLIENTE_DA_CONVERSA -> conversa(a.empresa(), b.cliente());
+                // cliente sem conversa: assim só a FK composta pode recusar, não o índice único parcial
+                case CLIENTE_DA_CONVERSA -> conversa(a.empresa(), cliente(b.empresa()));
                 case CONVERSA_DO_CHAMADO -> chamado(a.empresa(), b.conversa(), null, "ABERTO");
-                case PEDIDO_DO_CHAMADO -> chamado(a.empresa(), a.conversa(), b.pedido(), "ABERTO");
+                case PEDIDO_DO_CHAMADO -> chamado(a.empresa(), a.conversa(), pedido(b.empresa(), b.cliente()),
+                        "ABERTO");
             }
-        }).isInstanceOf(DataIntegrityViolationException.class);
+        }).isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining(intrusa.constraint);
     }
 
     @Test
@@ -141,7 +151,7 @@ class ConversaSchemaIT {
         Dono a = dono(DOCUMENTO_LOJA_DEMO);
         jdbc.update("INSERT INTO mensagem_conversa (conversa_id, autor, texto) VALUES (?, 'CLIENTE', 'oi')",
                 a.conversa());
-        UUID chamado = chamado(a.empresa(), a.conversa(), a.pedido(), "ABERTO");
+        UUID chamado = chamado(a.empresa(), a.conversa(), null, "ABERTO");
         jdbc.update("INSERT INTO chamado_motivo (chamado_id, ordem, motivo) VALUES (?, 0, 'CLIENTE_PEDIU')", chamado);
 
         jdbc.update("DELETE FROM conversa WHERE id = ?", a.conversa());
