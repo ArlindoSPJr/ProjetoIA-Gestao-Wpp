@@ -14,10 +14,13 @@ import app.gestaoIAWpp.pedido.PedidoResumo;
 import app.gestaoIAWpp.pedido.PedidoService;
 import app.gestaoIAWpp.produto.ProdutoService;
 import jakarta.persistence.EntityManager;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,14 +60,41 @@ class ConversaPedidoIT {
     @Autowired
     ApplicationEvents eventos;
 
-    private UUID lojaDemo() {
-        return jdbc.queryForObject("SELECT id FROM empresa WHERE documento = '11222333000181'", UUID.class);
+    private BancoDeConversa banco;
+
+    /** Clientes que o teste criou: o único que o {@link #limparOQueOTesteCriou} apaga (com o que é deles). */
+    private final List<UUID> clientesCriados = new ArrayList<>();
+
+    @BeforeEach
+    void montarBanco() {
+        banco = new BancoDeConversa(jdbc);
+    }
+
+    /**
+     * O T17 roda sem a transação do teste (o que ele grava é commitado ou revertido de verdade), então desfaz aqui, mesmo
+     * que uma asserção falhe: devolve o estoque reservado no carrinho e apaga, por cliente, conversa (com mensagens e
+     * chamados), pedido (com endereço), carrinho e o próprio cliente. No T16 a transação do teste desfaz tudo e isto é
+     * inofensivo.
+     */
+    @AfterEach
+    void limparOQueOTesteCriou() {
+        for (UUID cliente : clientesCriados) {
+            jdbc.update("DELETE FROM conversa WHERE cliente_id = ?", cliente);
+            jdbc.update("DELETE FROM pedido WHERE cliente_id = ?", cliente);
+            jdbc.update("""
+                    UPDATE variante v SET quantidade_estoque = v.quantidade_estoque + i.quantidade
+                    FROM item_carrinho i JOIN carrinho c ON c.id = i.carrinho_id
+                    WHERE c.cliente_id = ? AND i.variante_id = v.id
+                    """, cliente);
+            jdbc.update("DELETE FROM carrinho WHERE cliente_id = ?", cliente);
+            jdbc.update("DELETE FROM cliente WHERE id = ?", cliente);
+        }
     }
 
     /** Cliente da Loja Demo com uma unidade da Camisa Básica de maior estoque no carrinho. */
     private UUID clienteComCarrinho(UUID empresa) {
-        UUID cliente = jdbc.queryForObject("INSERT INTO cliente (empresa_id, user_id) VALUES (?, ?) RETURNING id",
-                UUID.class, empresa, "u-" + UUID.randomUUID());
+        UUID cliente = banco.cliente(empresa);
+        clientesCriados.add(cliente);
         UUID variante = jdbc.queryForObject("""
                 SELECT v.id FROM variante v JOIN produto p ON p.id = v.produto_id
                 WHERE p.nome = 'Camisa Básica' ORDER BY v.quantidade_estoque DESC LIMIT 1
@@ -83,21 +113,32 @@ class ConversaPedidoIT {
         return new NovoPedido(entrega, endereco, pagamento);
     }
 
-    private int contar(String tabela, UUID cliente) {
-        return jdbc.queryForObject("SELECT count(*) FROM " + tabela + " WHERE cliente_id = ?", Integer.class,
-                cliente);
+    private int contar(String sql, UUID cliente) {
+        return jdbc.queryForObject(sql, Integer.class, cliente);
     }
 
     private int enderecosDoCliente(UUID cliente) {
-        return jdbc.queryForObject("""
+        return contar("""
                 SELECT count(*) FROM pedido_endereco e JOIN pedido p ON p.id = e.pedido_id WHERE p.cliente_id = ?
-                """, Integer.class, cliente);
+                """, cliente);
+    }
+
+    /** Quantas linhas do cliente existem em pedido, pedido_endereco, conversa e chamado. */
+    private Map<String, Integer> linhasDoCliente(UUID cliente) {
+        Map<String, Integer> linhas = new LinkedHashMap<>();
+        linhas.put("pedido", contar("SELECT count(*) FROM pedido WHERE cliente_id = ?", cliente));
+        linhas.put("pedido_endereco", enderecosDoCliente(cliente));
+        linhas.put("conversa", contar("SELECT count(*) FROM conversa WHERE cliente_id = ?", cliente));
+        linhas.put("chamado", contar("""
+                SELECT count(*) FROM chamado ch JOIN conversa c ON c.id = ch.conversa_id WHERE c.cliente_id = ?
+                """, cliente));
+        return linhas;
     }
 
     @Test
     @DisplayName("T16 pedido completo grava pedido, endereço, chamado PEDIDO_FINALIZADO e conversa AGUARDANDO_HUMANO")
     void deveGravarPedidoEnderecoChamadoEConversa_quandoPedidoCompleto() {
-        UUID empresa = lojaDemo();
+        UUID empresa = banco.lojaDemo();
         UUID cliente = clienteComCarrinho(empresa);
 
         PedidoResumo resumo = pedidos.finalizar(empresa, cliente, pedidoCompleto(empresa));
@@ -123,39 +164,26 @@ class ConversaPedidoIT {
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    @DisplayName("T17 falha ao abrir o chamado desfaz o pedido e o endereço já gravados (mesma transação)")
-    void deveDesfazerOPedido_quandoAberturaDoChamadoFalha() {
-        // Sem a transação do teste: o finalizar abre e desfaz a transação de verdade (o que ele grava é commitado ou
-        // revertido), então o que sobra do preparo é limpo no finally.
-        UUID empresa = lojaDemo();
+    @DisplayName("T17 falha ao abrir o chamado desfaz pedido, endereço, conversa e chamado já gravados (mesma transação)")
+    void deveDesfazerTudo_quandoAberturaDoChamadoFalha() {
+        UUID empresa = banco.lojaDemo();
         UUID cliente = clienteComCarrinho(empresa);
-        UUID variante = jdbc.queryForObject("""
-                SELECT i.variante_id FROM item_carrinho i JOIN carrinho c ON c.id = i.carrinho_id
-                WHERE c.cliente_id = ?
-                """, UUID.class, cliente);
         NovoPedido novo = pedidoCompleto(empresa);
-        AtomicInteger pedidosNoBancoNaFalha = new AtomicInteger(-1);
-        AtomicInteger enderecosNoBancoNaFalha = new AtomicInteger(-1);
-        // O flush leva o pedido e o endereço ao banco antes da falha: sem ele a prova seria vazia.
+        Map<String, Integer> naFalha = new LinkedHashMap<>();
+        // Abre o chamado de verdade e só então falha, depois de levar tudo ao banco com o flush: sem isso o antes e o
+        // depois seriam ambos vazios e a prova não provaria nada.
         doAnswer(invocacao -> {
+            invocacao.callRealMethod();
             em.flush();
-            pedidosNoBancoNaFalha.set(contar("pedido", cliente));
-            enderecosNoBancoNaFalha.set(enderecosDoCliente(cliente));
+            naFalha.putAll(linhasDoCliente(cliente));
             throw new IllegalStateException("falha ao abrir o chamado");
         }).when(conversaService).chamarAtendente(any(), any(), any(), any());
-        try {
-            assertThatThrownBy(() -> pedidos.finalizar(empresa, cliente, novo))
-                    .isInstanceOf(IllegalStateException.class).hasMessage("falha ao abrir o chamado");
 
-            assertThat(pedidosNoBancoNaFalha).hasValue(1);
-            assertThat(enderecosNoBancoNaFalha).hasValue(1);
-            assertThat(contar("pedido", cliente)).isZero();
-            assertThat(enderecosDoCliente(cliente)).isZero();
-            assertThat(contar("conversa", cliente)).isZero();
-        } finally {
-            carrinho.remover(empresa, cliente, variante, null);
-            jdbc.update("DELETE FROM carrinho WHERE cliente_id = ?", cliente);
-            jdbc.update("DELETE FROM cliente WHERE id = ?", cliente);
-        }
+        assertThatThrownBy(() -> pedidos.finalizar(empresa, cliente, novo))
+                .isInstanceOf(IllegalStateException.class).hasMessage("falha ao abrir o chamado");
+
+        assertThat(naFalha).isEqualTo(Map.of("pedido", 1, "pedido_endereco", 1, "conversa", 1, "chamado", 1));
+        assertThat(linhasDoCliente(cliente))
+                .isEqualTo(Map.of("pedido", 0, "pedido_endereco", 0, "conversa", 0, "chamado", 0));
     }
 }

@@ -1,12 +1,16 @@
 package app.gestaoIAWpp.conversa;
 
+import static app.gestaoIAWpp.conversa.BancoDeConversa.DOCUMENTO_OUTRA_EMPRESA;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase.Replace.NONE;
 
 import app.gestaoIAWpp.TestcontainersConfiguration;
 import jakarta.persistence.EntityManager;
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,20 +33,18 @@ class ConversaServiceIT {
     @Autowired
     EntityManager em;
 
-    private UUID lojaDemo() {
-        return jdbc.queryForObject("SELECT id FROM empresa WHERE documento = '11222333000181'", UUID.class);
-    }
+    private BancoDeConversa banco;
 
-    private UUID novoCliente(UUID empresa) {
-        return jdbc.queryForObject("INSERT INTO cliente (empresa_id, user_id) VALUES (?, ?) RETURNING id",
-                UUID.class, empresa, "u-" + UUID.randomUUID());
+    @BeforeEach
+    void montarBanco() {
+        banco = new BancoDeConversa(jdbc);
     }
 
     @Test
     @DisplayName("T25 cria a conversa uma vez e grava mensagens e data da última mensagem do cliente")
     void deveCriarConversaUmaVez_eGravarMensagemEData_quandoPrimeiraMensagem() {
-        UUID empresa = lojaDemo();
-        UUID cliente = novoCliente(empresa);
+        UUID empresa = banco.lojaDemo();
+        UUID cliente = banco.cliente(empresa);
 
         service.registrarMensagemDoCliente(empresa, cliente, "oi");
         EstadoConversa estado = service.registrarMensagemDoCliente(empresa, cliente, "tem camisa?");
@@ -60,33 +62,16 @@ class ConversaServiceIT {
                 cliente)).isTrue();
     }
 
-    private UUID novaEmpresa(String documento) {
-        return jdbc.queryForObject("""
-                INSERT INTO empresa (razao_social, nome_fantasia, documento)
-                VALUES ('Loja LTDA', 'Loja', ?) RETURNING id
-                """, UUID.class, documento);
-    }
-
-    /** Pedido real por JDBC (carrinho aberto, formas do seed e pedido) para o chamado referenciar. */
-    private UUID pedidoPorJdbc(UUID empresa, UUID cliente) {
-        UUID carrinho = jdbc.queryForObject(
-                "INSERT INTO carrinho (empresa_id, cliente_id, status) VALUES (?, ?, 'ABERTO') RETURNING id",
-                UUID.class, empresa, cliente);
-        UUID entrega = jdbc.queryForObject("SELECT id FROM forma_entrega WHERE empresa_id = ? LIMIT 1", UUID.class,
-                empresa);
-        UUID pagamento = jdbc.queryForObject("SELECT id FROM forma_pagamento WHERE empresa_id = ? LIMIT 1",
-                UUID.class, empresa);
-        return jdbc.queryForObject("""
-                INSERT INTO pedido (empresa_id, cliente_id, carrinho_id, forma_entrega_id, forma_pagamento_id, status)
-                VALUES (?, ?, ?, ?, ?, 'AGUARDANDO_VALIDACAO') RETURNING id
-                """, UUID.class, empresa, cliente, carrinho, entrega, pagamento);
-    }
-
     private void recuarChamado(UUID empresa, UUID cliente, int minutos) {
         jdbc.update("""
                 UPDATE chamado SET criado_em = now() - make_interval(mins => ?)
                 WHERE conversa_id = (SELECT id FROM conversa WHERE empresa_id = ? AND cliente_id = ?)
                 """, minutos, empresa, cliente);
+    }
+
+    private Instant criadoEmNoBanco(UUID chamado) {
+        return jdbc.queryForObject("SELECT criado_em FROM chamado WHERE id = ?", OffsetDateTime.class, chamado)
+                .toInstant();
     }
 
     private int contar(String sql, UUID empresa) {
@@ -96,13 +81,13 @@ class ConversaServiceIT {
     @Test
     @DisplayName("T27 chamadosAbertos devolve só os abertos da empresa, por data, com cliente, motivos e pedido")
     void deveDevolverSoOsChamadosAbertosDaEmpresa_comMotivosEPedido() {
-        UUID empresaA = lojaDemo();
-        UUID empresaB = novaEmpresa("12345678000195");
-        UUID comDoisMotivos = novoCliente(empresaA);
-        UUID comPedido = novoCliente(empresaA);
-        UUID atendido = novoCliente(empresaA);
-        UUID daOutra = novoCliente(empresaB);
-        UUID pedido = pedidoPorJdbc(empresaA, comPedido);
+        UUID empresaA = banco.lojaDemo();
+        UUID empresaB = banco.empresa(DOCUMENTO_OUTRA_EMPRESA);
+        UUID comDoisMotivos = banco.cliente(empresaA);
+        UUID comPedido = banco.cliente(empresaA);
+        UUID atendido = banco.cliente(empresaA);
+        UUID daOutra = banco.cliente(empresaB);
+        UUID pedido = banco.pedido(empresaA, comPedido);
         service.chamarAtendente(empresaA, comDoisMotivos, MotivoChamado.CLIENTE_PEDIU, null);
         service.chamarAtendente(empresaA, comDoisMotivos, MotivoChamado.FALHA_TECNICA, null);
         service.chamarAtendente(empresaA, comPedido, MotivoChamado.PEDIDO_FINALIZADO, pedido);
@@ -126,16 +111,18 @@ class ConversaServiceIT {
         assertThat(abertos.get(1).pedidoId()).isNull();
         assertThat(abertos.get(1).motivos()).containsExactly(MotivoChamado.CLIENTE_PEDIU,
                 MotivoChamado.FALHA_TECNICA);
-        assertThat(abertos).allSatisfy(c -> assertThat(c.criadoEm()).isNotNull());
+        assertThat(abertos.get(0).criadoEm().toInstant()).isEqualTo(criadoEmNoBanco(abertos.get(0).id()));
+        assertThat(abertos.get(1).criadoEm().toInstant()).isEqualTo(criadoEmNoBanco(abertos.get(1).id()));
+        assertThat(abertos.get(0).criadoEm()).isBefore(abertos.get(1).criadoEm());
     }
 
     @Test
     @DisplayName("T44 reiniciarDemo apaga conversas, mensagens, chamados e motivos só da empresa")
     void deveApagarSoDaEmpresa_quandoReiniciarDemo() {
-        UUID empresaA = lojaDemo();
-        UUID empresaB = novaEmpresa("12345678000195");
-        UUID clienteA = novoCliente(empresaA);
-        UUID clienteB = novoCliente(empresaB);
+        UUID empresaA = banco.lojaDemo();
+        UUID empresaB = banco.empresa(DOCUMENTO_OUTRA_EMPRESA);
+        UUID clienteA = banco.cliente(empresaA);
+        UUID clienteB = banco.cliente(empresaB);
         for (UUID[] par : List.of(new UUID[] {empresaA, clienteA}, new UUID[] {empresaB, clienteB})) {
             service.registrarMensagemDoCliente(par[0], par[1], "oi");
             service.registrarRespostaDoBot(par[0], par[1], "olá");

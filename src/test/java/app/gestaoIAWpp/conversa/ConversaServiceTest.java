@@ -51,9 +51,20 @@ class ConversaServiceTest {
         service = new ConversaService(conversas, mensagens, chamados, eventos);
     }
 
-    private Conversa conversaExistente() {
+    private static Conversa conversaComId() {
         Conversa conversa = new Conversa(EMPRESA, CLIENTE);
         ReflectionTestUtils.setField(conversa, "id", CONVERSA);
+        return conversa;
+    }
+
+    private static Chamado chamadoComId(UUID pedidoId, MotivoChamado motivo) {
+        Chamado chamado = new Chamado(CONVERSA, EMPRESA, pedidoId, motivo);
+        ReflectionTestUtils.setField(chamado, "id", CHAMADO);
+        return chamado;
+    }
+
+    private Conversa conversaExistente() {
+        Conversa conversa = conversaComId();
         when(conversas.findByEmpresaIdAndClienteIdAndEstadoNot(EMPRESA, CLIENTE, EstadoConversa.ENCERRADA))
                 .thenReturn(Optional.of(conversa));
         return conversa;
@@ -83,10 +94,7 @@ class ConversaServiceTest {
     @DisplayName("T23 conversa aguardando humano grava a mensagem e publica NOVA_MENSAGEM com o chamado aberto")
     void deveRetornarAguardandoHumanoEPublicarNovaMensagem_quandoConversaAguardaHumano() {
         conversaExistente().aguardarHumano();
-        Chamado chamado = new Chamado(CONVERSA, EMPRESA, null, MotivoChamado.CLIENTE_PEDIU);
-        ReflectionTestUtils.setField(chamado, "id", CHAMADO);
-        when(chamados.findByConversaIdAndEmpresaIdAndStatus(CONVERSA, EMPRESA, StatusChamado.ABERTO))
-                .thenReturn(Optional.of(chamado));
+        chamadoAberto(null);
 
         EstadoConversa estado = service.registrarMensagemDoCliente(EMPRESA, CLIENTE, "e agora?");
 
@@ -112,8 +120,7 @@ class ConversaServiceTest {
     }
 
     private Chamado chamadoAberto(UUID pedidoId) {
-        Chamado chamado = new Chamado(CONVERSA, EMPRESA, pedidoId, MotivoChamado.CLIENTE_PEDIU);
-        ReflectionTestUtils.setField(chamado, "id", CHAMADO);
+        Chamado chamado = chamadoComId(pedidoId, MotivoChamado.CLIENTE_PEDIU);
         when(chamados.findByConversaIdAndEmpresaIdAndStatus(CONVERSA, EMPRESA, StatusChamado.ABERTO))
                 .thenReturn(Optional.of(chamado));
         return chamado;
@@ -196,20 +203,20 @@ class ConversaServiceTest {
     }
 
     @Test
-    @DisplayName("Chamados abertos saem em ordem de data, com o cliente da conversa e motivos imutáveis")
+    @DisplayName("Chamados abertos saem com o cliente da conversa, a data de criação e motivos imutáveis")
     void deveDevolverResumosComClienteDaConversa_quandoHaChamadosAbertos() {
-        Chamado chamado = new Chamado(CONVERSA, EMPRESA, PEDIDO, MotivoChamado.PEDIDO_FINALIZADO);
-        ReflectionTestUtils.setField(chamado, "id", CHAMADO);
+        Chamado chamado = chamadoComId(PEDIDO, MotivoChamado.PEDIDO_FINALIZADO);
+        // criado_em é preenchido pelo banco (insertable = false): aqui simula o valor lido da linha.
+        OffsetDateTime criadoEm = OffsetDateTime.parse("2026-12-12T10:15:30-03:00");
+        ReflectionTestUtils.setField(chamado, "criadoEm", criadoEm);
         when(chamados.findByEmpresaIdAndStatusOrderByCriadoEmAsc(EMPRESA, StatusChamado.ABERTO))
                 .thenReturn(List.of(chamado));
-        Conversa conversa = new Conversa(EMPRESA, CLIENTE);
-        ReflectionTestUtils.setField(conversa, "id", CONVERSA);
-        when(conversas.findByEmpresaIdAndIdIn(EMPRESA, List.of(CONVERSA))).thenReturn(List.of(conversa));
+        when(conversas.findByEmpresaIdAndIdIn(EMPRESA, List.of(CONVERSA))).thenReturn(List.of(conversaComId()));
 
         List<ChamadoResumo> resumos = service.chamadosAbertos(EMPRESA);
 
         assertThat(resumos).containsExactly(new ChamadoResumo(CHAMADO, CONVERSA, CLIENTE, PEDIDO,
-                List.of(MotivoChamado.PEDIDO_FINALIZADO), null));
+                List.of(MotivoChamado.PEDIDO_FINALIZADO), criadoEm));
         assertThatThrownBy(() -> resumos.get(0).motivos().add(MotivoChamado.FALHA_TECNICA))
                 .isInstanceOf(UnsupportedOperationException.class);
     }

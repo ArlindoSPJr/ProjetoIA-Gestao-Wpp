@@ -1,5 +1,7 @@
 package app.gestaoIAWpp.conversa;
 
+import static app.gestaoIAWpp.conversa.BancoDeConversa.DOCUMENTO_LOJA_DEMO;
+import static app.gestaoIAWpp.conversa.BancoDeConversa.DOCUMENTO_OUTRA_EMPRESA;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -7,6 +9,7 @@ import static org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTest
 
 import app.gestaoIAWpp.TestcontainersConfiguration;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -22,9 +25,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @AutoConfigureTestDatabase(replace = NONE)
 @Import(TestcontainersConfiguration.class)
 class ConversaSchemaIT {
-
-    private static final String DOCUMENTO_LOJA_DEMO = "11222333000181";
-    private static final String DOCUMENTO_OUTRA_EMPRESA = "12345678000195";
 
     /** Qual referência da conversa ou do chamado vem da outra empresa. */
     enum ReferenciaDeOutraEmpresa {
@@ -46,52 +46,17 @@ class ConversaSchemaIT {
     @Autowired
     JdbcTemplate jdbc;
 
-    private UUID empresa(String documento) {
-        return jdbc.queryForObject("""
-                INSERT INTO empresa (razao_social, nome_fantasia, documento)
-                VALUES ('Loja LTDA', 'Loja', ?)
-                ON CONFLICT (documento) DO UPDATE SET documento = excluded.documento RETURNING id
-                """, UUID.class, documento);
-    }
+    private BancoDeConversa banco;
 
-    private UUID cliente(UUID empresa) {
-        return jdbc.queryForObject("INSERT INTO cliente (empresa_id, user_id) VALUES (?, ?) RETURNING id",
-                UUID.class, empresa, "u-" + UUID.randomUUID());
-    }
-
-    private UUID conversa(UUID empresa, UUID cliente) {
-        return jdbc.queryForObject(
-                "INSERT INTO conversa (empresa_id, cliente_id, estado) VALUES (?, ?, 'BOT') RETURNING id",
-                UUID.class, empresa, cliente);
-    }
-
-    private UUID pedido(UUID empresa, UUID cliente) {
-        UUID carrinho = jdbc.queryForObject(
-                "INSERT INTO carrinho (empresa_id, cliente_id, status) VALUES (?, ?, 'ABERTO') RETURNING id",
-                UUID.class, empresa, cliente);
-        UUID entrega = jdbc.queryForObject(
-                "INSERT INTO forma_entrega (empresa_id, nome, exige_endereco) VALUES (?, ?, false) RETURNING id",
-                UUID.class, empresa, "entrega-" + UUID.randomUUID());
-        UUID pagamento = jdbc.queryForObject(
-                "INSERT INTO forma_pagamento (empresa_id, nome) VALUES (?, ?) RETURNING id",
-                UUID.class, empresa, "pagamento-" + UUID.randomUUID());
-        return jdbc.queryForObject("""
-                INSERT INTO pedido (empresa_id, cliente_id, carrinho_id, forma_entrega_id, forma_pagamento_id, status)
-                VALUES (?, ?, ?, ?, ?, 'AGUARDANDO_VALIDACAO') RETURNING id
-                """, UUID.class, empresa, cliente, carrinho, entrega, pagamento);
+    @BeforeEach
+    void montarBanco() {
+        banco = new BancoDeConversa(jdbc);
     }
 
     private Dono dono(String documento) {
-        UUID empresa = empresa(documento);
-        UUID cliente = cliente(empresa);
-        return new Dono(empresa, cliente, conversa(empresa, cliente));
-    }
-
-    private UUID chamado(UUID empresa, UUID conversa, UUID pedido, String status) {
-        return jdbc.queryForObject("""
-                INSERT INTO chamado (empresa_id, conversa_id, pedido_id, status)
-                VALUES (?, ?, ?, ?) RETURNING id
-                """, UUID.class, empresa, conversa, pedido, status);
+        UUID empresa = banco.empresa(documento);
+        UUID cliente = banco.cliente(empresa);
+        return new Dono(empresa, cliente, banco.conversa(empresa, cliente));
     }
 
     private int contar(String tabela) {
@@ -104,8 +69,8 @@ class ConversaSchemaIT {
         Dono a = dono(DOCUMENTO_LOJA_DEMO);
 
         assertThatCode(() -> {
-            chamado(a.empresa(), a.conversa(), null, "ATENDIDO");
-            chamado(a.empresa(), a.conversa(), pedido(a.empresa(), a.cliente()), "ABERTO");
+            banco.chamado(a.empresa(), a.conversa(), null, "ATENDIDO");
+            banco.chamado(a.empresa(), a.conversa(), banco.pedido(a.empresa(), a.cliente()), "ABERTO");
         }).doesNotThrowAnyException();
     }
 
@@ -118,10 +83,10 @@ class ConversaSchemaIT {
         assertThatThrownBy(() -> {
             switch (intrusa) {
                 // cliente sem conversa: assim só a FK composta pode recusar, não o índice único parcial
-                case CLIENTE_DA_CONVERSA -> conversa(a.empresa(), cliente(b.empresa()));
-                case CONVERSA_DO_CHAMADO -> chamado(a.empresa(), b.conversa(), null, "ABERTO");
-                case PEDIDO_DO_CHAMADO -> chamado(a.empresa(), a.conversa(), pedido(b.empresa(), b.cliente()),
-                        "ABERTO");
+                case CLIENTE_DA_CONVERSA -> banco.conversa(a.empresa(), banco.cliente(b.empresa()));
+                case CONVERSA_DO_CHAMADO -> banco.chamado(a.empresa(), b.conversa(), null, "ABERTO");
+                case PEDIDO_DO_CHAMADO ->
+                        banco.chamado(a.empresa(), a.conversa(), banco.pedido(b.empresa(), b.cliente()), "ABERTO");
             }
         }).isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining(intrusa.constraint);
     }
@@ -130,9 +95,9 @@ class ConversaSchemaIT {
     @DisplayName("T48 recusa segundo chamado aberto na mesma conversa")
     void deveRecusarSegundoChamadoAberto_quandoConversaJaTemUmAberto() {
         Dono a = dono(DOCUMENTO_LOJA_DEMO);
-        chamado(a.empresa(), a.conversa(), null, "ABERTO");
+        banco.chamado(a.empresa(), a.conversa(), null, "ABERTO");
 
-        assertThatThrownBy(() -> chamado(a.empresa(), a.conversa(), null, "ABERTO"))
+        assertThatThrownBy(() -> banco.chamado(a.empresa(), a.conversa(), null, "ABERTO"))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -140,9 +105,9 @@ class ConversaSchemaIT {
     @DisplayName("T48 aceita novo chamado aberto depois que o anterior foi atendido")
     void deveAceitarOutroChamadoAberto_quandoOAnteriorFoiAtendido() {
         Dono a = dono(DOCUMENTO_LOJA_DEMO);
-        chamado(a.empresa(), a.conversa(), null, "ATENDIDO");
+        banco.chamado(a.empresa(), a.conversa(), null, "ATENDIDO");
 
-        assertThatCode(() -> chamado(a.empresa(), a.conversa(), null, "ABERTO")).doesNotThrowAnyException();
+        assertThatCode(() -> banco.chamado(a.empresa(), a.conversa(), null, "ABERTO")).doesNotThrowAnyException();
     }
 
     @Test
@@ -151,7 +116,7 @@ class ConversaSchemaIT {
         Dono a = dono(DOCUMENTO_LOJA_DEMO);
         jdbc.update("INSERT INTO mensagem_conversa (conversa_id, autor, texto) VALUES (?, 'CLIENTE', 'oi')",
                 a.conversa());
-        UUID chamado = chamado(a.empresa(), a.conversa(), null, "ABERTO");
+        UUID chamado = banco.chamado(a.empresa(), a.conversa(), null, "ABERTO");
         jdbc.update("INSERT INTO chamado_motivo (chamado_id, ordem, motivo) VALUES (?, 0, 'CLIENTE_PEDIU')", chamado);
 
         jdbc.update("DELETE FROM conversa WHERE id = ?", a.conversa());
