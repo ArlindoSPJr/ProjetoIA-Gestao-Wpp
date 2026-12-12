@@ -85,7 +85,7 @@ class SimuladorControllerTest {
         var iteracao = new IteracaoTurnoResponse(1, "tool_use", 10, 5, 7, 3,
                 List.of(new ToolPedidaResponse("consultar_produto", "{}")), null);
         when(atendimento.processarMensagem("simulador-loja-demo", "BR.SIM5511999990000", "5511999990000", "oi"))
-                .thenReturn(new AgenteResponse("olá", List.of(iteracao)));
+                .thenReturn(new AgenteResponse("olá", List.of(iteracao), false));
         mvc.perform(post("/api/simulador/mensagens").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"telefone\":\"+55 (11) 99999-0000\",\"texto\":\"oi\"}"))
                 .andExpect(status().isOk())

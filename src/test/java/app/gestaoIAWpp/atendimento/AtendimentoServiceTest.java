@@ -51,7 +51,7 @@ class AtendimentoServiceTest {
         numeroAtivo();
         ClienteResumo cliente = new ClienteResumo(CLIENTE, USER_ID, "5511999990000");
         when(clientes.identificar(EMPRESA, USER_ID, "5511999990000")).thenReturn(cliente);
-        when(agente.responder(EMPRESA, CLIENTE, "oi")).thenReturn(new AgenteResponse("olá", List.of()));
+        when(agente.responder(EMPRESA, CLIENTE, "oi")).thenReturn(new AgenteResponse("olá", List.of(), false));
 
         AgenteResponse r = service.processarMensagem(NUMERO, USER_ID, "5511999990000", "  oi ");
 
@@ -64,7 +64,7 @@ class AtendimentoServiceTest {
         numeroAtivo();
         ClienteResumo cliente = new ClienteResumo(CLIENTE, USER_ID, null);
         when(clientes.identificar(EMPRESA, USER_ID, null)).thenReturn(cliente);
-        when(agente.responder(EMPRESA, CLIENTE, "oi")).thenReturn(new AgenteResponse("olá", List.of()));
+        when(agente.responder(EMPRESA, CLIENTE, "oi")).thenReturn(new AgenteResponse("olá", List.of(), false));
 
         assertThat(service.processarMensagem(NUMERO, USER_ID, null, "oi").texto()).isEqualTo("olá");
     }
