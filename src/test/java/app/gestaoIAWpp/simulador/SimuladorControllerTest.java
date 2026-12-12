@@ -42,6 +42,7 @@ import app.gestaoIAWpp.conhecimento.OrigemDocumento;
 import app.gestaoIAWpp.conhecimento.ServicoExternoIndisponivelException;
 import app.gestaoIAWpp.conhecimento.TextoPreparado;
 import app.gestaoIAWpp.conhecimento.TipoArquivoNaoSuportadoException;
+import app.gestaoIAWpp.conversa.ConversaService;
 import app.gestaoIAWpp.empresa.NumeroNaoCadastradoException;
 import app.gestaoIAWpp.empresa.NumeroWhatsappService;
 import app.gestaoIAWpp.pedido.PedidoService;
@@ -78,6 +79,7 @@ class SimuladorControllerTest {
     @MockitoBean ProdutoService produtos;
     @MockitoBean ClienteService clientes;
     @MockitoBean ConhecimentoService conhecimento;
+    @MockitoBean ConversaService conversas;
 
     @Test
     @DisplayName("T23 telefone formatado vira só dígitos e o user_id leva o prefixo BR.SIM")
@@ -179,15 +181,16 @@ class SimuladorControllerTest {
     }
 
     @Test
-    @DisplayName("T27 T45 reset limpa as conversas, apaga os pedidos e depois os carrinhos da empresa da demo e devolve 204")
+    @DisplayName("T43 T27 T45 reset limpa o agente, as conversas, os pedidos e depois os carrinhos da empresa da demo e devolve 204")
     void resetReiniciaConversasECarrinhosDaEmpresaERetorna204() throws Exception {
         UUID empresa = UUID.randomUUID();
         when(numeros.empresaDoNumero("simulador-loja-demo")).thenReturn(empresa);
         mvc.perform(post("/api/simulador/reset")).andExpect(status().isNoContent());
         verify(agente).reiniciarConversas();
         verify(carrinho).reiniciarDemo(empresa);
-        InOrder ordem = inOrder(agente, pedidos, carrinho);
+        InOrder ordem = inOrder(agente, conversas, pedidos, carrinho);
         ordem.verify(agente).reiniciarConversas();
+        ordem.verify(conversas).reiniciarDemo(empresa);
         ordem.verify(pedidos).reiniciarDemo(empresa);
         ordem.verify(carrinho).reiniciarDemo(empresa);
     }
