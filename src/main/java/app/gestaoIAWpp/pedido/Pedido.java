@@ -1,0 +1,67 @@
+package app.gestaoIAWpp.pedido;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+
+/**
+ * Pedido de um cliente numa empresa. Guarda só os ids de cliente, carrinho e formas: o banco garante,
+ * por chave estrangeira composta, que todos são da mesma empresa do pedido (RN16e).
+ */
+@Entity
+@Table(name = "pedido")
+class Pedido {
+
+    @Id
+    @GeneratedValue
+    private UUID id;
+
+    @Column(name = "empresa_id", nullable = false)
+    private UUID empresaId;
+
+    @Column(name = "cliente_id", nullable = false)
+    private UUID clienteId;
+
+    @Column(name = "carrinho_id", nullable = false)
+    private UUID carrinhoId;
+
+    @Column(name = "forma_entrega_id", nullable = false)
+    private UUID formaEntregaId;
+
+    @Column(name = "forma_pagamento_id", nullable = false)
+    private UUID formaPagamentoId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private StatusPedido status;
+
+    @Column(name = "criado_em", insertable = false, updatable = false)
+    private OffsetDateTime criadoEm;
+
+    protected Pedido() {
+    }
+
+    /** O pedido nasce aguardando a validação do atendente. */
+    Pedido(UUID empresaId, UUID clienteId, UUID carrinhoId, UUID formaEntregaId, UUID formaPagamentoId) {
+        this.empresaId = empresaId;
+        this.clienteId = clienteId;
+        this.carrinhoId = carrinhoId;
+        this.formaEntregaId = formaEntregaId;
+        this.formaPagamentoId = formaPagamentoId;
+        this.status = StatusPedido.AGUARDANDO_VALIDACAO;
+    }
+
+    UUID getId() {
+        return id;
+    }
+
+    StatusPedido getStatus() {
+        return status;
+    }
+}

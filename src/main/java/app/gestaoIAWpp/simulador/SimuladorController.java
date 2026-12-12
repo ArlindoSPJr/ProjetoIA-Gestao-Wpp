@@ -19,6 +19,7 @@ import app.gestaoIAWpp.conhecimento.ServicoExternoIndisponivelException;
 import app.gestaoIAWpp.conhecimento.TextoPreparado;
 import app.gestaoIAWpp.conhecimento.TipoArquivoNaoSuportadoException;
 import app.gestaoIAWpp.empresa.NumeroWhatsappService;
+import app.gestaoIAWpp.pedido.PedidoService;
 import app.gestaoIAWpp.produto.ProdutoService;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -65,11 +66,12 @@ public class SimuladorController {
     private final CarrinhoService carrinho;
     private final ProdutoService produtos;
     private final ConhecimentoService conhecimento;
+    private final PedidoService pedidos;
 
     public SimuladorController(@Value("${simulador.phone-number-id}") String phoneNumberId,
             AtendimentoService atendimento, NumeroWhatsappService numeros, ClienteService clientes,
             AgenteAtendimento agente, CarrinhoService carrinho, ProdutoService produtos,
-            ConhecimentoService conhecimento) {
+            ConhecimentoService conhecimento, PedidoService pedidos) {
         this.phoneNumberId = phoneNumberId;
         this.numeros = numeros;
         this.clientes = clientes;
@@ -78,6 +80,7 @@ public class SimuladorController {
         this.carrinho = carrinho;
         this.produtos = produtos;
         this.conhecimento = conhecimento;
+        this.pedidos = pedidos;
     }
 
     @PostMapping("/mensagens")
@@ -118,7 +121,9 @@ public class SimuladorController {
     @PostMapping("/reset")
     public ResponseEntity<Void> reset() {
         agente.reiniciarConversas();
-        carrinho.reiniciarDemo(numeros.empresaDoNumero(phoneNumberId));
+        UUID empresaId = numeros.empresaDoNumero(phoneNumberId);
+        pedidos.reiniciarDemo(empresaId);
+        carrinho.reiniciarDemo(empresaId);
         return ResponseEntity.noContent().build();
     }
 

@@ -1,5 +1,5 @@
 /** Módulo simulador: endpoints REST e página da demo do atendimento. */
-@ApplicationModule(allowedDependencies = {"empresa", "cliente", "produto", "carrinho", "conhecimento", "ai",
+@ApplicationModule(allowedDependencies = {"empresa", "cliente", "produto", "carrinho", "pedido", "conhecimento", "ai",
         "atendimento"})
 package app.gestaoIAWpp.simulador;
 
