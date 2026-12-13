@@ -25,7 +25,18 @@ class PromptSistemaTest {
             "ConsultarAntesSoORetornado|use somente o que ela devolver",
             "SemResposta|não tem essa informação",
             "SemRespostaOferecerAtendente|um atendente pode ajudar",
-            "PrecoEEstoque|Preço e estoque vêm somente de consultar_produto e consultar_estoque, mesmo que um documento da loja cite valores"
+            "PrecoEEstoque|Preço e estoque vêm somente de consultar_produto e consultar_estoque, mesmo que um documento da loja cite valores",
+            "ConsultarFormas|chame consultar_formas_entrega_pagamento",
+            "PedirTudoDeUmaVez|peça tudo o que falta de uma vez",
+            "NaoMostrarIdsDasFormas|Nunca mostre ids das formas",
+            "ResumoDoPedido|resumo do pedido",
+            "ConfirmacaoAntesDeFinalizar|só depois do cliente confirmar",
+            "FinalizarPedido|Chame finalizar_pedido",
+            "FretePeloAtendente|o frete é confirmado pelo atendente",
+            "AvisoDepoisDeFinalizar|vai validar o pedido e enviar o pagamento",
+            "ChamarAtendente|chame chamar_atendente",
+            "AvisarAtendenteChamado|um atendente foi chamado",
+            "VerCarrinhoSemHistorico|sem histórico da conversa"
     })
     void deveConterARegra_quandoPromptCarregado(String regra, String trechoChave) throws IOException {
         assertThat(lerPrompt()).as(regra).contains(trechoChave);
