@@ -1,0 +1,31 @@
+package app.gestaoIAWpp.conversa;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
+
+/** Sem {@code findById}: leitura de conversa sempre filtra pela empresa (RN16a). */
+interface ConversaRepository extends Repository<Conversa, UUID> {
+
+    @Modifying
+    @Query(nativeQuery = true, value = """
+            INSERT INTO conversa (empresa_id, cliente_id, estado)
+            VALUES (:empresaId, :clienteId, 'BOT')
+            ON CONFLICT DO NOTHING
+            """)
+    int inserirSeNaoExiste(@Param("empresaId") UUID empresaId, @Param("clienteId") UUID clienteId);
+
+    Optional<Conversa> findByEmpresaIdAndClienteIdAndEstadoNot(UUID empresaId, UUID clienteId, EstadoConversa estado);
+
+    List<Conversa> findByEmpresaIdAndIdIn(UUID empresaId, Collection<UUID> ids);
+
+    /** Mensagens, chamados e motivos saem pelo {@code ON DELETE CASCADE} da V8: é um DELETE em massa. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("delete from Conversa c where c.empresaId = :empresaId")
+    int apagarDaEmpresa(@Param("empresaId") UUID empresaId);
+}

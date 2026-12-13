@@ -153,6 +153,7 @@ class AgenteSpringAiTest {
         AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "tem camisa preta?");
 
         assertThat(r.texto()).isEqualTo("Temos sim!");
+        assertThat(r.fallback()).isFalse();
         assertThat(r.iteracoes()).hasSize(2);
         IteracaoTurnoResponse primeira = r.iteracoes().get(0);
         assertThat(primeira.finishReason()).isEqualTo("tool_use");
@@ -185,6 +186,7 @@ class AgenteSpringAiTest {
         AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "quero uma camisa");
 
         assertThat(r.texto()).isEqualTo(AgenteSpringAi.MENSAGEM_FALLBACK);
+        assertThat(r.fallback()).isTrue();
         verify(chatModel, times(5)).call(any(Prompt.class));
         verify(produtos, times(4)).baixarEstoque(UUID.fromString(pretaM), 1);
         assertThat(r.iteracoes()).hasSize(5);
@@ -209,6 +211,7 @@ class AgenteSpringAiTest {
         AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "meu carrinho");
 
         assertThat(r.texto()).isEqualTo(AgenteSpringAi.MENSAGEM_FALLBACK);
+        assertThat(r.fallback()).isTrue();
         assertThat(r.iteracoes()).last().extracting(IteracaoTurnoResponse::observacao).asString()
                 .contains("limite de tools");
     }
@@ -275,7 +278,7 @@ class AgenteSpringAiTest {
     }
 
     @Test
-    @DisplayName("T01 erro de negócio volta ao modelo com status ERRO_NEGOCIO")
+    @DisplayName("Erro de negócio volta ao modelo com status ERRO_NEGOCIO")
     void deveVoltarAoModeloComStatusErroNegocio_quandoEstoqueInsuficiente() {
         String mensagem = "Estoque insuficiente para Camisa Básica (Preta / M): solicitado 13, disponível 12.";
         when(chatModel.call(any(Prompt.class))).thenReturn(
@@ -293,7 +296,7 @@ class AgenteSpringAiTest {
     }
 
     @Test
-    @DisplayName("T02 argumento que não converte volta ao modelo com mensagem fixa")
+    @DisplayName("Argumento que não converte volta ao modelo com mensagem fixa")
     void deveVoltarMensagemFixa_quandoArgumentoNaoConverte() {
         String mensagem = "Os argumentos de adicionar_ao_carrinho são inválidos. Confira o formato e tente de novo.";
         when(chatModel.call(any(Prompt.class))).thenReturn(
@@ -311,7 +314,7 @@ class AgenteSpringAiTest {
     }
 
     @Test
-    @DisplayName("T03 exceção sem marcador interrompe o turno como falha técnica")
+    @DisplayName("Exceção sem marcador interrompe o turno como falha técnica")
     void deveInterromperTurno_quandoToolLancaExcecaoSemMarcador() {
         doThrow(new RuntimeException("segredo")).when(produtos).baixarEstoque(any(), anyInt());
         when(chatModel.call(any(Prompt.class))).thenReturn(
@@ -322,6 +325,7 @@ class AgenteSpringAiTest {
 
         verify(chatModel, times(1)).call(any(Prompt.class));
         assertThat(r.texto()).isEqualTo(AgenteSpringAi.MENSAGEM_FALLBACK);
+        assertThat(r.fallback()).isTrue();
         IteracaoTurnoResponse primeira = r.iteracoes().get(0);
         assertThat(primeira.toolsPedidas()).singleElement().satisfies(t -> {
             assertThat(t.status()).isEqualTo(StatusTool.FALHA_TECNICA);
@@ -337,7 +341,7 @@ class AgenteSpringAiTest {
     }
 
     @Test
-    @DisplayName("T04 IllegalArgumentException sem marcador também é falha técnica")
+    @DisplayName("IllegalArgumentException sem marcador também é falha técnica")
     void deveInterromperTurno_quandoToolLancaIllegalArgumentSemMarcador() {
         doThrow(new IllegalArgumentException("x")).when(produtos).baixarEstoque(any(), anyInt());
         when(chatModel.call(any(Prompt.class))).thenReturn(
@@ -358,7 +362,7 @@ class AgenteSpringAiTest {
     }
 
     @Test
-    @DisplayName("T06 falha técnica na 1ª tool deixa a 2ª NAO_EXECUTADA")
+    @DisplayName("Falha técnica na 1ª tool deixa a 2ª NAO_EXECUTADA")
     void deveMarcarSegundaComoNaoExecutada_quandoPrimeiraFalha() {
         doThrow(new RuntimeException("segredo")).when(produtos).baixarEstoque(any(), anyInt());
         when(chatModel.call(any(Prompt.class))).thenReturn(comTools(List.of(
@@ -377,13 +381,14 @@ class AgenteSpringAiTest {
     }
 
     @Test
-    @DisplayName("T09 falha na chamada da API observa só a classe da exceção")
+    @DisplayName("Falha na chamada da API observa só a classe da exceção")
     void deveObservarSoAClasse_quandoChamadaDaApiFalha() {
         when(chatModel.call(any(Prompt.class))).thenThrow(new RuntimeException("segredo"));
 
         AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "oi");
 
         assertThat(r.texto()).isEqualTo(AgenteSpringAi.MENSAGEM_FALLBACK);
+        assertThat(r.fallback()).isTrue();
         assertThat(r.iteracoes()).last().extracting(IteracaoTurnoResponse::observacao)
                 .isEqualTo("Falha técnica: RuntimeException");
     }
@@ -426,12 +431,13 @@ class AgenteSpringAiTest {
         agente.responder(EMPRESA, CLIENTE, "oi de novo");
 
         assertThat(r.texto()).isEqualTo(AgenteSpringAi.MENSAGEM_FALLBACK);
+        assertThat(r.fallback()).isTrue();
         assertThat(r.iteracoes()).last().extracting(IteracaoTurnoResponse::observacao).asString().contains("sem texto");
         assertThat(resumo(prompts(2).get(1))).containsExactly("user:oi de novo");
     }
 
     @Test
-    @DisplayName("T26 dois clientes têm memórias separadas")
+    @DisplayName("Dois clientes têm memórias separadas")
     void deveManterMemoriasSeparadas_quandoClientesDiferentes() {
         when(chatModel.call(any(Prompt.class))).thenReturn(texto("olá"), texto("oi, B"));
 
@@ -442,7 +448,7 @@ class AgenteSpringAiTest {
     }
 
     @Test
-    @DisplayName("T26 a tool recebe empresaId e clienteId no ToolContext")
+    @DisplayName("A tool recebe empresaId e clienteId no ToolContext")
     void deveEntregarEmpresaECliente_noToolContextDaTool() {
         var capturadora = new ToolCapturadora();
         var tools = new ToolRegistry(List.of(capturadora));
@@ -568,6 +574,7 @@ class AgenteSpringAiTest {
         AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "oi");
 
         assertThat(r.texto()).isEqualTo("olá");
+        assertThat(r.fallback()).isFalse();
     }
 
     @Test
@@ -578,6 +585,7 @@ class AgenteSpringAiTest {
         AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "oi");
 
         assertThat(r.texto()).isEqualTo(AgenteSpringAi.MENSAGEM_FALLBACK);
+        assertThat(r.fallback()).isTrue();
     }
 
     @Test

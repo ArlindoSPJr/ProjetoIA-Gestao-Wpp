@@ -139,7 +139,7 @@ public class AgenteSpringAi implements AgenteAtendimento {
         if (geracao.get() != geracaoDoTurno) {
             memoria.clear(conversa);
         }
-        return new AgenteResponse(textoDe(resposta), registro.iteracoes());
+        return new AgenteResponse(textoDe(resposta), registro.iteracoes(), false);
     }
 
     /**
@@ -194,7 +194,7 @@ public class AgenteSpringAi implements AgenteAtendimento {
     private AgenteResponse fallback(String conversa, List<Message> snapshot, long geracaoDoTurno,
                                     RegistroTurno registro) {
         restaurar(conversa, snapshot, geracaoDoTurno);
-        return new AgenteResponse(MENSAGEM_FALLBACK, registro.iteracoes());
+        return new AgenteResponse(MENSAGEM_FALLBACK, registro.iteracoes(), true);
     }
 
     /** Volta a memória ao estado de antes do turno (ou só a limpa, se houve reset no meio). */
