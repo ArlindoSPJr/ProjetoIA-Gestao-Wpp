@@ -60,6 +60,14 @@ _Evitar_: compra, venda, ordem
 Pedido com pelo menos um item no carrinho, uma forma de entrega e uma forma de pagamento ativas da empresa, e o endereço quando a forma de entrega exige. Só um pedido completo pode ser finalizado e chamar o atendente.
 _Evitar_: pedido válido, pedido pronto
 
+**Pendência**:
+Um dado que falta ou está inválido e impede o pedido de ser finalizado (ex.: forma de pagamento, CEP inválido). Quem aponta é o sistema, todas de uma vez; o bot só pede ao cliente.
+_Evitar_: erro, falta
+
+**Resumo do pedido**:
+O que o bot mostra antes de finalizar: itens, total sem frete, forma de entrega, endereço de entrega e forma de pagamento, com os dados como o cliente escreveu. O pedido só é finalizado depois de o cliente confirmar o resumo; se algum dado mudar depois da confirmação, o cliente confirma o resumo atualizado.
+_Evitar_: revisão, carrinho final
+
 **Atendente**:
 A pessoa da loja que valida o pedido e assume a conversa quando o bot não deve ou não consegue seguir.
 _Evitar_: operador, humano, agente (agente é a IA)
