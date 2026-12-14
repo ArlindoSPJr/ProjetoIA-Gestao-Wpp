@@ -10,6 +10,8 @@ import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -70,6 +72,15 @@ public class CanalAtendimento {
         for (var emitter : inscritos) {
             enviar(evento, emitter);
         }
+    }
+
+    /**
+     * Fecha as conexões abertas quando o contexto começa a fechar (antes de o servidor web parar): sem isso o
+     * desligamento gracioso espera até o prazo por requisições SSE que nunca terminam.
+     */
+    @EventListener(ContextClosedEvent.class)
+    public void encerrar() {
+        inscritosPorEmpresa.values().forEach(inscritos -> inscritos.forEach(SseEmitter::complete));
     }
 
     private void enviar(EventoAtendimento evento, SseEmitter emitter) {

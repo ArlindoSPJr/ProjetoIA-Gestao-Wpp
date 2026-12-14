@@ -124,6 +124,20 @@ class CanalAtendimentoTest {
         assertThat(emitter.getTimeout()).isEqualTo(1_800_000L);
     }
 
+    @Test
+    void deveCompletarTodosOsInscritos_quandoContextoFecha() {
+        var daEmpresaA = new EmitterGravador();
+        var daEmpresaB = new EmitterGravador();
+        var canal = canalCom(daEmpresaA, daEmpresaB);
+        canal.inscrever(empresaA);
+        canal.inscrever(empresaB);
+
+        canal.encerrar();
+
+        assertThat(daEmpresaA.completados).isEqualTo(1);
+        assertThat(daEmpresaB.completados).isEqualTo(1);
+    }
+
     private CanalAtendimento canalCom(SseEmitter... emitters) {
         var fila = new ArrayList<>(List.of(emitters));
         return new CanalAtendimento(() -> fila.remove(0));
@@ -154,6 +168,7 @@ class CanalAtendimentoTest {
         Runnable completion;
         Runnable timeout;
         Consumer<Throwable> erro;
+        int completados;
         private final List<Object> dados = new ArrayList<>();
         private final List<String> nomes = new ArrayList<>();
         private final List<String> comentarios = new ArrayList<>();
@@ -170,6 +185,11 @@ class CanalAtendimentoTest {
                     nomes.add(texto.lines().findFirst().orElseThrow().substring("event:".length()));
                 }
             }
+        }
+
+        @Override
+        public synchronized void complete() {
+            completados++;
         }
 
         @Override
