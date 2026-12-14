@@ -36,7 +36,9 @@ class PromptSistemaTest {
             "AvisoDepoisDeFinalizar|vai validar o pedido e enviar o pagamento",
             "ChamarAtendente|chame chamar_atendente",
             "AvisarAtendenteChamado|um atendente foi chamado",
-            "VerCarrinhoSemHistorico|sem histórico da conversa"
+            "VerCarrinhoSemHistorico|sem histórico da conversa",
+            "EscopoFinalizarPedido|de finalizar o pedido (formas de entrega e de pagamento)",
+            "EscopoChamarAtendente|de chamar um atendente quando o cliente pedir uma pessoa"
     })
     void deveConterARegra_quandoPromptCarregado(String regra, String trechoChave) throws IOException {
         assertThat(lerPrompt()).as(regra).contains(trechoChave);
