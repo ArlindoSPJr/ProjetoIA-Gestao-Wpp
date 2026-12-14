@@ -32,7 +32,7 @@ flowchart TD
     W --> PR[Worker abre PR na main]
     PR --> CI{CI: verify, JaCoCo, PIT, Sonar}
     CI -- Quality Gate do Sonar reprovou --> SF[sonar-fix, até 3 tentativas] --> CI
-    CI -- build, teste ou PIT falhou --> AV[Coordenador avisa o humano]
+    CI -- build, teste ou PIT falhou --> WF[Worker corrige e faz push<br/>até 3 tentativas; depois escala] --> CI
     CI -- verde --> MG[Humano faz o merge]
     MG --> L[Coordenador remove worktree e branch local<br/>lança os tickets desbloqueados]
     L --> FIM{Restam tickets?}
@@ -49,12 +49,16 @@ flowchart TD
     D -- sim --> E{Divisão só redistribui<br/>o escopo do ticket?}
     E -- sim --> F[Nova sub-issue bloqueada pelo ticket atual<br/>humano é avisado, sem aprovação] --> C
     E -- não --> ESC
-    D -- não --> H[verify + PIT local]
+    D -- não --> H[./mvnw test local<br/>verify e PIT ficam para o CI]
     H -- falhou e não resolve --> ESC
     H -- passou --> R[blind-reviewer novo:<br/>spec + ticket + diff]
     R -- REPROVADO, rodada < 3 --> CO[Corrige com teste que falhava antes] --> R
     R -- REPROVADO, rodada = 3 --> ESC
     R -- APROVADO --> P[Push + gh pr create<br/>Closes #nº]
+    P --> CK{CI do PR}
+    CK -- build, teste ou PIT falhou, tentativa < 3 --> CF[Corrige e faz push] --> CK
+    CK -- build, teste ou PIT falhou na 3ª tentativa --> ESC
+    CK -- verde, ou só o Quality Gate do Sonar reprovou --> DN[worker_done]
     C -- spec precisa mudar --> ESC[Escala ao coordenador<br/>label needs-human, humano avisado<br/>outros tickets seguem, exceto os dependentes]
 ```
 
@@ -200,7 +204,7 @@ Quando o worker avisa que o ticket passa de ~700 linhas de lógica:
 - **A divisão traz escopo novo:** é escalação (abaixo).
 
 ### Escalação
-O worker escala quando: a review cega reprova na 3ª rodada, `verify` ou PIT não passam e ele não resolve, a spec precisa mudar, ou a divisão traria escopo novo. Ao receber:
+O worker escala quando: a review cega reprova na 3ª rodada, `./mvnw test` não passa e ele não resolve, o CI do PR (build, teste ou PIT) continua falhando depois de 3 correções, a spec precisa mudar, ou a divisão traria escopo novo. Ao receber:
 1. Ponha o label `needs-human` na sub-issue (`gh issue edit <nº> --add-label needs-human`).
 2. Avise o humano com o motivo e o relatório do worker.
 3. Deixe seguir os tickets que não dependem do travado. Os dependentes esperam.
@@ -228,7 +232,7 @@ Passos, na ordem:
    Esse resto vai para a sub-issue nova. Nunca remova nem comprima código para caber.
    Depois da resposta do coordenador, não resta tarefa deste ticket a implementar (o resto foi
    para a sub-issue nova): siga para o passo 4 com o que já foi escrito.
-4. Rode ./mvnw clean verify e ./mvnw test-compile org.pitest:pitest-maven:mutationCoverage.
+4. Rode ./mvnw test. Não rode verify nem PIT aqui: os dois rodam no CI do PR (passo 7).
    Se falhar e você não resolver: escale.
 5. Chame um subagente blind-reviewer NOVO com a mensagem exata, e nada mais:
    Spec: docs/specs/<arquivo>.md. Ticket: #<nº>. Diff: git diff origin/main...HEAD.
@@ -242,11 +246,18 @@ Passos, na ordem:
    - previsto x realizado, com a justificativa de cada desvio
    - resumo da review cega (rodadas, achados, correções)
    - linhas de lógica medidas
-7. Envie worker_done com o link do PR, os arquivos modificados e as pendências.
+7. Espere o CI do PR: gh pr checks <nº do PR> --watch, em segundo plano (o PIT leva minutos).
+   - Build, teste, JaCoCo ou PIT falhou: leia o log (gh run view <run> --log-failed), corrija,
+     rode de novo localmente só o que falhou (ex.: ./mvnw verify -Dit.test=<Classe>IT),
+     git pull --rebase (o sonar-fix pode ter feito push) e push. Espere o CI de novo.
+     Até 3 tentativas; ainda falhando na 3ª = escale.
+   - Só o Quality Gate do Sonar reprovou: não mexa, o sonar-fix assume. Siga para o passo 8.
+8. Envie worker_done com o link do PR, o estado do CI, os arquivos modificados e as pendências.
 
 Escale ao coordenador (por ask pelo Orca, com o motivo; se não puder continuar, worker_done
-com status "escalado") quando: a review reprovar na 3ª rodada, verify ou PIT não passarem,
-a spec precisar mudar, ou a divisão trouxer escopo novo.
+com status "escalado") quando: a review reprovar na 3ª rodada, ./mvnw test não passar,
+o CI do PR seguir falhando depois de 3 correções, a spec precisar mudar, ou a divisão
+trouxer escopo novo.
 
 Siga as Proibições e a validação de Dependências do CLAUDE.md.
 NUNCA faça merge.
@@ -254,6 +265,6 @@ NUNCA faça merge.
 
 ## 4. Depois do PR
 - **Quality Gate do Sonar reprovado:** o `sonar-fix` assume no CI (até 3 tentativas), como hoje. Não interfira.
-- **Falha de build, teste ou PIT no CI:** não há corretor automático. Avise o humano com o link do run.
+- **Falha de build, teste ou PIT no CI:** o worker corrige antes do `worker_done`, em até 3 tentativas (passo 7 do prompt). Se ele escalar, ou se o CI quebrar depois do `worker_done` (ex.: um push do `sonar-fix`), avise o humano com o link do run.
 - **CI verde:** o humano faz o merge. Nenhum agente faz merge.
 - **Depois do merge:** remova a worktree do Orca e a branch local do ticket (a remota some pelo auto-delete), volte à fila e lance os tickets que ficaram desbloqueados. Sem tickets restantes, a feature terminou.
