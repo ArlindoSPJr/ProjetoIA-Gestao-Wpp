@@ -10,9 +10,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.http.MediaType;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter.SseEventBuilder;
@@ -70,6 +72,22 @@ class CanalAtendimentoTest {
         assertThat(completado.tentativas).isEqualTo(1);
     }
 
+    @Test
+    void deveRemoverOInscritoEContinuar_quandoEnvioLancaRuntimeException() {
+        var quebrado = new EmitterQueFalha(new UnsupportedOperationException("falha ao serializar"));
+        var saudavel = new EmitterGravador();
+        var canal = canalCom(quebrado, saudavel);
+        canal.inscrever(empresaA);
+        canal.inscrever(empresaA);
+        var evento = evento(empresaA);
+
+        assertThatCode(() -> canal.aoEventoAtendimento(evento)).doesNotThrowAnyException();
+        canal.aoEventoAtendimento(evento);
+
+        assertThat(saudavel.dadosRecebidos()).containsExactly(evento, evento);
+        assertThat(quebrado.tentativas).isEqualTo(1);
+    }
+
     @ParameterizedTest
     @EnumSource(Callback.class)
     void deveRemoverDaLista_quandoCompletaExpiraOuDaErro(Callback callback) {
@@ -106,15 +124,20 @@ class CanalAtendimentoTest {
         assertThat(emitter.nomesRecebidos()).isEmpty();
     }
 
-    @Test
-    void deveRemoverOInscrito_quandoComentarioInicialFalha() {
-        var quebrado = new EmitterQueFalhaNoComentario();
+    @ParameterizedTest
+    @MethodSource("falhasDoComentarioInicial")
+    void deveRemoverOInscrito_quandoComentarioInicialFalha(Exception falha) {
+        var quebrado = new EmitterQueFalhaNoComentario(falha);
         var canal = canalCom(quebrado);
 
         assertThatCode(() -> canal.inscrever(empresaA)).doesNotThrowAnyException();
         canal.aoEventoAtendimento(evento(empresaA));
 
         assertThat(quebrado.dadosRecebidos()).isEmpty();
+    }
+
+    static Stream<Exception> falhasDoComentarioInicial() {
+        return Stream.of(new IOException("conexão fechada"), new IllegalStateException("já completado"));
     }
 
     @Test
@@ -220,12 +243,21 @@ class CanalAtendimentoTest {
         }
     }
 
-    /** Emitter de teste cujo envio do comentário inicial (o único sem dados) falha com IOException. */
+    /** Emitter de teste cujo envio do comentário inicial (o único sem dados) falha com a exceção dada. */
     static class EmitterQueFalhaNoComentario extends EmitterGravador {
+        private final Exception falha;
+
+        EmitterQueFalhaNoComentario(Exception falha) {
+            this.falha = falha;
+        }
+
         @Override
         public synchronized void send(SseEventBuilder builder) throws IOException {
             if (builder.build().stream().noneMatch(parte -> parte.getData() instanceof EventoAtendimento)) {
-                throw new IOException("conexão fechada");
+                if (falha instanceof IOException io) {
+                    throw io;
+                }
+                throw (RuntimeException) falha;
             }
             super.send(builder);
         }

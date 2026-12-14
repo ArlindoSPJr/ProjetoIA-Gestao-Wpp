@@ -55,12 +55,7 @@ public class CanalAtendimento {
      * conexão abriu antes do primeiro evento, e quem assina sabe que a inscrição existe.
      */
     private void abrirConexao(UUID empresaId, SseEmitter emitter) {
-        try {
-            emitter.send(SseEmitter.event().comment("conectado"));
-        } catch (IOException e) {
-            log.debug("Inscrito do atendimento removido ao abrir a conexão: {}", e.toString());
-            remover(empresaId, emitter);
-        }
+        enviarOuRemover(empresaId, emitter, () -> SseEmitter.event().comment("conectado"));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -70,8 +65,12 @@ public class CanalAtendimento {
             return;
         }
         for (var emitter : inscritos) {
-            enviar(evento, emitter);
+            enviarOuRemover(evento.empresaId(), emitter, () -> mensagemDe(evento));
         }
+    }
+
+    private static SseEmitter.SseEventBuilder mensagemDe(EventoAtendimento evento) {
+        return SseEmitter.event().name(evento.tipo().name()).data(evento, MediaType.APPLICATION_JSON);
     }
 
     /**
@@ -83,12 +82,18 @@ public class CanalAtendimento {
         inscritosPorEmpresa.values().forEach(inscritos -> inscritos.forEach(SseEmitter::complete));
     }
 
-    private void enviar(EventoAtendimento evento, SseEmitter emitter) {
+    /**
+     * Envia e, se falhar, só tira o inscrito (RN11, melhor esforço). Captura {@link RuntimeException}, não só
+     * {@link IOException}: emitter já completado (timeout um instante antes) lança {@link IllegalStateException}, e uma
+     * falha ao serializar também é de runtime; nenhuma delas pode interromper o envio aos outros inscritos nem chegar a quem
+     * publicou o evento. O builder é criado a cada envio porque o do Spring acumula estado em {@code build()}.
+     */
+    private void enviarOuRemover(UUID empresaId, SseEmitter emitter, Supplier<SseEmitter.SseEventBuilder> mensagem) {
         try {
-            emitter.send(SseEmitter.event().name(evento.tipo().name()).data(evento, MediaType.APPLICATION_JSON));
-        } catch (IOException | IllegalStateException e) {
+            emitter.send(mensagem.get());
+        } catch (IOException | RuntimeException e) {
             log.debug("Inscrito do atendimento removido após falha de envio: {}", e.toString());
-            remover(evento.empresaId(), emitter);
+            remover(empresaId, emitter);
         }
     }
 
