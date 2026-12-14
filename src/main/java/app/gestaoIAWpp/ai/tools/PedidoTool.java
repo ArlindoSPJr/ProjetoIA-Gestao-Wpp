@@ -33,7 +33,8 @@ public class PedidoTool implements AgentTool {
             + "com o id de cada uma e, nas entregas, se exigem endereço. Use antes de finalizar o pedido; nunca "
             + "invente formas nem ids.";
     private static final String DESCRICAO_FINALIZAR = "Finaliza o pedido do cliente com o carrinho atual e o envia ao "
-            + "atendente para validação. Passe só o que o cliente já informou: o que faltar volta como pendência e "
+            + "atendente para validação. Só chame depois que o cliente confirmar o resumo do pedido. Passe só o que "
+            + "o cliente já informou: o que faltar volta como pendência e "
             + "você pergunta ao cliente. Use os ids de consultar_formas_entrega_pagamento. Nunca peça nem aceite "
             + "dados de cartão.";
     private static final String DESCRICAO_ID_FORMA = " Id retornado por consultar_formas_entrega_pagamento.";
