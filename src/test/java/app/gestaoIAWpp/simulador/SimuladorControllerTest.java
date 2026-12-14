@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -42,7 +43,9 @@ import app.gestaoIAWpp.conhecimento.OrigemDocumento;
 import app.gestaoIAWpp.conhecimento.ServicoExternoIndisponivelException;
 import app.gestaoIAWpp.conhecimento.TextoPreparado;
 import app.gestaoIAWpp.conhecimento.TipoArquivoNaoSuportadoException;
+import app.gestaoIAWpp.conversa.ChamadoResumo;
 import app.gestaoIAWpp.conversa.ConversaService;
+import app.gestaoIAWpp.conversa.MotivoChamado;
 import app.gestaoIAWpp.empresa.NumeroNaoCadastradoException;
 import app.gestaoIAWpp.empresa.NumeroWhatsappService;
 import app.gestaoIAWpp.pedido.PedidoService;
@@ -50,6 +53,7 @@ import app.gestaoIAWpp.produto.ProdutoService;
 import app.gestaoIAWpp.produto.VarianteResumo;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -66,6 +70,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @WebMvcTest(value = SimuladorController.class, properties = "simulador.phone-number-id=simulador-loja-demo")
 class SimuladorControllerTest {
@@ -80,6 +85,7 @@ class SimuladorControllerTest {
     @MockitoBean ClienteService clientes;
     @MockitoBean ConhecimentoService conhecimento;
     @MockitoBean ConversaService conversas;
+    @MockitoBean CanalAtendimento canal;
 
     @Test
     @DisplayName("Telefone formatado vira só dígitos e o user_id leva o prefixo BR.SIM")
@@ -330,5 +336,48 @@ class SimuladorControllerTest {
                 .andExpect(jsonPath("$.erro").value("Serviço indisponível no momento. Tente de novo."))
                 .andExpect(content().string(not(containsString("detalhe interno"))))
                 .andExpect(content().string(not(containsString("401"))));
+    }
+
+    @Test
+    @DisplayName("GET de eventos inscreve o painel na empresa do número do simulador, nunca em outra")
+    void deveInscreverNaEmpresaDoSimulador_quandoGetEventos() throws Exception {
+        UUID empresa = UUID.randomUUID();
+        when(numeros.empresaDoNumero("simulador-loja-demo")).thenReturn(empresa);
+        when(canal.inscrever(empresa)).thenReturn(new SseEmitter());
+        mvc.perform(get("/api/simulador/atendimento/eventos").accept(MediaType.TEXT_EVENT_STREAM))
+                .andExpect(request().asyncStarted())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_EVENT_STREAM));
+        verify(canal).inscrever(empresa);
+    }
+
+    @Test
+    @DisplayName("GET de chamados devolve os chamados abertos da empresa do número do simulador")
+    void deveRetornarChamadosAbertosDaEmpresaDoSimulador_quandoGetChamados() throws Exception {
+        UUID empresa = UUID.randomUUID();
+        UUID chamadoId = UUID.randomUUID();
+        UUID clienteId = UUID.randomUUID();
+        UUID pedidoId = UUID.randomUUID();
+        when(numeros.empresaDoNumero("simulador-loja-demo")).thenReturn(empresa);
+        when(conversas.chamadosAbertos(empresa)).thenReturn(List.of(new ChamadoResumo(chamadoId, UUID.randomUUID(),
+                clienteId, pedidoId, List.of(MotivoChamado.PEDIDO_FINALIZADO, MotivoChamado.CLIENTE_PEDIU),
+                OffsetDateTime.parse("2026-12-14T10:00:00Z"))));
+        mvc.perform(get("/api/simulador/atendimento/chamados"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(chamadoId.toString()))
+                .andExpect(jsonPath("$[0].clienteId").value(clienteId.toString()))
+                .andExpect(jsonPath("$[0].pedidoId").value(pedidoId.toString()))
+                .andExpect(jsonPath("$[0].motivos[0]").value("PEDIDO_FINALIZADO"))
+                .andExpect(jsonPath("$[0].motivos[1]").value("CLIENTE_PEDIU"));
+        verify(conversas).chamadosAbertos(empresa);
+    }
+
+    @Test
+    void deveRetornarListaVazia_quandoSemChamadosAbertos() throws Exception {
+        UUID empresa = UUID.randomUUID();
+        when(numeros.empresaDoNumero("simulador-loja-demo")).thenReturn(empresa);
+        when(conversas.chamadosAbertos(empresa)).thenReturn(List.of());
+        mvc.perform(get("/api/simulador/atendimento/chamados"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]"));
     }
 }
