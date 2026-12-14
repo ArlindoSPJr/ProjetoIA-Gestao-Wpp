@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Tool que o modelo usa quando o cliente pede um atendente humano; só delega ao {@link ConversaService}. Empresa e
- * cliente vêm do {@link ToolContext}, nunca do modelo (RN08).
+ * cliente vêm do {@link ToolContext}, nunca do modelo (RN16b).
  */
 @Component
 @Order(5)
