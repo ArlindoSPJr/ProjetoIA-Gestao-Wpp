@@ -95,6 +95,29 @@ class CanalAtendimentoTest {
     }
 
     @Test
+    void deveEnviarComentarioInicial_quandoInscreve() {
+        var emitter = new EmitterGravador();
+        var canal = canalCom(emitter);
+
+        canal.inscrever(empresaA);
+
+        assertThat(emitter.comentariosRecebidos()).hasSize(1).first().asString().contains("conectado");
+        assertThat(emitter.dadosRecebidos()).isEmpty();
+        assertThat(emitter.nomesRecebidos()).isEmpty();
+    }
+
+    @Test
+    void deveRemoverOInscrito_quandoComentarioInicialFalha() {
+        var quebrado = new EmitterQueFalhaNoComentario();
+        var canal = canalCom(quebrado);
+
+        assertThatCode(() -> canal.inscrever(empresaA)).doesNotThrowAnyException();
+        canal.aoEventoAtendimento(evento(empresaA));
+
+        assertThat(quebrado.dadosRecebidos()).isEmpty();
+    }
+
+    @Test
     void deveCriarEmitterComTimeoutDe30Minutos() {
         var emitter = new CanalAtendimento().inscrever(empresaA);
 
@@ -133,12 +156,15 @@ class CanalAtendimentoTest {
         Consumer<Throwable> erro;
         private final List<Object> dados = new ArrayList<>();
         private final List<String> nomes = new ArrayList<>();
+        private final List<String> comentarios = new ArrayList<>();
 
         @Override
         public synchronized void send(SseEventBuilder builder) throws IOException {
             var partes = builder.build();
             for (var parte : partes) {
-                if (parte.getData() instanceof EventoAtendimento) {
+                if (parte.getData() instanceof String texto && texto.startsWith(":")) {
+                    comentarios.add(texto);
+                } else if (parte.getData() instanceof EventoAtendimento) {
                     dados.add(parte.getData());
                 } else if (parte.getData() instanceof String texto && texto.startsWith("event:")) {
                     nomes.add(texto.lines().findFirst().orElseThrow().substring("event:".length()));
@@ -168,9 +194,24 @@ class CanalAtendimentoTest {
         List<String> nomesRecebidos() {
             return nomes;
         }
+
+        List<String> comentariosRecebidos() {
+            return comentarios;
+        }
     }
 
-    /** Emitter de teste cujo envio sempre falha com a exceção dada. */
+    /** Emitter de teste cujo envio do comentário inicial (o único sem dados) falha com IOException. */
+    static class EmitterQueFalhaNoComentario extends EmitterGravador {
+        @Override
+        public synchronized void send(SseEventBuilder builder) throws IOException {
+            if (builder.build().stream().noneMatch(parte -> parte.getData() instanceof EventoAtendimento)) {
+                throw new IOException("conexão fechada");
+            }
+            super.send(builder);
+        }
+    }
+
+    /** Emitter de teste cujo envio de eventos falha com a exceção dada (o comentário inicial passa). */
     static class EmitterQueFalha extends SseEmitter {
         private final Exception falha;
         int tentativas;
@@ -181,6 +222,9 @@ class CanalAtendimentoTest {
 
         @Override
         public synchronized void send(SseEventBuilder builder) throws IOException {
+            if (builder.build().stream().noneMatch(parte -> parte.getData() instanceof EventoAtendimento)) {
+                return;
+            }
             tentativas++;
             if (falha instanceof IOException io) {
                 throw io;

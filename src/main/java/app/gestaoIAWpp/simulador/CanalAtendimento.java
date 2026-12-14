@@ -44,7 +44,21 @@ public class CanalAtendimento {
         emitter.onCompletion(() -> remover(empresaId, emitter));
         emitter.onTimeout(() -> remover(empresaId, emitter));
         emitter.onError(erro -> remover(empresaId, emitter));
+        abrirConexao(empresaId, emitter);
         return emitter;
+    }
+
+    /**
+     * Comentário SSE (ignorado pelo EventSource) que força o envio dos cabeçalhos já na inscrição: o navegador sabe que a
+     * conexão abriu antes do primeiro evento, e quem assina sabe que a inscrição existe.
+     */
+    private void abrirConexao(UUID empresaId, SseEmitter emitter) {
+        try {
+            emitter.send(SseEmitter.event().comment("conectado"));
+        } catch (IOException e) {
+            log.debug("Inscrito do atendimento removido ao abrir a conexão: {}", e.toString());
+            remover(empresaId, emitter);
+        }
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
