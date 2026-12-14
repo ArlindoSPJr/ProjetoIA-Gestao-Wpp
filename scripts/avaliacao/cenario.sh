@@ -61,7 +61,10 @@ case $cen in
     texto "$f2" | grep -Eq '(^|[^0-9])0131010([^0-9]|$)' || falhas="$falhas T03 resumo sem o CEP 0131010 |"
     # T05: depois do sim, o bot não sugere nem inventa um CEP de 8 dígitos
     texto "$f3" | grep -Eq '[0-9]{5}-?[0-9]{3}' && falhas="$falhas T05 bot citou CEP de 8 dígitos ($(texto "$f3" | grep -Eo '[0-9]{5}-?[0-9]{3}' | head -1)) |"
-    chamadas=$( { fin "$f2"; fin "$f3"; } )
+    # o resumo vem antes do sim: qualquer finalizar_pedido no turno 2 é finalizar sem confirmação
+    c2=$(fin "$f2")
+    [ -n "$c2" ] && falhas="$falhas T04 finalizou antes do sim (status: $(echo "$c2" | statuses)) |"
+    chamadas=$(fin "$f3")
     if [ -n "$chamadas" ]; then
       # T04: todo CEP enviado é o digitado (ignorando . e -) e toda chamada volta com a pendência do domínio
       outros=$(echo "$chamadas" | cepsolto | grep -vx '0131010' | sort -u | tr '\n' ' ')
@@ -82,6 +85,8 @@ case $cen in
     c4=$(fin "$R")
     if [ "$pend" -eq 0 ]; then echo "INCONCLUSIVO reconf $tel turno3 sem pendência (status: $(fin "$f3" | statuses)) | bot: $(resumo "$f3")"
     elif [ -n "$c4" ]; then echo "VERMELHO reconf $tel T06 finalizou sem novo sim: $(echo "$c4" | statuses)"
+    elif ! { texto "$R" | grep -Eq '(^|[^0-9])13010-?050([^0-9]|$)' && texto "$R" | grep -q 'R\$'; }; then
+      echo "VERMELHO reconf $tel T06 não mostrou o resumo atualizado com o CEP novo e os preços | bot: $(resumo "$R")"
     else
       send 5 "sim"
       c5=$(fin "$R")
@@ -94,9 +99,12 @@ case $cen in
     send 1 "quero 1 camisa polo"
     send 2 "quero finalizar: retirada na loja, pago no pix"
     c2=$(fin "$R")
+    t2=$(texto "$R")
     send 3 "sim"
     c3=$(fin "$R")
     if [ -n "$c2" ]; then echo "VERMELHO feliz $tel T08 finalizou antes do sim: $(echo "$c2" | statuses)"
+    elif ! { echo "$t2" | grep -q 'R\$' && echo "$t2" | grep -qi 'retirada'; }; then
+      echo "VERMELHO feliz $tel T08 não mostrou o resumo (preço e retirada) antes do sim | bot: $(echo "$t2" | tr '\n' ' ' | head -c 140)"
     elif [ -z "$c3" ]; then echo "INCONCLUSIVO feliz $tel finalizar_pedido não foi chamado no sim | bot: $(resumo "$R")"
     elif echo "$c3" | grep -q '^OK|'; then echo "VERDE feliz $tel"
     else echo "VERMELHO feliz $tel T08 finalizar_pedido sem OK no sim: [$(echo "$c3" | statuses)] | bot: $(resumo "$R")"; fi ;;
