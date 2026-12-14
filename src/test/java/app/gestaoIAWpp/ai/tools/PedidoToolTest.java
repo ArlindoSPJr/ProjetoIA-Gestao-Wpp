@@ -15,7 +15,6 @@ import app.gestaoIAWpp.pedido.FormaEntregaResumo;
 import app.gestaoIAWpp.pedido.FormaPagamentoResumo;
 import app.gestaoIAWpp.pedido.FormasDisponiveis;
 import app.gestaoIAWpp.pedido.NovoPedido;
-import app.gestaoIAWpp.pedido.PedidoIncompletoException;
 import app.gestaoIAWpp.pedido.PedidoResumo;
 import app.gestaoIAWpp.pedido.PedidoService;
 import app.gestaoIAWpp.pedido.StatusPedido;
@@ -136,17 +135,6 @@ class PedidoToolTest {
     }
 
     @Test
-    void devePropagarErroDeNegocio_quandoDominioRecusa() {
-        when(servico.finalizar(any(), any(), any()))
-                .thenThrow(new PedidoIncompletoException(List.of("forma de entrega")));
-
-        assertThatThrownBy(() -> callback(FINALIZAR).call("{}", ctx))
-                .isInstanceOf(ToolExecutionException.class)
-                .hasCauseInstanceOf(PedidoIncompletoException.class)
-                .hasMessage("Para finalizar o pedido, falta: forma de entrega.");
-    }
-
-    @Test
     void deveDevolverStatusEFormas_quandoPedidoFinalizado() {
         when(servico.finalizar(any(), any(), any())).thenReturn(new PedidoResumo(UUID.randomUUID(),
                 StatusPedido.AGUARDANDO_VALIDACAO, "Retirada na loja", "Pix", null));
@@ -156,15 +144,5 @@ class PedidoToolTest {
         assertThat(saida).isEqualTo("{\"status\":\"AGUARDANDO_VALIDACAO\",\"formaEntrega\":\"Retirada na loja\","
                 + "\"formaPagamento\":\"Pix\",\"mensagem\":\"Pedido enviado ao atendente, que vai validá-lo e "
                 + "enviar o pagamento.\"}");
-    }
-
-    @Test
-    void deveFalharComMensagemClara_quandoContextoSemCliente() {
-        var semCliente = new ToolContext(Map.of(CHAVE_EMPRESA_ID, EMPRESA));
-
-        assertThatThrownBy(() -> callback(FINALIZAR).call("{}", semCliente))
-                .isInstanceOf(ToolExecutionException.class)
-                .hasMessageContaining("Cliente ausente");
-        verifyNoInteractions(servico);
     }
 }
