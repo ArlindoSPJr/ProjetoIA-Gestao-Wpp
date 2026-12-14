@@ -43,11 +43,12 @@ class GestaoIaWppApplicationIT {
 	}
 
 	@Test
-	void registryTemAsSeisToolsNaOrdemProdutoCarrinhoConhecimento() {
+	void registryTemAsNoveToolsNaOrdemProdutoCarrinhoConhecimentoPedidoAtendente() {
 		List<String> nomes = Arrays.stream(contexto.getBean(ToolRegistry.class).callbacks())
 				.map(ToolCallback::getToolDefinition).map(d -> d.name()).toList();
 		assertThat(nomes).containsExactlyInAnyOrder("consultar_produto", "consultar_estoque",
-				"adicionar_ao_carrinho", "remover_do_carrinho", "ver_carrinho", "consultar_base_conhecimento");
+				"adicionar_ao_carrinho", "remover_do_carrinho", "ver_carrinho", "consultar_base_conhecimento",
+				"consultar_formas_entrega_pagamento", "finalizar_pedido", "chamar_atendente");
 		for (String produto : List.of("consultar_produto", "consultar_estoque")) {
 			for (String carrinho : List.of("adicionar_ao_carrinho", "remover_do_carrinho", "ver_carrinho")) {
 				assertThat(nomes.indexOf(produto)).isLessThan(nomes.indexOf(carrinho));
@@ -55,6 +56,10 @@ class GestaoIaWppApplicationIT {
 		}
 		for (String carrinho : List.of("adicionar_ao_carrinho", "remover_do_carrinho", "ver_carrinho")) {
 			assertThat(nomes.indexOf(carrinho)).isLessThan(nomes.indexOf("consultar_base_conhecimento"));
+		}
+		for (String pedido : List.of("consultar_formas_entrega_pagamento", "finalizar_pedido")) {
+			assertThat(nomes.indexOf("consultar_base_conhecimento")).isLessThan(nomes.indexOf(pedido));
+			assertThat(nomes.indexOf(pedido)).isLessThan(nomes.indexOf("chamar_atendente"));
 		}
 	}
 
