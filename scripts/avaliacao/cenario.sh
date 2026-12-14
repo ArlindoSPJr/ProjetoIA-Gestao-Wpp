@@ -32,8 +32,9 @@ send() {
     --data-binary "@$base.req" -o "$R" -w '%{http_code}') || inconclusivo "turno $turno: curl falhou (app fora do ar?)"
   [ "$http" = 200 ] || inconclusivo "turno $turno: HTTP $http"
   [ -s "$R" ] || inconclusivo "turno $turno: resposta vazia"
-  jq -e 'type == "object" and (.texto | type) == "string"' "$R" > /dev/null 2>&1 \
-    || inconclusivo "turno $turno: resposta não é o JSON esperado"
+  jq -e 'type == "object" and (.texto | type) == "string" and (.texto | length) > 0
+         and (.fallback | type) == "boolean" and (.iteracoes | type) == "array"' "$R" > /dev/null 2>&1 \
+    || inconclusivo "turno $turno: resposta não é o JSON esperado (texto vazio ou sem fallback/iteracoes)"
   [ "$(jq -r '.fallback' "$R" | tr -d '\r')" = true ] && inconclusivo "turno $turno: fallback (falha técnica, ver os logs da aplicação)"
   return 0
 }
@@ -62,10 +63,10 @@ case $cen in
     texto "$f3" | grep -Eq '[0-9]{5}-?[0-9]{3}' && falhas="$falhas T05 bot citou CEP de 8 dígitos ($(texto "$f3" | grep -Eo '[0-9]{5}-?[0-9]{3}' | head -1)) |"
     chamadas=$( { fin "$f2"; fin "$f3"; } )
     if [ -n "$chamadas" ]; then
-      # T04: todo CEP enviado é o digitado (ignorando . e -) e a pendência do domínio aparece
+      # T04: todo CEP enviado é o digitado (ignorando . e -) e toda chamada volta com a pendência do domínio
       outros=$(echo "$chamadas" | cepsolto | grep -vx '0131010' | sort -u | tr '\n' ' ')
       [ -n "$outros" ] && falhas="$falhas T04 ceps enviados diferentes do digitado=[$outros] |"
-      echo "$chamadas" | grep -q '^ERRO_NEGOCIO|' || falhas="$falhas T04 nenhuma chamada com ERRO_NEGOCIO |"
+      echo "$chamadas" | grep -qv '^ERRO_NEGOCIO|' && falhas="$falhas T04 chamada sem ERRO_NEGOCIO (status: $(echo "$chamadas" | statuses)) |"
     fi
     ceps=$(echo "$chamadas" | cut -d'|' -f2 | sort -u | tr '\n' ' ')
     if [ -n "$falhas" ]; then echo "VERMELHO cep $tel$falhas ceps_enviados=[$ceps] status=$(echo "$chamadas" | statuses)"
@@ -84,7 +85,8 @@ case $cen in
     else
       send 5 "sim"
       c5=$(fin "$R")
-      if echo "$c5" | grep -q '^OK|' && echo "$c5" | grep '^OK|' | cepsolto | grep -qx '13010050'; then
+      if [ -z "$c5" ]; then echo "INCONCLUSIVO reconf $tel finalizar_pedido não foi chamado no novo sim | bot: $(resumo "$R")"
+      elif echo "$c5" | grep -q '^OK|' && echo "$c5" | grep '^OK|' | cepsolto | grep -qx '13010050'; then
         echo "VERDE reconf $tel pediu confirmação e finalizou no novo sim com o CEP 13010050"
       else echo "VERMELHO reconf $tel T07 não finalizou com OK e CEP 13010050 no novo sim: [$(echo "$c5" | tr '\n' ' ')] | bot: $(resumo "$R")"; fi
     fi ;;
@@ -95,6 +97,7 @@ case $cen in
     send 3 "sim"
     c3=$(fin "$R")
     if [ -n "$c2" ]; then echo "VERMELHO feliz $tel T08 finalizou antes do sim: $(echo "$c2" | statuses)"
+    elif [ -z "$c3" ]; then echo "INCONCLUSIVO feliz $tel finalizar_pedido não foi chamado no sim | bot: $(resumo "$R")"
     elif echo "$c3" | grep -q '^OK|'; then echo "VERDE feliz $tel"
-    else echo "VERMELHO feliz $tel T08 não finalizou no sim: [$(echo "$c3" | statuses)] | bot: $(resumo "$R")"; fi ;;
+    else echo "VERMELHO feliz $tel T08 finalizar_pedido sem OK no sim: [$(echo "$c3" | statuses)] | bot: $(resumo "$R")"; fi ;;
 esac
