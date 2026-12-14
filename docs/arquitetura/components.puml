@@ -49,6 +49,7 @@ Rel(GestaoIaWppApplication.GestaoIaWppApplication.Atendimento, GestaoIaWppApplic
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Atendimento, GestaoIaWppApplication.GestaoIaWppApplication.Cliente, "uses", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Atendimento, GestaoIaWppApplication.GestaoIaWppApplication.Conversa, "uses", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Atendimento, GestaoIaWppApplication.GestaoIaWppApplication.Ai, "uses", $techn="", $tags="", $link="")
+Rel(GestaoIaWppApplication.GestaoIaWppApplication.Simulador, GestaoIaWppApplication.GestaoIaWppApplication.Conversa, "listens to", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Simulador, GestaoIaWppApplication.GestaoIaWppApplication.Atendimento, "uses", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Simulador, GestaoIaWppApplication.GestaoIaWppApplication.Empresa, "uses", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Simulador, GestaoIaWppApplication.GestaoIaWppApplication.Cliente, "uses", $techn="", $tags="", $link="")
