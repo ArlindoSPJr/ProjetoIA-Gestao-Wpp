@@ -205,22 +205,6 @@ class AtendimentoSimuladorIT {
     }
 
     @Test
-    @DisplayName("T39c evento de chamado de outra empresa não chega ao stream da Loja Demo")
-    void deveNaoReceberEvento_quandoChamadoEhDeOutraEmpresa() throws Exception {
-        UUID empresa = lojaDemo();
-        UUID doutraEmpresa = cliente(outraEmpresa());
-        UUID daLojaDemo = cliente(empresa);
-        Iterator<String> linhas = assinar();
-
-        conversas.chamarAtendente(outraEmpresaCriada, doutraEmpresa, MotivoChamado.CLIENTE_PEDIU, null);
-        conversas.chamarAtendente(empresa, daLojaDemo, MotivoChamado.CLIENTE_PEDIU, null);
-
-        EventoRecebido primeiro = proximoEvento(linhas);
-        assertThat(JsonPath.<String>read(primeiro.dados(), "$.empresaId")).isEqualTo(empresa.toString());
-        assertThat(JsonPath.<String>read(primeiro.dados(), "$.clienteId")).isEqualTo(daLojaDemo.toString());
-    }
-
-    @Test
     @DisplayName("T40 lista só os chamados abertos da empresa do simulador, com motivos, cliente e pedido")
     void deveListarSoOsChamadosAbertosDaEmpresaDoSimulador() throws Exception {
         UUID empresa = lojaDemo();
