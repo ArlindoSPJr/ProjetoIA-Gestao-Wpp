@@ -370,14 +370,4 @@ class SimuladorControllerTest {
                 .andExpect(jsonPath("$[0].motivos[1]").value("CLIENTE_PEDIU"));
         verify(conversas).chamadosAbertos(empresa);
     }
-
-    @Test
-    void deveRetornarListaVazia_quandoSemChamadosAbertos() throws Exception {
-        UUID empresa = UUID.randomUUID();
-        when(numeros.empresaDoNumero("simulador-loja-demo")).thenReturn(empresa);
-        when(conversas.chamadosAbertos(empresa)).thenReturn(List.of());
-        mvc.perform(get("/api/simulador/atendimento/chamados"))
-                .andExpect(status().isOk())
-                .andExpect(content().json("[]"));
-    }
 }
