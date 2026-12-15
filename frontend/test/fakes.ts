@@ -1,0 +1,90 @@
+import { vi } from 'vitest'
+import type {
+  CarrinhoDoCliente,
+  Conversa,
+  PedidoResumo,
+  QuadroResposta,
+} from '../src/api/tipos'
+
+export type RespostaFalsa = { status?: number; corpo?: unknown }
+export type FalhaDeRede = { erro: Error }
+export type Rota = RespostaFalsa | FalhaDeRede
+export type Rotas = Record<string, Rota | ((url: string) => Rota | Promise<Rota>)>
+
+/**
+ * Instala um `fetch` falso em `globalThis`, roteado por "METODO caminho-sem-query"
+ * (ex.: "GET /api/conversas"). Rota desconhecida rejeita, para um teste que esqueceu
+ * uma rota falhar alto. Quem chama restaura com `vi.unstubAllGlobals()`.
+ */
+export function fakeFetch(rotas: Rotas) {
+  const chamadas: string[] = []
+  const mock = vi.fn(async (entrada: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(entrada)
+    chamadas.push(url)
+    const rota = `${init?.method ?? 'GET'} ${url.split('?')[0]}`
+    const tratador = rotas[rota]
+    if (tratador === undefined) {
+      throw new Error(`fakeFetch: rota sem tratador: ${rota}`)
+    }
+    const resolvida = typeof tratador === 'function' ? await tratador(url) : tratador
+    if ('erro' in resolvida) {
+      throw resolvida.erro
+    }
+    return new Response(
+      resolvida.corpo === undefined ? null : JSON.stringify(resolvida.corpo),
+      { status: resolvida.status ?? 200 },
+    )
+  })
+  vi.stubGlobal('fetch', mock)
+  return { chamadas, mock }
+}
+
+export function conversa(sobrescritas: Partial<Conversa> = {}): Conversa {
+  return {
+    conversaId: 'conv-1',
+    estado: 'AGUARDANDO_HUMANO',
+    clienteId: 'cli-1',
+    nome: 'Mariana Souza',
+    telefone: '+55 31 98842-1907',
+    ultimaMensagem: {
+      texto: 'Quero falar com um atendente',
+      autor: 'CLIENTE',
+      criadoEm: '2026-12-15T12:00:00Z',
+    },
+    pedidoId: null,
+    ...sobrescritas,
+  }
+}
+
+export function carrinho(sobrescritas: Partial<CarrinhoDoCliente> = {}): CarrinhoDoCliente {
+  return {
+    clienteId: 'cli-1',
+    quantidadeItens: 2,
+    total: 179.7,
+    itens: [
+      {
+        varianteId: 'var-1',
+        nome: 'Camiseta Polo Azul M',
+        precoUnitario: 89.85,
+        quantidade: 2,
+        subtotal: 179.7,
+      },
+    ],
+    ...sobrescritas,
+  }
+}
+
+export function pedido(sobrescritas: Partial<PedidoResumo> = {}): PedidoResumo {
+  return {
+    id: 'ped-1',
+    numero: 1042,
+    status: 'AGUARDANDO_VALIDACAO',
+    formaEntrega: 'Entrega em domicílio',
+    formaPagamento: 'Pix',
+    ...sobrescritas,
+  }
+}
+
+export function quadro(colunas: Partial<QuadroResposta> = {}): QuadroResposta {
+  return { aguardandoHumano: [], humano: [], bot: [], ...colunas }
+}
