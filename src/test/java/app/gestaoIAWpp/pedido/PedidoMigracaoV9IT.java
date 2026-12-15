@@ -27,6 +27,8 @@ class PedidoMigracaoV9IT {
     private static final String DOCUMENTO_LOJA_DEMO = "11222333000181";
     private static final String DOCUMENTO_OUTRA_EMPRESA = "12345678000195";
     private static final Instant BASE = Instant.parse("2026-01-01T10:00:00Z");
+    private static final UUID ID_MENOR = UUID.fromString("00000000-0000-4000-8000-000000000001");
+    private static final UUID ID_MAIOR = UUID.fromString("ffffffff-0000-4000-8000-000000000002");
 
     private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(
             DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres"));
@@ -51,13 +53,12 @@ class PedidoMigracaoV9IT {
                 VALUES ('Outra Loja LTDA', 'Outra Loja', ?) RETURNING id
                 """, UUID.class, DOCUMENTO_OUTRA_EMPRESA);
 
-        // Inseridos fora da ordem de criação; os dois primeiros de A têm o mesmo criado_em (desempate pelo id).
-        terceiroDeA = pedidoSemNumero(empresaA, BASE.plusSeconds(60));
-        UUID empatadoUm = pedidoSemNumero(empresaA, BASE);
-        UUID empatadoDois = pedidoSemNumero(empresaA, BASE);
-        primeiroDeA = menor(empatadoUm, empatadoDois);
-        segundoDeA = primeiroDeA.equals(empatadoUm) ? empatadoDois : empatadoUm;
-        unicoDeB = pedidoSemNumero(empresaB, BASE.plusSeconds(30));
+        // Inseridos fora da ordem de criação. Os dois primeiros de A têm o mesmo criado_em e ids fixos, com o maior
+        // id inserido primeiro: a ordem física é a errada, então só o desempate pelo id numera o menor como 1.
+        terceiroDeA = pedidoSemNumero(empresaA, BASE.plusSeconds(60), null);
+        segundoDeA = pedidoSemNumero(empresaA, BASE, ID_MAIOR);
+        primeiroDeA = pedidoSemNumero(empresaA, BASE, ID_MENOR);
+        unicoDeB = pedidoSemNumero(empresaB, BASE.plusSeconds(30), null);
 
         migrar(null);
     }
@@ -77,14 +78,11 @@ class PedidoMigracaoV9IT {
         configuracao.load().migrate();
     }
 
-    /** O menor id na ordem do Postgres (bytes sem sinal), que não é a de {@link UUID#compareTo}. */
-    private static UUID menor(UUID a, UUID b) {
-        return jdbc.queryForObject("SELECT id FROM (VALUES (?::uuid), (?::uuid)) v (id) ORDER BY id LIMIT 1",
-                UUID.class, a, b);
-    }
-
-    /** Pedido com cliente, carrinho e formas próprios da empresa (o índice de aguardando exige cliente distinto). */
-    private static UUID pedidoSemNumero(UUID empresa, Instant criadoEm) {
+    /**
+     * Pedido com cliente, carrinho e formas próprios da empresa (o índice de aguardando exige cliente distinto).
+     * {@code id} nulo = gerado pelo banco.
+     */
+    private static UUID pedidoSemNumero(UUID empresa, Instant criadoEm, UUID id) {
         UUID cliente = jdbc.queryForObject("INSERT INTO cliente (empresa_id, user_id) VALUES (?, ?) RETURNING id",
                 UUID.class, empresa, "u-" + UUID.randomUUID());
         UUID carrinho = jdbc.queryForObject(
@@ -97,10 +95,10 @@ class PedidoMigracaoV9IT {
                 "INSERT INTO forma_pagamento (empresa_id, nome) VALUES (?, ?) RETURNING id",
                 UUID.class, empresa, "pagamento-" + UUID.randomUUID());
         return jdbc.queryForObject("""
-                INSERT INTO pedido (empresa_id, cliente_id, carrinho_id, forma_entrega_id, forma_pagamento_id, status,
-                                    criado_em)
-                VALUES (?, ?, ?, ?, ?, 'AGUARDANDO_VALIDACAO', ?) RETURNING id
-                """, UUID.class, empresa, cliente, carrinho, entrega, pagamento, Timestamp.from(criadoEm));
+                INSERT INTO pedido (id, empresa_id, cliente_id, carrinho_id, forma_entrega_id, forma_pagamento_id,
+                                    status, criado_em)
+                VALUES (coalesce(?::uuid, gen_random_uuid()), ?, ?, ?, ?, ?, 'AGUARDANDO_VALIDACAO', ?) RETURNING id
+                """, UUID.class, id, empresa, cliente, carrinho, entrega, pagamento, Timestamp.from(criadoEm));
     }
 
     private static int numeroDo(UUID pedido) {

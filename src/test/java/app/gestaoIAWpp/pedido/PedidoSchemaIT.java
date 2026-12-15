@@ -158,7 +158,7 @@ class PedidoSchemaIT {
     }
 
     @Test
-    @DisplayName("T23 o banco recusa dois pedidos com o mesmo número na mesma empresa")
+    @DisplayName("O banco recusa dois pedidos com o mesmo número na mesma empresa")
     void deveRecusarPedido_quandoNumeroRepetidoNaMesmaEmpresa() {
         UUID empresa = lojaDemo();
         inserirPedidoComNumero(referenciasDa(empresa), 1);
@@ -169,7 +169,7 @@ class PedidoSchemaIT {
     }
 
     @Test
-    @DisplayName("T23 o mesmo número em empresas diferentes não colide")
+    @DisplayName("O mesmo número em empresas diferentes não colide")
     void deveAceitarPedidos_quandoMesmoNumeroEmEmpresasDiferentes() {
         Referencias a = referenciasDa(lojaDemo());
         Referencias b = referenciasDa(outraEmpresa());
