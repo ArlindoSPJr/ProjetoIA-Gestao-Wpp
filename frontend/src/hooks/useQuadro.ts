@@ -50,15 +50,14 @@ async function carregar(): Promise<QuadroCompleto> {
 
 type Controle = {
   sequencia: { current: number }
-  montado: { current: boolean }
   definir: Dispatch<SetStateAction<Estado>>
 }
 
 // Fora do componente: o setState só roda depois de um await, nunca no corpo de um efeito.
-async function atualizar({ sequencia, montado, definir }: Controle): Promise<void> {
+async function atualizar({ sequencia, definir }: Controle): Promise<void> {
   sequencia.current += 1
   const minha = sequencia.current
-  const vigente = () => montado.current && minha === sequencia.current
+  const vigente = () => minha === sequencia.current
   try {
     const quadro = await carregar()
     if (vigente()) {
@@ -75,19 +74,11 @@ async function atualizar({ sequencia, montado, definir }: Controle): Promise<voi
 export function useQuadro() {
   const [estado, definir] = useState<Estado>({ quadro: null, erro: false })
   const sequencia = useRef(0)
-  const montado = useRef(true)
 
-  const recarregar = useCallback(
-    () => atualizar({ sequencia, montado, definir }),
-    [],
-  )
+  const recarregar = useCallback(() => atualizar({ sequencia, definir }), [])
 
   useEffect(() => {
-    montado.current = true
-    void atualizar({ sequencia, montado, definir })
-    return () => {
-      montado.current = false
-    }
+    void atualizar({ sequencia, definir })
   }, [])
 
   return { quadro: estado.quadro, erro: estado.erro, recarregar }

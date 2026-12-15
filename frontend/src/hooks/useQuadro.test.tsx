@@ -172,21 +172,4 @@ describe('useQuadro', () => {
     expect(result.current.erro).toBe(false)
     expect(result.current.quadro?.bot[0].conversaId).toBe('nova')
   })
-
-  it('deveNaoAtualizarEstado_quandoDesmontarAntesDaResposta', async () => {
-    const liberar: Array<() => void> = []
-    const { mock } = fakeFetch({
-      'GET /api/conversas': () =>
-        new Promise((resolver) => liberar.push(() => resolver({ corpo: quadro() }))),
-    })
-    const { result, unmount } = renderHook(() => useQuadro())
-    unmount()
-
-    await act(async () => {
-      liberar[0]()
-    })
-
-    expect(mock).toHaveBeenCalledTimes(1)
-    expect(result.current.quadro).toBeNull()
-  })
 })
