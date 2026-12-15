@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import type {
-  CarrinhoDoCliente,
   MotivoChamado,
   PedidoResumo,
   StatusPedido,
@@ -10,7 +9,6 @@ import {
   formatarMoeda,
   iniciais,
   previaDaMensagem,
-  resumoCarrinho,
   seloDoPedido,
   tempoRelativo,
   textoMotivo,
@@ -55,21 +53,6 @@ describe('iniciais', () => {
     ['  carlos   eduardo ', 'CE'],
   ])('deveGerarIniciais_quandoNomeComUmDoisOuTresNomes (%j)', (nome, esperado) => {
     expect(iniciais(nome)).toBe(esperado)
-  })
-})
-
-function carrinho(quantidadeItens: number, total: number): CarrinhoDoCliente {
-  return { clienteId: 'c1', quantidadeItens, total, itens: [] }
-}
-
-describe('resumoCarrinho', () => {
-  it.each([
-    ['sem carrinho', undefined, 'carrinho vazio'],
-    ['zero itens', carrinho(0, 0), 'carrinho vazio'],
-    ['um item', carrinho(1, 129.9), '1 item · R$ 129,90'],
-    ['três itens', carrinho(3, 179.7), '3 itens · R$ 179,70'],
-  ])('deveResumirCarrinho_quandoVazioUmOuVariosItens (%s)', (_nome, entrada, esperado) => {
-    expect(resumoCarrinho(entrada)).toBe(esperado)
   })
 })
 

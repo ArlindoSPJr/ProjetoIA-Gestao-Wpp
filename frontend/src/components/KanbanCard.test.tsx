@@ -10,7 +10,6 @@ function cartao(sobrescritas: Partial<Parameters<typeof KanbanCard>[0]> = {}) {
       nome="Mariana Souza"
       telefone="+55 31 98842-1907"
       preview="Se levar 3 tem desconto?"
-      carrinho="3 itens · R$ 179,70"
       tempo="há 4 min"
       avatar={<Avatar tom="acento" iniciais="MS" />}
       {...sobrescritas}
@@ -25,7 +24,6 @@ describe('KanbanCard', () => {
     expect(screen.getByText('Mariana Souza')).toBeInTheDocument()
     expect(screen.getByText('+55 31 98842-1907')).toBeInTheDocument()
     expect(screen.getByText('Se levar 3 tem desconto?')).toBeInTheDocument()
-    expect(screen.getByText('3 itens · R$ 179,70')).toBeInTheDocument()
     expect(screen.getByText('há 4 min')).toBeInTheDocument()
     expect(screen.getByText('MS')).toBeInTheDocument()
   })
@@ -35,7 +33,6 @@ describe('KanbanCard', () => {
 
     expect(container.querySelector('p')).toBeNull()
     expect(screen.queryByText('há 4 min')).not.toBeInTheDocument()
-    expect(screen.getByText('3 itens · R$ 179,70')).toBeInTheDocument()
   })
 
   it('deveMarcarSelecionado_quandoSelecionadoVerdadeiro', () => {

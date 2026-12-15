@@ -24,21 +24,6 @@ export type QuadroResposta = {
   bot: Conversa[]
 }
 
-export type ItemCarrinho = {
-  varianteId: string
-  nome: string
-  precoUnitario: number
-  quantidade: number
-  subtotal: number
-}
-
-export type CarrinhoDoCliente = {
-  clienteId: string
-  quantidadeItens: number
-  total: number
-  itens: ItemCarrinho[]
-}
-
 export type StatusPedido =
   | 'AGUARDANDO_VALIDACAO'
   | 'AGUARDANDO_PAGAMENTO'

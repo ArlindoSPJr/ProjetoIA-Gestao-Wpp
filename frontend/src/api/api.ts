@@ -1,4 +1,4 @@
-import type { CarrinhoDoCliente, PedidoResumo, QuadroResposta } from './tipos'
+import type { PedidoResumo, QuadroResposta } from './tipos'
 
 export class ErroApi extends Error {
   readonly status: number
@@ -24,10 +24,6 @@ function consulta(chave: string, valores: string[]): string {
 
 export function buscarConversas(): Promise<QuadroResposta> {
   return obter<QuadroResposta>('/api/conversas')
-}
-
-export function buscarCarrinhos(clienteIds: string[]): Promise<CarrinhoDoCliente[]> {
-  return obter<CarrinhoDoCliente[]>(`/api/carrinhos?${consulta('clienteId', clienteIds)}`)
 }
 
 export function buscarPedidos(ids: string[]): Promise<PedidoResumo[]> {

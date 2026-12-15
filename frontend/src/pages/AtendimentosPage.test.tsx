@@ -1,7 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  carrinho,
   conversa,
   fakeFetch,
   instalarEventSourceFalso,
@@ -26,13 +25,6 @@ function rotasDoQuadro() {
         humano: [conversa({ conversaId: 'c2', clienteId: 'cli-2', nome: 'Carlos Lima', estado: 'HUMANO' })],
         bot: [conversa({ conversaId: 'c3', clienteId: 'cli-3', nome: 'Ana Prado', estado: 'BOT' })],
       }),
-    },
-    'GET /api/carrinhos': {
-      corpo: [
-        carrinho({ clienteId: 'cli-1' }),
-        carrinho({ clienteId: 'cli-2', quantidadeItens: 1, total: 50 }),
-        carrinho({ clienteId: 'cli-3', quantidadeItens: 0, total: 0, itens: [] }),
-      ],
     },
     'GET /api/pedidos': { corpo: [pedido({ id: 'ped-1', numero: 1042 })] },
   }
@@ -75,9 +67,9 @@ describe('AtendimentosPage', () => {
     expect(screen.queryByText(/Nenhuma conversa/)).not.toBeInTheDocument()
   })
 
-  it('deveMostrarMensagemDeErro_quandoCarrinhosFalha', async () => {
+  it('deveMostrarMensagemDeErro_quandoPedidosFalha', async () => {
     instalarEventSourceFalso()
-    const rotas = { ...rotasDoQuadro(), 'GET /api/carrinhos': { status: 500 } }
+    const rotas = { ...rotasDoQuadro(), 'GET /api/pedidos': { status: 500 } }
     fakeFetch(rotas)
 
     render(<AtendimentosPage />)
@@ -131,15 +123,31 @@ describe('AtendimentosPage', () => {
     await waitFor(() => expect(chamadas.filter((c) => c === '/api/conversas')).toHaveLength(2))
   })
 
-  it('deveMostrarCarrinhoEPedidoNoCard_quandoCardTemPedido', async () => {
+  it('deveMostrarPedidoSemCarrinhoNoCard_quandoCardTemPedido', async () => {
     instalarEventSourceFalso()
-    fakeFetch(rotasDoQuadro())
+    const { chamadas } = fakeFetch(rotasDoQuadro())
 
     render(<AtendimentosPage />)
 
     const espera = await screen.findByRole('region', { name: 'AGUARDANDO_HUMANO' })
     await within(espera).findByText('PEDIDO #1042 · AGUARDANDO_VALIDACAO')
-    expect(within(espera).getByText('2 itens · R$ 179,70')).toBeInTheDocument()
+    await screen.findByText('Ana Prado')
+    expect(screen.queryByText(/carrinho/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/R\$/)).not.toBeInTheDocument()
+    expect(chamadas.some((url) => url.startsWith('/api/carrinhos'))).toBe(false)
+  })
+
+  it('deveNaoChamarPedidos_quandoNenhumCardTemPedido', async () => {
+    instalarEventSourceFalso()
+    const { chamadas } = fakeFetch({
+      'GET /api/conversas': { corpo: quadro({ bot: [conversa({ estado: 'BOT', pedidoId: null })] }) },
+    })
+
+    render(<AtendimentosPage />)
+
+    await screen.findByText('Mariana Souza')
+    expect(chamadas).toEqual(['/api/conversas'])
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('deveAtualizarTempoRelativo_quandoPassaUmMinuto', async () => {
@@ -150,7 +158,6 @@ describe('AtendimentosPage', () => {
       'GET /api/conversas': {
         corpo: quadro({ humano: [conversa({ estado: 'HUMANO' })] }),
       },
-      'GET /api/carrinhos': { corpo: [carrinho()] },
     })
 
     render(<AtendimentosPage />)

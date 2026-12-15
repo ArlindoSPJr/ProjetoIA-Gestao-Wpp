@@ -2,7 +2,6 @@ import type { CartaoConversa } from '../hooks/useQuadro'
 import {
   iniciais,
   previaDaMensagem,
-  resumoCarrinho,
   seloDoPedido,
   tempoRelativo,
 } from '../dominio/formatacao'
@@ -26,7 +25,6 @@ function Cartao({ cartao, agora }: { cartao: CartaoConversa; agora: number }) {
       nome={cartao.nome}
       telefone={cartao.telefone}
       preview={previaDaMensagem(cartao.ultimaMensagem)}
-      carrinho={resumoCarrinho(cartao.carrinho)}
       tempo={cartao.ultimaMensagem ? tempoRelativo(cartao.ultimaMensagem.criadoEm, agora) : ''}
       avatar={<Avatar tom="acento" iniciais={iniciais(cartao.nome)} />}
       badge={selo && <Badge estado={selo.estado} label={selo.label} />}

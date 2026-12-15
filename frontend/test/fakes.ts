@@ -1,6 +1,5 @@
 import { vi } from 'vitest'
 import type {
-  CarrinhoDoCliente,
   Conversa,
   PedidoResumo,
   QuadroResposta,
@@ -52,24 +51,6 @@ export function conversa(sobrescritas: Partial<Conversa> = {}): Conversa {
       criadoEm: '2026-12-15T12:00:00Z',
     },
     pedidoId: null,
-    ...sobrescritas,
-  }
-}
-
-export function carrinho(sobrescritas: Partial<CarrinhoDoCliente> = {}): CarrinhoDoCliente {
-  return {
-    clienteId: 'cli-1',
-    quantidadeItens: 2,
-    total: 179.7,
-    itens: [
-      {
-        varianteId: 'var-1',
-        nome: 'Camiseta Polo Azul M',
-        precoUnitario: 89.85,
-        quantidade: 2,
-        subtotal: 179.7,
-      },
-    ],
     ...sobrescritas,
   }
 }

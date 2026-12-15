@@ -1,18 +1,15 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { carrinho, conversa, fakeFetch, pedido, quadro } from '../../test/fakes'
+import { conversa, fakeFetch, pedido, quadro } from '../../test/fakes'
 import type { Rota } from '../../test/fakes'
 import { useQuadro } from './useQuadro'
 
 describe('useQuadro', () => {
-  it('deveJuntarCarrinhoEPedido_quandoConversaTemPedidoId', async () => {
+  it('deveJuntarPedidoSemCarrinho_quandoConversaTemPedidoId', async () => {
     const comPedido = conversa({ conversaId: 'c1', clienteId: 'cli-1', pedidoId: 'ped-1' })
     const semPedido = conversa({ conversaId: 'c2', clienteId: 'cli-2', pedidoId: null })
     const { chamadas } = fakeFetch({
       'GET /api/conversas': { corpo: quadro({ aguardandoHumano: [comPedido], humano: [semPedido] }) },
-      'GET /api/carrinhos': {
-        corpo: [carrinho({ clienteId: 'cli-1' }), carrinho({ clienteId: 'cli-2', total: 10 })],
-      },
       'GET /api/pedidos': { corpo: [pedido({ id: 'ped-1' })] },
     })
 
@@ -20,17 +17,12 @@ describe('useQuadro', () => {
 
     await waitFor(() => expect(result.current.quadro).not.toBeNull())
     const { aguardandoHumano, humano, bot } = result.current.quadro!
-    expect(aguardandoHumano[0].carrinho?.clienteId).toBe('cli-1')
     expect(aguardandoHumano[0].pedido?.id).toBe('ped-1')
-    expect(humano[0].carrinho?.clienteId).toBe('cli-2')
     expect(humano[0].pedido).toBeUndefined()
     expect(bot).toEqual([])
     expect(result.current.erro).toBe(false)
-    expect(chamadas).toEqual([
-      '/api/conversas',
-      '/api/carrinhos?clienteId=cli-1&clienteId=cli-2',
-      '/api/pedidos?id=ped-1',
-    ])
+    // o quadro não busca carrinho: ele só vem no detalhe, de um cliente por vez
+    expect(chamadas).toEqual(['/api/conversas', '/api/pedidos?id=ped-1'])
   })
 
   it('deveDeduplicarPedidoIds_quandoDuasConversasTemOMesmoPedido', async () => {
@@ -43,7 +35,6 @@ describe('useQuadro', () => {
           ],
         }),
       },
-      'GET /api/carrinhos': { corpo: [] },
       'GET /api/pedidos': { corpo: [pedido({ id: 'ped-1' })] },
     })
 
@@ -57,36 +48,26 @@ describe('useQuadro', () => {
   it('deveNaoChamarPedidos_quandoNenhumaConversaTemPedidoId', async () => {
     const { chamadas } = fakeFetch({
       'GET /api/conversas': { corpo: quadro({ bot: [conversa({ pedidoId: null })] }) },
-      'GET /api/carrinhos': { corpo: [carrinho()] },
     })
 
     const { result } = renderHook(() => useQuadro())
 
     await waitFor(() => expect(result.current.quadro).not.toBeNull())
-    expect(chamadas.some((url) => url.startsWith('/api/pedidos'))).toBe(false)
+    // sem pedidoId não há o que buscar, e carrinho o quadro nunca busca
+    expect(chamadas).toEqual(['/api/conversas'])
     expect(result.current.erro).toBe(false)
   })
 
-  it('deveNaoChamarCarrinhos_quandoQuadroVazio', async () => {
-    const { chamadas } = fakeFetch({ 'GET /api/conversas': { corpo: quadro() } })
-
-    const { result } = renderHook(() => useQuadro())
-
-    await waitFor(() => expect(result.current.quadro).not.toBeNull())
-    expect(result.current.quadro).toEqual({ aguardandoHumano: [], humano: [], bot: [] })
-    expect(chamadas).toEqual(['/api/conversas'])
-  })
-
-  it('deveMostrarErroEManterQuadro_quandoCarrinhosFalha', async () => {
-    let carrinhosOk = true
+  it('deveMostrarErroEManterQuadro_quandoPedidosFalha', async () => {
+    let pedidosOk = true
     fakeFetch({
-      'GET /api/conversas': { corpo: quadro({ humano: [conversa()] }) },
-      'GET /api/carrinhos': () => (carrinhosOk ? { corpo: [carrinho()] } : { status: 500 }),
+      'GET /api/conversas': { corpo: quadro({ humano: [conversa({ pedidoId: 'ped-1' })] }) },
+      'GET /api/pedidos': () => (pedidosOk ? { corpo: [pedido({ id: 'ped-1' })] } : { status: 500 }),
     })
     const { result } = renderHook(() => useQuadro())
     await waitFor(() => expect(result.current.quadro).not.toBeNull())
     const anterior = result.current.quadro
-    carrinhosOk = false
+    pedidosOk = false
 
     await act(() => result.current.recarregar())
 
@@ -134,7 +115,6 @@ describe('useQuadro', () => {
           ? new Promise((resolver) => liberar.push(() => resolver({ corpo })))
           : { corpo }
       },
-      'GET /api/carrinhos': { corpo: [] },
     })
     const { result } = renderHook(() => useQuadro())
 
@@ -160,7 +140,6 @@ describe('useQuadro', () => {
           ? new Promise<Rota>((_, falha) => rejeitar.push(() => falha(new Error('rede fora'))))
           : { corpo: novo }
       },
-      'GET /api/carrinhos': { corpo: [] },
     })
     const { result } = renderHook(() => useQuadro())
 

@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { CartaoConversa } from '../hooks/useQuadro'
-import { carrinho, conversa, pedido } from '../../test/fakes'
+import { conversa, pedido } from '../../test/fakes'
 import { KanbanColumn } from './KanbanColumn'
 
 const AGORA = Date.parse('2026-12-15T12:04:00Z')
@@ -53,18 +53,6 @@ describe('KanbanColumn', () => {
     render(coluna([conversa()]))
 
     expect(screen.queryByText(/PEDIDO #/)).not.toBeInTheDocument()
-  })
-
-  it('deveMostrarResumoDoCarrinho_quandoCarrinhoNoResultado', () => {
-    render(coluna([{ ...conversa(), carrinho: carrinho() }]))
-
-    expect(screen.getByText('2 itens · R$ 179,70')).toBeInTheDocument()
-  })
-
-  it('deveMostrarCarrinhoVazio_quandoSemCarrinhoNoResultado', () => {
-    render(coluna([conversa()]))
-
-    expect(screen.getByText('carrinho vazio')).toBeInTheDocument()
   })
 
   it('devePrefixarBot_quandoUltimaMensagemEDoBot', () => {

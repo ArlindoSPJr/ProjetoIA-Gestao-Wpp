@@ -1,5 +1,4 @@
 import type {
-  CarrinhoDoCliente,
   MotivoChamado,
   PedidoResumo,
   UltimaMensagem,
@@ -38,12 +37,6 @@ export function iniciais(nome: string): string {
     .map((palavra) => palavra.charAt(0).toUpperCase())
     .join('')
   return letras || '?'
-}
-
-export function resumoCarrinho(carrinho?: CarrinhoDoCliente): string {
-  if (!carrinho || carrinho.quantidadeItens === 0) return 'carrinho vazio'
-  const itens = carrinho.quantidadeItens === 1 ? '1 item' : `${carrinho.quantidadeItens} itens`
-  return `${itens} · ${formatarMoeda(carrinho.total)}`
 }
 
 export function previaDaMensagem(mensagem: UltimaMensagem | null): string {
