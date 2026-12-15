@@ -1,7 +1,7 @@
-import { renderHook } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { instalarEventSourceFalso } from '../../test/fakes'
-import { useEventosPainel } from './useEventosPainel'
+import { ATRASO_REABERTURA_MS, useEventosPainel } from './useEventosPainel'
 
 let FakeEventSource: ReturnType<typeof instalarEventSourceFalso>
 
@@ -93,5 +93,104 @@ describe('useEventosPainel', () => {
     expect(FakeEventSource.instancias).toHaveLength(1)
     expect(primeiro).not.toHaveBeenCalled()
     expect(segundo).toHaveBeenCalledTimes(1)
+  })
+
+  describe('quando a conexão fecha de vez', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('deveReabrirConexao_quandoErroComConexaoFechada', () => {
+      const { aoReconectar, fonte } = montar()
+
+      fonte.falhar(true)
+      act(() => {
+        vi.advanceTimersByTime(ATRASO_REABERTURA_MS)
+      })
+      const nova = FakeEventSource.instancias[1]
+      nova.abrir()
+
+      expect(fonte.fechado).toBe(true)
+      expect(nova.url).toBe('/api/conversas/eventos')
+      expect(aoReconectar).toHaveBeenCalledTimes(1)
+    })
+
+    it('deveNaoReabrirAntesDoAtraso_quandoErroComConexaoFechada', () => {
+      const { fonte } = montar()
+
+      fonte.falhar(true)
+      act(() => {
+        vi.advanceTimersByTime(ATRASO_REABERTURA_MS - 1)
+      })
+
+      expect(FakeEventSource.instancias).toHaveLength(1)
+    })
+
+    it('deveContinuarTentando_quandoNovaConexaoTambemFechaDeVez', () => {
+      const { fonte } = montar()
+
+      fonte.falhar(true)
+      act(() => {
+        vi.advanceTimersByTime(ATRASO_REABERTURA_MS)
+      })
+      FakeEventSource.instancias[1].falhar(true)
+      act(() => {
+        vi.advanceTimersByTime(ATRASO_REABERTURA_MS)
+      })
+
+      expect(FakeEventSource.instancias).toHaveLength(3)
+    })
+
+    it('deveReligarOsEventos_quandoConexaoReaberta', () => {
+      const { aoEvento, fonte } = montar()
+
+      fonte.falhar(true)
+      act(() => {
+        vi.advanceTimersByTime(ATRASO_REABERTURA_MS)
+      })
+      FakeEventSource.instancias[1].emitir('NOVA_MENSAGEM')
+
+      expect(aoEvento).toHaveBeenCalledTimes(1)
+    })
+
+    it('deveManterConexao_quandoErroComReconexaoAutomatica', () => {
+      const { fonte } = montar()
+
+      fonte.falhar()
+      act(() => {
+        vi.advanceTimersByTime(ATRASO_REABERTURA_MS * 2)
+      })
+
+      expect(FakeEventSource.instancias).toHaveLength(1)
+      expect(fonte.fechado).toBe(false)
+    })
+
+    it('deveCancelarReaberturaPendente_quandoDesmontar', () => {
+      const { fonte, unmount } = montar()
+
+      fonte.falhar(true)
+      unmount()
+      act(() => {
+        vi.advanceTimersByTime(ATRASO_REABERTURA_MS * 2)
+      })
+
+      expect(FakeEventSource.instancias).toHaveLength(1)
+    })
+
+    it('deveFecharConexaoAtual_quandoDesmontarAposReabrir', () => {
+      const { fonte, unmount } = montar()
+
+      fonte.falhar(true)
+      act(() => {
+        vi.advanceTimersByTime(ATRASO_REABERTURA_MS)
+      })
+      unmount()
+
+      expect(FakeEventSource.instancias[1].fechado).toBe(true)
+    })
   })
 })

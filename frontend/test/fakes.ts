@@ -96,10 +96,14 @@ type Ouvinte = () => void
  * Instale com `instalarEventSourceFalso()`; o `unstubGlobals` do vitest restaura o global.
  */
 export class FakeEventSource {
+  static readonly CONNECTING = 0
+  static readonly OPEN = 1
+  static readonly CLOSED = 2
   static instancias: FakeEventSource[] = []
 
   readonly url: string
   fechado = false
+  readyState = FakeEventSource.CONNECTING
   private readonly ouvintes = new Map<string, Ouvinte[]>()
 
   constructor(url: string) {
@@ -116,15 +120,22 @@ export class FakeEventSource {
   }
 
   abrir() {
+    this.readyState = FakeEventSource.OPEN
     this.emitir('open')
   }
 
-  falhar() {
+  /**
+   * Erro de conexão. Por padrão age como o navegador que reconecta sozinho (CONNECTING);
+   * `definitiva` é o caso em que o servidor respondeu não-200 e a conexão fica CLOSED.
+   */
+  falhar(definitiva = false) {
+    this.readyState = definitiva ? FakeEventSource.CLOSED : FakeEventSource.CONNECTING
     this.emitir('error')
   }
 
   close() {
     this.fechado = true
+    this.readyState = FakeEventSource.CLOSED
   }
 }
 
