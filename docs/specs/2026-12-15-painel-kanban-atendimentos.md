@@ -1,6 +1,8 @@
 # Painel do atendente: kanban de atendimentos
 Status: aprovada (2026-12-15)
 Revisão aprovada pelo humano (2026-12-15, antes de qualquer worker): sem módulo `painel`; cada endpoint fica no módulo dono do dado (D09, D11) e o front compõe carrinho e pedido.
+Revisão aprovada pelo humano (2026-12-15, no PR #95): `typescript` 6.0.3 em vez de 7.0.2, porque o peer do `typescript-eslint@8.76.0` exige `<6.1.0`.
+Revisão aprovada pelo humano (2026-12-15, durante a #89): o card não mostra o carrinho; o carrinho de um cliente só é buscado ao clicar na conversa e aparece no painel lateral (RN04, RN04a, RN14, D11). Evita a URL com os ids de todos os clientes do quadro.
 
 ## Problema e objetivo
 Hoje o chamado é aberto e o atendente é avisado por SSE, mas não há tela: ninguém da loja vê as conversas, o carrinho ou o pedido do cliente, e nada tira a conversa de `AGUARDANDO_HUMANO`. Esta feature cria a primeira tela do **painel do atendente** (React), seguindo o protótipo do Doop (`E9toIgSaoG`, canvas `LbzmZ7XI1L`): um kanban com as conversas por estado (`AGUARDANDO_HUMANO`, `HUMANO`, `BOT`), um painel lateral com o chamado, o carrinho e o pedido, e a ação **assumir**. O bot fica calado enquanto um atendente cuida da conversa, e o pedido ganha um número sequencial por empresa.
@@ -26,7 +28,7 @@ Vocabulário: ver `GLOSSARY.md` (Conversa, Chamado, Assumir, Painel do atendente
 ```mermaid
 flowchart TD
     A[Abrir /atendimentos] --> B[GET /api/conversas]
-    B -- 200 --> B2[Em paralelo: GET /api/carrinhos?clienteId=...<br/>e GET /api/pedidos?id=... só se houver pedidoId]
+    B -- 200 --> B2[GET /api/pedidos?id=... só se houver pedidoId]
     B2 -- 200 --> C[Renderiza 3 colunas<br/>coluna vazia mostra texto]
     B -- erro --> E[Mensagem de erro na tela<br/>quadro anterior mantido]
     B2 -- erro --> E
@@ -37,7 +39,7 @@ flowchart TD
     R -- reabriu --> B
     T[Timer de 1 min] --> H[Recalcula 'há X min']
     C -- clique num card --> D
-    D -- 200 --> D2[GET /api/carrinhos?clienteId=...<br/>e GET /api/pedidos?id=... se houver pedidoId]
+    D -- 200 --> D2[Em paralelo: GET /api/carrinhos?clienteId=id do cliente<br/>e GET /api/pedidos?id=... se houver pedidoId]
     D2 --> P[Painel lateral]
     D -- 404 --> F[Fecha o painel e recarrega o quadro]
 ```
@@ -115,11 +117,10 @@ classDiagram
         +resumos(empresaId, ids) Map~UUID, ClienteResumo~
     }
     class CarrinhoController {
-        +doClientes(clienteIds) List~CarrinhoDoClienteResponse~
+        +doCliente(clienteId) CarrinhoDoClienteResponse
     }
     class CarrinhoService {
-        ~ver(empresaId, clienteId) CarrinhoResumo
-        +abertos(empresaId, clienteIds) Map~UUID, CarrinhoResumo~
+        +ver(empresaId, clienteId) CarrinhoResumo
     }
     class PedidoController {
         +porIds(ids) List~PedidoResumo~
@@ -144,7 +145,7 @@ classDiagram
     class AtendimentosPage
     class useQuadro { +quadro +erro +recarregar() }
     class useEventosPainel { +onEvento(callback) }
-    class api { +buscarConversas() +buscarConversa(id) +buscarCarrinhos(clienteIds) +buscarPedidos(ids) +assumir(id) }
+    class api { +buscarConversas() +buscarConversa(id) +buscarCarrinho(clienteId) +buscarPedidos(ids) +assumir(id) }
     class Sidebar
     class NavItem
     class PageHeader
@@ -180,11 +181,15 @@ sequenceDiagram
     CS->>CL: resumos(empresaId, clienteIds)
     CS-->>C: 3 colunas ordenadas (nome de exibição, última mensagem, clienteId, pedidoId)
     C-->>UI: 200
+    UI->>PC: GET /api/pedidos?id=... (só se houver pedidoId)
+    PC-->>UI: 200 (número, status, formas)
+    UI->>C: clique no card: GET /api/conversas/{id}
+    C-->>UI: 200 (detalhe)
     par em paralelo
-        UI->>CC: GET /api/carrinhos?clienteId=...
-        CC-->>UI: 200 (itens, quantidade, total por cliente)
+        UI->>CC: GET /api/carrinhos?clienteId={clienteId}
+        CC-->>UI: 200 (itens, quantidade, total do cliente)
     and
-        UI->>PC: GET /api/pedidos?id=...
+        UI->>PC: GET /api/pedidos?id={pedidoId}
         PC-->>UI: 200 (número, status, formas)
     end
     UI->>C: POST /api/conversas/{id}/assumir
@@ -204,17 +209,17 @@ sequenceDiagram
 | `conversa/*Response` | Records do contrato JSON do quadro e do detalhe. | web | novas |
 | `conversa/ConversaService` | Ganha `quadro` (colunas, filtro de 24h, ordem, nome de exibição pelos `resumos` do `ClienteService`), `detalhe` e `assumir`; `chamarAtendente` ignora `HUMANO`; `NOVA_MENSAGEM` em todo estado. | domínio (API) | alterada |
 | `conversa/Quadro`, `ConversaNoQuadro`, `ConversaDetalhe`, `UltimaMensagem` | Visões públicas da conversa (sem entidade). | domínio (API) | novas |
-| `carrinho/CarrinhoController` | `GET /api/carrinhos?clienteId=...`: o carrinho `ABERTO` de cada cliente pedido, na empresa atual. | web | nova |
+| `carrinho/CarrinhoController` | `GET /api/carrinhos?clienteId=<id>`: o carrinho `ABERTO` de um cliente, na empresa atual (usa `CarrinhoService.ver`). | web | nova |
 | `pedido/PedidoController` | `GET /api/pedidos?id=...`: os pedidos pedidos que são da empresa atual. | web | nova |
 | `conversa/ConversaNaoEncontradaException`, `ConversaNaoAguardaAtendenteException` | Recusas do assumir; implementam `ErroDeNegocio`. | domínio (API) | novas |
 | `conversa/AutorMensagem` | Passa a ser `public` (vai na `UltimaMensagem`). | domínio (API) | alterada |
 | `conversa/TipoEventoAtendimento` | Ganha `CONVERSA_ASSUMIDA`. | domínio (API) | alterada |
 | `cliente/ClienteService`, `ClienteResumo` | `resumos(empresaId, ids)` em lote; o resumo ganha `nome` e `nomePerfil`. | domínio (API) | alterada |
-| `carrinho/CarrinhoService` | `ver` passa a receber `empresaId` (RN16 da spec anterior); `abertos(empresaId, clienteIds)` em lote. | domínio (API) | alterada |
+| `carrinho/CarrinhoService` | `ver` passa a receber `empresaId` (RN16 da spec anterior) e é o que o controller usa; sem método em lote. | domínio (API) | alterada |
 | `pedido/PedidoService`, `PedidoResumo` | `resumos(empresaId, ids)` em lote; o resumo ganha `numero`; `finalizar` grava o número. | domínio (API) | alterada |
 | `atendimento/AtendimentoService` | Em `HUMANO`, não chama o agente nem grava resposta. | aplicação | alterada |
 | `simulador/SimuladorController` e `index.html` | Perdem os endpoints `/atendimento/*`; a página ignora resposta com texto nulo. | web | alterada |
-| `frontend/` (Vite + React + TS) | Página Atendimentos, componentes do protótipo, `tokens.css`, cliente da API e do SSE; junta conversas, carrinhos e pedidos para o card e o detalhe. | front | nova |
+| `frontend/` (Vite + React + TS) | Página Atendimentos, componentes do protótipo, `tokens.css`, cliente da API e do SSE; junta conversas e pedidos no card; no detalhe, junta a conversa, o carrinho do cliente e o pedido. | front | nova |
 
 ### Patterns
 Nenhum: solução simples atende. Cada controller chama só o serviço do seu módulo; o `ConversaService` usa a API pública do `ClienteService` para o nome; o front junta as três respostas pelos ids (`clienteId`, `pedidoId`); o assumir é um `UPDATE` condicional (o mesmo jeito de garantir atomicidade usado em `baixarEstoque`).
@@ -225,7 +230,7 @@ Nenhuma no `pom.xml`. No `frontend/package.json`, todas com versão fixa e `pack
 | Pacote (nome exato) | Versão | Para que serve aqui | Existe no registro? | Publisher | Alternativa sem dependência |
 |---|---|---|---|---|---|
 | `react`, `react-dom` | 19.3.1 | UI (ADR 0007) | sim | Meta (facebook/react) | página estática (rejeitada no ADR 0007) |
-| `typescript` | 7.0.2 | tipagem | sim | Microsoft | JS puro (rejeitado no grill) |
+| `typescript` | 6.0.3 | tipagem | sim | Microsoft | JS puro (rejeitado no grill) |
 | `@types/react`, `@types/react-dom` | 19.3.4 / 19.3.0 | tipos do React | sim | DefinitelyTyped | nenhuma |
 | `vite` | 8.4.4 | dev server com proxy e build | sim | vitejs | nenhuma razoável |
 | `@vitejs/plugin-react` | 6.3.1 | JSX/Fast Refresh no Vite | sim | vitejs | nenhuma |
@@ -256,29 +261,29 @@ Nenhuma no `pom.xml`. No `frontend/package.json`, todas com versão fixa e `pack
 | D08 | Tempo real | eventos com payload completo; aviso + GET | SSE só avisa, a tela recarrega pelo `GET` | fonte da verdade única (RN11 da spec anterior) | sim |
 | D09 | Onde fica a API | `simulador`; módulo `painel`; cada endpoint no módulo dono do dado | cada endpoint no módulo dono do dado: `conversa` (`/api/conversas`, `/api/chamados`, SSE com o `CanalAtendimento`), `carrinho` (`/api/carrinhos`), `pedido` (`/api/pedidos`); a empresa vem do `EmpresaAtual` (módulo `empresa`), ainda de `simulador.phone-number-id` até o login | decisão do humano na revisão: um módulo `painel` viraria agregador dependente de todos; o painel não é parte do simulador | sim |
 | D10 | Número do pedido | 8 primeiros caracteres do UUID; sequencial por empresa | sequencial por empresa, contador próprio (`UPDATE ... RETURNING`), buracos aceitos, reset não zera | número falável; nunca aponta para dois pedidos | caro (migration) |
-| D11 | Composição do quadro e do detalhe | consulta SQL única cruzando módulos; serviço agregador no backend; cada módulo devolve o seu dado e o front junta | `conversa` devolve as conversas com nome de exibição (usa `ClienteService.resumos`), `clienteId` e `pedidoId`; o front busca carrinhos e pedidos em lote (uma chamada por módulo) e junta pelos ids | cada módulo expõe só o próprio dado, sem N+1; `conversa` só ganha a dependência de `cliente` (e de `empresa`) | sim |
+| D11 | Composição do quadro e do detalhe | consulta SQL única cruzando módulos; serviço agregador no backend; cada módulo devolve o seu dado e o front junta | `conversa` devolve as conversas com nome de exibição (usa `ClienteService.resumos`), `clienteId` e `pedidoId`; o front busca os pedidos do quadro em lote e junta pelo id; o carrinho só é buscado no detalhe, de um cliente por vez (revisão do humano: o card não mostra carrinho) | cada módulo expõe só o próprio dado, sem N+1; `conversa` só ganha a dependência de `cliente` (e de `empresa`) | sim |
 | D12 | Teste existente `deveRetornarBotSemEvento_quandoConversaEstaEmBot` | manter; substituir | substituído por `devePublicarNovaMensagemSemChamado_quandoConversaEstaEmBot` | o comportamento que ele protege mudou por decisão do humano (Q18 do grill) | sim |
 
 ## Regras de negócio
 - **RN01 – Colunas do quadro.** O quadro mostra as conversas da empresa em três colunas: `AGUARDANDO_HUMANO` (todas), `HUMANO` (todas) e `BOT` (só com `ultima_mensagem_cliente_em` ≥ agora − 24h; o limite exato entra). `ENCERRADA` nunca aparece. Todas as colunas trazem todos os cards (sem corte).
 - **RN02 – Ordem.** `AGUARDANDO_HUMANO`: chamado aberto mais antigo primeiro. `HUMANO` e `BOT`: última mensagem (de qualquer autor) mais recente primeiro.
 - **RN03 – Nome de exibição.** `nome` do cliente; sem ele, `nome_perfil` do WhatsApp; sem os dois, o telefone.
-- **RN04 – Card.** O `GET /api/conversas` traz, por conversa: `conversaId`, `estado`, `clienteId`, nome de exibição, telefone, última mensagem da conversa (texto, autor `CLIENTE`/`BOT`/`ATENDENTE`, data; nula se a conversa não tem mensagem) e `pedidoId` (RN05). O card mostra também o resumo do carrinho `ABERTO`, vindo do `GET /api/carrinhos` (quantidade de itens = soma das quantidades; total), e o pedido (número e status), vindo do `GET /api/pedidos`.
-- **RN04a – Carrinhos em lote.** `GET /api/carrinhos?clienteId=<id>&clienteId=<id>...` devolve uma entrada por cliente pedido: `clienteId`, quantidade de itens, total e itens (nome completo da variante, quantidade, preço unitário, subtotal). Cliente sem carrinho `ABERTO` na empresa atual (inclusive cliente de outra empresa) → 0 itens, total 0, itens vazios.
+- **RN04 – Card.** O `GET /api/conversas` traz, por conversa: `conversaId`, `estado`, `clienteId`, nome de exibição, telefone, última mensagem da conversa (texto, autor `CLIENTE`/`BOT`/`ATENDENTE`, data; nula se a conversa não tem mensagem) e `pedidoId` (RN05). O card mostra também o pedido (número e status), vindo do `GET /api/pedidos`. O card **não** mostra o carrinho: ele só aparece no painel lateral (RN06).
+- **RN04a – Carrinho do cliente.** `GET /api/carrinhos?clienteId=<id>` (um cliente) devolve `clienteId`, quantidade de itens (soma das quantidades), total e itens (nome completo da variante, quantidade, preço unitário, subtotal). Cliente sem carrinho `ABERTO` na empresa atual (inclusive cliente de outra empresa) → 0 itens, total 0, itens vazios. `clienteId` ausente ou malformado → 400. O front só chama ao abrir o detalhe.
 - **RN04b – Pedidos em lote.** `GET /api/pedidos?id=<id>&id=<id>...` devolve os pedidos pedidos que são da empresa atual (`PedidoResumo`: id, número, status, forma de entrega, forma de pagamento); id de outra empresa ou inexistente fica de fora, sem erro. O front só chama quando há algum `pedidoId`.
 - **RN05 – Pedido da conversa.** É o `pedidoId` do chamado mais recente da conversa, `ABERTO` ou `ATENDIDO`; sem chamado ou sem pedido, nulo.
-- **RN06 – Detalhe.** O `GET /api/conversas/{conversaId}` traz tudo da conversa no card, mais: motivos do chamado (em ordem), data do chamado (`ABERTO` ou o mais recente `ATENDIDO`; nulo sem chamado) e a última mensagem **do cliente**. O painel lateral mostra também os itens do carrinho (RN04a) e o pedido com número, status, forma de entrega e forma de pagamento (RN04b).
+- **RN06 – Detalhe.** O `GET /api/conversas/{conversaId}` traz tudo da conversa no card, mais: motivos do chamado (em ordem), data do chamado (`ABERTO` ou o mais recente `ATENDIDO`; nulo sem chamado) e a última mensagem **do cliente**. O painel lateral busca e mostra também os itens do carrinho do cliente (RN04a) e o pedido com número, status, forma de entrega e forma de pagamento (RN04b).
 - **RN07 – Assumir.** Só de `AGUARDANDO_HUMANO`. Numa transação: `UPDATE` condicional da conversa para `HUMANO` (`WHERE estado = 'AGUARDANDO_HUMANO'` e empresa), chamado `ABERTO` da conversa para `ATENDIDO`, publica `CONVERSA_ASSUMIDA` (com `chamadoId`). Conversa inexistente ou de outra empresa: `ConversaNaoEncontradaException` → 404. Existe mas o `UPDATE` não afetou linha (outro estado, ou outro clique venceu): `ConversaNaoAguardaAtendenteException` → 409 com "Esta conversa não está aguardando atendente". Em erro, nada muda e nenhum evento sai.
 - **RN08 – `chamarAtendente` em `HUMANO`.** Não muda o estado, não abre nem atualiza chamado, não publica evento.
 - **RN09 – Bot calado em `HUMANO`.** O `AtendimentoService` grava a mensagem do cliente, não chama o agente, não grava resposta e devolve `AgenteResponse(texto nulo, iterações vazias, fallback falso)`. A página do simulador não desenha bolha para texto nulo. `AGUARDANDO_HUMANO` continua com a resposta fixa.
 - **RN10 – Eventos.** `NOVA_MENSAGEM` sai a cada mensagem do cliente, em qualquer estado (`chamadoId` nulo sem chamado aberto). `CONVERSA_ASSUMIDA` sai no assumir. Todos depois do commit, só aos inscritos da empresa, melhor esforço (RN11 da spec 2026-12-10, sem mudança).
 - **RN11 – Número do pedido.** Sequencial por empresa, começa em 1, único na empresa (`UNIQUE (empresa_id, numero)`), gerado no `finalizar` por um contador por empresa incrementado atomicamente. Rollback depois de gerar deixa buraco (aceito). O reset da demo apaga pedidos mas não o contador. Na migration, os pedidos existentes recebem número por empresa, na ordem de `criado_em` (desempate por `id`), e o contador começa no maior.
-- **RN12 – Isolamento por empresa.** A empresa de todo endpoint novo vem do `EmpresaAtual` (nesta fatia, `simulador.phone-number-id`; nunca do cliente HTTP). Toda leitura nova (`quadro`, `detalhe`, `resumos` de cliente e de pedido, `abertos`) e o `assumir` filtram por `empresaId`. `CarrinhoService.ver` passa a receber `empresaId` e devolve vazio para carrinho de outra empresa.
-- **RN13 – Endpoints.** Módulo `conversa`: `GET /api/conversas` → `{aguardandoHumano: [], humano: [], bot: []}`; `GET /api/conversas/{conversaId}` → detalhe ou 404; `POST /api/conversas/{conversaId}/assumir` → 204, 404 ou 409; `GET /api/conversas/eventos` (`text/event-stream`); `GET /api/chamados` (o antigo `/api/simulador/atendimento/chamados`, mesmo corpo). Módulo `carrinho`: `GET /api/carrinhos?clienteId=...` (RN04a). Módulo `pedido`: `GET /api/pedidos?id=...` (RN04b). Erros com corpo `{"erro": "..."}`. Id malformado (no caminho ou no parâmetro) → 400. Os endpoints `/api/simulador/atendimento/*` deixam de existir.
+- **RN12 – Isolamento por empresa.** A empresa de todo endpoint novo vem do `EmpresaAtual` (nesta fatia, `simulador.phone-number-id`; nunca do cliente HTTP). Toda leitura nova (`quadro`, `detalhe`, `resumos` de cliente e de pedido, carrinho do cliente) e o `assumir` filtram por `empresaId`. `CarrinhoService.ver` passa a receber `empresaId` e devolve vazio para carrinho de outra empresa.
+- **RN13 – Endpoints.** Módulo `conversa`: `GET /api/conversas` → `{aguardandoHumano: [], humano: [], bot: []}`; `GET /api/conversas/{conversaId}` → detalhe ou 404; `POST /api/conversas/{conversaId}/assumir` → 204, 404 ou 409; `GET /api/conversas/eventos` (`text/event-stream`); `GET /api/chamados` (o antigo `/api/simulador/atendimento/chamados`, mesmo corpo). Módulo `carrinho`: `GET /api/carrinhos?clienteId=<id>` (RN04a). Módulo `pedido`: `GET /api/pedidos?id=...` (RN04b). Erros com corpo `{"erro": "..."}`. Id malformado (no caminho ou no parâmetro) → 400. Os endpoints `/api/simulador/atendimento/*` deixam de existir.
 - **RN14 – Comportamento da tela.**
   - Qualquer evento SSE recarrega o quadro e, se houver detalhe aberto, o detalhe; ao reabrir a conexão depois de queda, recarrega o quadro.
   - Coluna vazia mostra "Nenhuma conversa aguardando" / "Nenhuma conversa com atendente" / "Nenhuma conversa com o bot nas últimas 24h".
-  - O quadro carrega `GET /api/conversas` e depois, em paralelo, `GET /api/carrinhos` (clientes do quadro) e `GET /api/pedidos` (só se houver `pedidoId`); o detalhe faz o mesmo para uma conversa.
+  - O quadro carrega `GET /api/conversas` e depois `GET /api/pedidos` (só se houver `pedidoId`); não chama `GET /api/carrinhos`. O detalhe carrega `GET /api/conversas/{id}` e depois, em paralelo, `GET /api/carrinhos?clienteId=` do cliente e `GET /api/pedidos` (só se houver `pedidoId`).
   - Falha em qualquer dessas chamadas mostra "Não foi possível carregar os atendimentos." e mantém o último quadro.
   - "Assumir atendimento" só aparece no detalhe em `AGUARDANDO_HUMANO`; em 409 mostra a mensagem do `erro` e recarrega; em 404 fecha o painel e recarrega.
   - Tempo relativo, recalculado a cada minuto: < 1 min "agora"; < 60 min "há N min"; < 24 h "há N h"; senão "há N d".
@@ -304,12 +309,12 @@ Nenhuma no `pom.xml`. No `frontend/package.json`, todas com versão fixa e `pack
 - **CA11:** Dada uma conversa em `BOT`, quando o cliente escreve, então `NOVA_MENSAGEM` é publicado com `chamadoId` nulo.
 - **CA12:** Dados pedidos finalizados em duas empresas, então cada empresa numera a partir de 1 sem repetir; depois do reset da demo, o próximo pedido continua a sequência; pedidos existentes antes da migration recebem números pela ordem de criação.
 - **CA13:** `CarrinhoService.ver(empresaId, clienteId)` devolve vazio quando o carrinho `ABERTO` do cliente não é da empresa informada.
-- **CA14:** Na tela, os cards aparecem na coluna certa com o carrinho e o pedido vindos das chamadas em lote, coluna vazia mostra o texto da RN14 e falha de qualquer chamada mostra a mensagem de erro.
-- **CA15:** Na tela, clicar num card abre o painel com o detalhe, os itens do carrinho e o pedido com formas; "Assumir atendimento" só aparece em `AGUARDANDO_HUMANO`, chama o `POST` e recarrega; em 409 mostra a mensagem do `erro`.
+- **CA14:** Na tela, os cards aparecem na coluna certa com o pedido vindo da chamada em lote e sem carrinho (o quadro não chama `GET /api/carrinhos`), coluna vazia mostra o texto da RN14 e falha de qualquer chamada mostra a mensagem de erro.
+- **CA15:** Na tela, clicar num card abre o painel com o detalhe, os itens do carrinho (buscado nesse clique) e o pedido com formas; "Assumir atendimento" só aparece em `AGUARDANDO_HUMANO`, chama o `POST` e recarrega; em 409 mostra a mensagem do `erro`.
 - **CA16:** Na tela, um evento SSE recarrega o quadro (e o detalhe aberto); a reabertura da conexão recarrega o quadro.
 - **CA17:** O tempo relativo segue as faixas da RN14 e é recalculado a cada minuto; última mensagem do bot tem o prefixo "Bot: "; motivos aparecem traduzidos.
 - **CA18:** O CI roda o job `frontend` (lint, testes com cobertura ≥ 80%, build), o Dependabot cobre `/frontend`, e o CLAUDE.md tem as dependências novas dos módulos, os endpoints novos em cada módulo, os comandos do front e a RN17.
-- **CA19:** Dados clientes com carrinho `ABERTO` na empresa, sem carrinho e de outra empresa, quando `GET /api/carrinhos` é pedido com os três, então o primeiro vem com a soma das quantidades, o total e os itens com subtotal, e os outros dois com 0 itens, total 0 e itens vazios.
+- **CA19:** Dados clientes com carrinho `ABERTO` na empresa, sem carrinho e de outra empresa, quando `GET /api/carrinhos?clienteId=` é pedido para cada um, então o primeiro vem com a soma das quantidades, o total e os itens com subtotal, e os outros dois com 0 itens, total 0 e itens vazios; `clienteId=abc` → 400.
 - **CA20:** Dados pedidos da empresa e de outra empresa, quando `GET /api/pedidos` é pedido com os ids, então só os da empresa vêm, com número, status e formas; id malformado → 400.
 
 ## Matriz de testes
@@ -324,7 +329,7 @@ Seams: **S1** API HTTP com banco real, um IT por módulo: `ConversaApiIT` (`/api
 | T05 | CA03, RN02 | S1: ordem de `HUMANO`/`BOT` | decisão | duas conversas em `BOT` → a de mensagem mais recente primeiro | integração |
 | T06 | CA04, RN03 | S1: nome de exibição | partição | com `nome`; só `nome_perfil`; nenhum → nome; nome_perfil; telefone | integração |
 | T07 | CA04, RN04 | S1: última mensagem e autor | partição | última msg do bot → texto e autor `BOT`; conversa sem mensagem → `ultimaMensagem` nula | integração |
-| T08 | CA19, RN04a, RN12 | S1 (`CarrinhoApiIT`): carrinhos em lote | partição | cliente com carrinho 2× e 1× → 3 itens, total e itens com subtotal; cliente sem carrinho → 0, 0, vazio; cliente de outra empresa com carrinho → 0, 0, vazio | integração |
+| T08 | CA19, RN04a, RN12, RN13 | S1 (`CarrinhoApiIT`): carrinho do cliente | partição + erro | cliente com carrinho 2× e 1× → 3 itens, total e itens com subtotal; cliente sem carrinho → 0, 0, vazio; cliente de outra empresa com carrinho → 0, 0, vazio; `clienteId=abc` → 400 | integração |
 | T09 | CA04, RN05 | S1 (`ConversaApiIT`): `pedidoId` no quadro | partição | conversa com pedido em chamado → `pedidoId` do chamado mais recente; sem pedido → nulo | integração |
 | T10 | CA05, RN06 | S1 (`ConversaApiIT`): detalhe em `AGUARDANDO_HUMANO` com pedido | partição | → motivos em ordem, data do chamado, última msg do cliente (não a do bot), `pedidoId` | integração |
 | T11 | CA05, RN06 | S1 (`ConversaApiIT`): detalhe em `BOT` | partição | → motivos vazios, data do chamado nula, `pedidoId` nulo | integração |
@@ -343,14 +348,14 @@ Seams: **S1** API HTTP com banco real, um IT por módulo: `ConversaApiIT` (`/api
 | T24 | CA12, RN11 | S4: reset não zera o contador | estado | 2 pedidos, `reiniciarDemo`, novo pedido → número 3 | integração |
 | T25 | CA12, RN11 | S4: backfill da migration | partição | pedidos inseridos antes da V9 (via `PedidoSchemaIT`/Flyway target V8) → numerados por `criado_em` por empresa; contador = maior | integração |
 | T26 | CA14, RN01, RN14 | S5: quadro carregado | partição | resposta com 1 card por coluna → cada card na coluna certa; coluna vazia → texto da RN14 | unit (componente) |
-| T27 | CA14, RN14 | S5: falha ao carregar | erro | `GET /api/conversas` rejeita/500 → "Não foi possível carregar os atendimentos."; conversas ok e `GET /api/carrinhos` 500 → mesma mensagem | unit (componente) |
-| T28 | CA15, RN14 | S5: abrir detalhe e assumir | decisão | clique no card `AGUARDANDO_HUMANO` → painel com itens do carrinho, pedido com formas e botão; clique → `POST` e recarga; card `HUMANO` → sem botão | unit (componente) |
+| T27 | CA14, RN14 | S5: falha ao carregar | erro | `GET /api/conversas` rejeita/500 → "Não foi possível carregar os atendimentos."; conversas ok e `GET /api/pedidos` 500 → mesma mensagem | unit (componente) |
+| T28 | CA15, RN14 | S5: abrir detalhe e assumir | decisão | clique no card `AGUARDANDO_HUMANO` → `GET /api/carrinhos?clienteId=` do cliente e painel com itens do carrinho, pedido com formas e botão; clique → `POST` e recarga; card `HUMANO` → sem botão | unit (componente) |
 | T29 | CA15, RN14 | S5: assumir com 409 e 404 | erro | `POST` → 409 → mostra o `erro`; → 404 → painel fecha e quadro recarrega | unit (componente) |
 | T30 | CA16, RN14 | S5: evento SSE e reconexão | decisão | `EventSource` falso emite mensagem → novo `GET` do quadro (e do detalhe aberto); `error` seguido de `open` → novo `GET` | unit (componente) |
 | T31 | CA17, RN14 | S5: tempo relativo | limite | 30 s, 1 min, 59 min, 60 min, 23 h, 24 h → "agora", "há 1 min", "há 59 min", "há 1 h", "há 23 h", "há 1 d"; avanço do relógio falso em 1 min re-renderiza | unit |
 | T32 | CA17, RN04, RN14 | S5: textos do card e do detalhe | partição | última msg com autor `BOT` → prefixo "Bot: "; motivos → textos traduzidos | unit (componente) |
 | T33 | CA20, RN04b, RN12, RN13 | S1 (`PedidoApiIT`): pedidos em lote | partição + erro | id de pedido da empresa e id de pedido de outra empresa → só o da empresa, com número, status e formas; `id=abc` → 400 | integração |
-| T34 | CA14, RN04, RN14 | S5: junção do card | decisão | quadro com um card com `pedidoId` e outro sem → card mostra quantidade e total do `GET /api/carrinhos` e número/status do `GET /api/pedidos`; quadro sem nenhum `pedidoId` → `GET /api/pedidos` não é chamado | unit (componente) |
+| T34 | CA14, RN04, RN14 | S5: junção do card | decisão | quadro com um card com `pedidoId` e outro sem → card mostra número/status do `GET /api/pedidos` e nenhum dado de carrinho, e `GET /api/carrinhos` não é chamado; quadro sem nenhum `pedidoId` → `GET /api/pedidos` não é chamado | unit (componente) |
 
 ## Casos de borda e erros
 - **Vazio:** empresa sem conversas → três listas vazias (T26 cobre na tela); conversa sem mensagem (T07); cliente sem carrinho (T08); conversa sem chamado (T11).
@@ -367,7 +372,7 @@ Seams: **S1** API HTTP com banco real, um IT por módulo: `ConversaApiIT` (`/api
 - **Comportamento existente:** cliente em `HUMANO` deixa de receber resposta; `NOVA_MENSAGEM` passa a sair também em `BOT` (mais eventos no SSE).
 - **Modulith:** nenhum módulo novo; `conversa` passa a depender de `cliente` e `empresa`, `carrinho` e `pedido` de `empresa` (sem ciclo: `empresa` e `cliente` não dependem de ninguém); `conversa`, `carrinho` e `pedido` ganham controllers REST; `simulador` perde o `CanalAtendimento`; `components.puml` regenerado.
 - **Segurança:** sem autenticação (como o simulador), aceito só na demo; o login é a próxima feature do painel.
-- **Performance:** o quadro faz até 3 requisições HTTP (conversas; carrinhos e pedidos em paralelo), cada uma com uma consulta por módulo, sem N+1; coluna `BOT` limitada a 24h.
+- **Performance:** o quadro faz até 2 requisições HTTP (conversas; pedidos), e o detalhe até 3 (conversa; carrinho e pedido em paralelo), cada uma com uma consulta por módulo, sem N+1; coluna `BOT` limitada a 24h.
 - **CI:** job novo `frontend` (Node 22); Dependabot com `npm`.
 - **Dados existentes:** pedidos atuais recebem número no backfill.
 
