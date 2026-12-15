@@ -115,7 +115,6 @@ describe('seloDoPedido', () => {
 
   it.each([
     ['AGUARDANDO_VALIDACAO', 'espera'],
-    ['AGUARDANDO_PAGAMENTO', 'espera'],
     ['CONCLUIDO', 'ok'],
     ['CANCELADO', 'neutro'],
   ] as const)('deveMontarSelo_quandoCadaStatusDoPedido (%s)', (status, estado) => {

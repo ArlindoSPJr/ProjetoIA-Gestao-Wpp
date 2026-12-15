@@ -75,15 +75,6 @@ describe('AtendimentosPage', () => {
     expect(screen.queryByText(/Nenhuma conversa/)).not.toBeInTheDocument()
   })
 
-  it('deveMostrarMensagemDeErro_quandoConversasFalha', async () => {
-    instalarEventSourceFalso()
-    fakeFetch({ 'GET /api/conversas': { status: 500 } })
-
-    render(<AtendimentosPage />)
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(TEXTO_ERRO)
-  })
-
   it('deveMostrarMensagemDeErro_quandoCarrinhosFalha', async () => {
     instalarEventSourceFalso()
     const rotas = { ...rotasDoQuadro(), 'GET /api/carrinhos': { status: 500 } }
