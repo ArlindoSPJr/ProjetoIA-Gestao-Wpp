@@ -51,9 +51,10 @@ final class BancoDeConversa {
                 "INSERT INTO forma_pagamento (empresa_id, nome) VALUES (?, ?) RETURNING id",
                 UUID.class, empresa, "pagamento-" + UUID.randomUUID());
         return jdbc.queryForObject("""
-                INSERT INTO pedido (empresa_id, cliente_id, carrinho_id, forma_entrega_id, forma_pagamento_id, status)
-                VALUES (?, ?, ?, ?, ?, 'AGUARDANDO_VALIDACAO') RETURNING id
-                """, UUID.class, empresa, cliente, carrinho, entrega, pagamento);
+                INSERT INTO pedido (empresa_id, cliente_id, carrinho_id, forma_entrega_id, forma_pagamento_id, status,
+                                    numero)
+                VALUES (?, ?, ?, ?, ?, 'AGUARDANDO_VALIDACAO', (SELECT coalesce(max(numero), 0) + 1 FROM pedido WHERE empresa_id = ?)) RETURNING id
+                """, UUID.class, empresa, cliente, carrinho, entrega, pagamento, empresa);
     }
 
     UUID chamado(UUID empresa, UUID conversa, UUID pedido, String status) {

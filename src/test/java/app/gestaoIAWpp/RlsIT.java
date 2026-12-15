@@ -33,7 +33,7 @@ class RlsIT {
 		// guarda contra passar vazio por engano: a consulta sem filtro enxerga as tabelas
 		List<String> todas = jdbc.queryForList(TABELAS_DO_PUBLIC, String.class);
 		assertThat(todas).hasSizeGreaterThanOrEqualTo(13)
-				.contains("flyway_schema_history", "documento_loja", "trecho_documento");
+				.contains("flyway_schema_history", "documento_loja", "trecho_documento", "pedido_contador");
 
 		List<String> semRls = jdbc.queryForList(TABELAS_DO_PUBLIC + " AND NOT c.relrowsecurity", String.class);
 		assertThat(semRls).as("tabelas do public sem RLS").isEmpty();

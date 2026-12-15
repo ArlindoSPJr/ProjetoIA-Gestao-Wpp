@@ -106,9 +106,10 @@ class PedidoServiceIT {
         UUID entregaId = entrega(empresa, "Motoboy", true, true);
         UUID pagamentoId = pagamento(empresa, "Pix", true);
         UUID pedidoId = jdbc.queryForObject("""
-                INSERT INTO pedido (empresa_id, cliente_id, carrinho_id, forma_entrega_id, forma_pagamento_id, status)
-                VALUES (?, ?, ?, ?, ?, 'AGUARDANDO_VALIDACAO') RETURNING id
-                """, UUID.class, empresa, cliente, carrinhoId, entregaId, pagamentoId);
+                INSERT INTO pedido (empresa_id, cliente_id, carrinho_id, forma_entrega_id, forma_pagamento_id, status,
+                                    numero)
+                VALUES (?, ?, ?, ?, ?, 'AGUARDANDO_VALIDACAO', (SELECT coalesce(max(numero), 0) + 1 FROM pedido WHERE empresa_id = ?)) RETURNING id
+                """, UUID.class, empresa, cliente, carrinhoId, entregaId, pagamentoId, empresa);
         jdbc.update("""
                 INSERT INTO pedido_endereco (pedido_id, cep, logradouro, numero, bairro, cidade, uf)
                 VALUES (?, '01310100', 'Avenida Paulista', '1000', 'Bela Vista', 'São Paulo', 'SP')
