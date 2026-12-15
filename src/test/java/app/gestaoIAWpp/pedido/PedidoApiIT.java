@@ -1,5 +1,8 @@
 package app.gestaoIAWpp.pedido;
 
+import static org.hamcrest.Matchers.aMapWithSize;
+import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -80,7 +83,8 @@ class PedidoApiIT {
                 .andExpect(jsonPath("$[0].status").value("AGUARDANDO_VALIDACAO"))
                 .andExpect(jsonPath("$[0].formaEntrega").value("Retirada IT"))
                 .andExpect(jsonPath("$[0].formaPagamento").value("Pix IT"))
-                .andExpect(jsonPath("$[0].endereco").doesNotExist());
+                .andExpect(jsonPath("$[0]", aMapWithSize(5)))
+                .andExpect(jsonPath("$[0]", not(hasKey("endereco"))));
     }
 
     @Test
@@ -97,6 +101,14 @@ class PedidoApiIT {
     @DisplayName("devolve lista vazia quando nenhum id é informado")
     void deveDevolverVazio_quandoNenhumId() throws Exception {
         mvc.perform(get("/api/pedidos"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("devolve lista vazia quando os ids vêm sem valor")
+    void deveDevolverVazio_quandoIdsSemValor() throws Exception {
+        mvc.perform(get("/api/pedidos").param("id", ","))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
     }
