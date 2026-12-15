@@ -1,5 +1,5 @@
-import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
 import type { CartaoConversa } from '../hooks/useQuadro'
 import { carrinho, conversa, pedido } from '../../test/fakes'
 import { KanbanColumn } from './KanbanColumn'
@@ -18,7 +18,6 @@ function coluna(cartoes: CartaoConversa[]) {
   )
 }
 
-afterEach(cleanup)
 
 describe('KanbanColumn', () => {
   it('deveMostrarTextoVazio_quandoSemCartoes', () => {

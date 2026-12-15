@@ -1,5 +1,5 @@
-import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
 import { Avatar } from './Avatar'
 import { Badge } from './Badge'
 import { KanbanCard } from './KanbanCard'
@@ -17,8 +17,6 @@ function cartao(sobrescritas: Partial<Parameters<typeof KanbanCard>[0]> = {}) {
     />
   )
 }
-
-afterEach(cleanup)
 
 describe('KanbanCard', () => {
   it('deveMostrarPreviaETempo_quandoPropsPreenchidas', () => {
