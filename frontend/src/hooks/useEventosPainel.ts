@@ -6,6 +6,7 @@ const URL_EVENTOS = '/api/conversas/eventos'
 export const ATRASO_REABERTURA_MS = 3000
 
 // O backend envia eventos nomeados (SseEmitter.event().name(tipo)); `onmessage` só pega os sem nome.
+// Mantenha em sincronia com `TipoEventoAtendimento` (backend): tipo novo fora desta lista não recarrega a tela.
 const EVENTOS_NOMEADOS = ['CHAMADO_ABERTO', 'CHAMADO_ATUALIZADO', 'NOVA_MENSAGEM', 'CONVERSA_ASSUMIDA', 'message']
 
 type Callbacks = { aoEvento: () => void; aoReconectar: () => void }

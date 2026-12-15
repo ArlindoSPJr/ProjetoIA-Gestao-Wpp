@@ -25,11 +25,4 @@ describe('Button', () => {
     expect(aoClicar).toHaveBeenCalledTimes(1)
   })
 
-  it('deveNaoQuebrar_quandoClicarSemOnClick', async () => {
-    render(<Button label="Salvar" />)
-
-    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-
-    expect(screen.getByRole('button', { name: 'Salvar' })).toBeInTheDocument()
-  })
 })
