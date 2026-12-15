@@ -123,7 +123,7 @@ class CarrinhoServiceIT {
 		assertThat(resumo.itens()).singleElement().satisfies(i -> assertThat(i.quantidade()).isEqualTo(3));
 		assertThat(saldo(pretaM)).isEqualTo(9);
 		assertThat(quantidadesNoBanco(cliente)).containsExactly(3);
-		assertThat(service.ver(cliente)).isEqualTo(resumo);
+		assertThat(service.ver(empresa, cliente)).isEqualTo(resumo);
 	}
 
 	@Test
@@ -177,7 +177,7 @@ class CarrinhoServiceIT {
 		assertThat(carrinhosAbertos(empresa)).isZero();
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM item_carrinho", Integer.class)).isZero();
 		assertThat(carrinhosAbertos(outraEmpresa)).isEqualTo(1);
-		assertThat(service.ver(ana).itens()).isEmpty();
+		assertThat(service.ver(empresa, ana).itens()).isEmpty();
 
 		service.reiniciarDemo(empresa);
 
@@ -277,6 +277,21 @@ class CarrinhoServiceIT {
 		assertThat(service.idDoAberto(empresa, cliente)).contains(idNoBanco);
 		assertThat(service.idDoAberto(outraEmpresa, cliente)).isEmpty();
 		assertThat(service.idDoAberto(empresa, semCarrinho)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("T13 ver devolve vazio quando o carrinho aberto é de outra empresa")
+	void deveDevolverVazio_quandoCarrinhoAbertoEDeOutraEmpresa() {
+		UUID empresa = lojaDemo();
+		UUID cliente = novoCliente(empresa);
+		service.adicionar(empresa, cliente, camisaBasica(12), 2);
+
+		CarrinhoResumo deOutraEmpresa = service.ver(UUID.randomUUID(), cliente);
+
+		assertThat(deOutraEmpresa.itens()).isEmpty();
+		assertThat(deOutraEmpresa.total()).isEqualTo(new BigDecimal("0.00"));
+		assertThat(service.ver(empresa, cliente).itens()).singleElement()
+				.satisfies(i -> assertThat(i.quantidade()).isEqualTo(2));
 	}
 
 }

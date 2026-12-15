@@ -61,15 +61,15 @@ public class PedidoService {
         FormaPagamento pagamento = buscarPagamento(empresaId, novo.formaPagamentoId());
         Endereco endereco = novo.endereco();
 
-        List<String> pendencias = validarPedido(temItens(carrinhoId, clienteId), entrega, endereco, pagamento);
+        List<String> pendencias = validarPedido(temItens(carrinhoId, empresaId, clienteId), entrega, endereco, pagamento);
         if (!pendencias.isEmpty()) {
             throw new PedidoIncompletoException(pendencias);
         }
         return gravar(empresaId, clienteId, carrinhoId.orElseThrow(), entrega, pagamento, endereco);
     }
 
-    private boolean temItens(Optional<UUID> carrinhoId, UUID clienteId) {
-        return carrinhoId.isPresent() && !carrinho.ver(clienteId).itens().isEmpty();
+    private boolean temItens(Optional<UUID> carrinhoId, UUID empresaId, UUID clienteId) {
+        return carrinhoId.isPresent() && !carrinho.ver(empresaId, clienteId).itens().isEmpty();
     }
 
     private FormaEntrega buscarEntrega(UUID empresaId, UUID formaEntregaId) {

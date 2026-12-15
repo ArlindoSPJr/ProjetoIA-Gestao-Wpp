@@ -53,7 +53,7 @@ Os itens que o cliente está juntando para comprar. Continua aberto até o pedid
 _Evitar_: cesta, sacola
 
 **Pedido**:
-O pedido de compra que o cliente finaliza com o bot: o carrinho mais o endereço de entrega e a forma de pagamento. Nasce aguardando validação do atendente.
+O pedido de compra que o cliente finaliza com o bot: o carrinho mais o endereço de entrega e a forma de pagamento. Nasce aguardando validação do atendente. Tem um número sequencial dentro da empresa (ex.: #1042), que a loja e o cliente usam para se referir a ele.
 _Evitar_: compra, venda, ordem
 
 **Pedido completo**:
@@ -77,8 +77,16 @@ O atendimento de um cliente pelo WhatsApp, com um estado que diz quem responde: 
 _Evitar_: chat, sessão, ticket
 
 **Chamado**:
-O registro de que uma conversa precisa de um atendente, com o motivo (pedido finalizado, cliente pediu, falha técnica). Uma conversa tem no máximo um chamado aberto.
+O registro de que uma conversa precisa de um atendente, com o motivo (pedido finalizado, cliente pediu, falha técnica). Uma conversa tem no máximo um chamado aberto. Fica atendido quando um atendente assume a conversa.
 _Evitar_: handoff, transbordo, ticket
+
+**Assumir**:
+O atendente passa a ser quem responde uma conversa que aguarda atendente. O chamado aberto dela fica atendido.
+_Evitar_: pegar, aceitar, transferir
+
+**Painel do atendente**:
+Onde a loja acompanha as conversas por estado (aguardando atendente, com atendente, com o bot) e vê o carrinho e o pedido de cada cliente.
+_Evitar_: inbox, dashboard, kanban (kanban é o formato da tela, não o conceito)
 
 **Forma de entrega**:
 Um jeito de o cliente receber o pedido que a empresa oferece (ex.: entrega própria, retirada na loja). Cada empresa cadastra as suas.

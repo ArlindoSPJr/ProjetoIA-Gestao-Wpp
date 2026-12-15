@@ -145,7 +145,7 @@ class CarrinhoServiceTest {
     @Test
     @DisplayName("Review Focus: cliente sem carrinho aberto vê lista vazia e total 0.00")
     void deveDevolverCarrinhoVazio_quandoClienteNaoTemCarrinhoAberto() {
-        CarrinhoResumo r = carrinho.ver(CLIENTE);
+        CarrinhoResumo r = carrinho.ver(EMPRESA, CLIENTE);
 
         assertThat(r.itens()).isEmpty();
         assertThat(r.total()).isEqualTo(new BigDecimal("0.00"));
@@ -199,7 +199,7 @@ class CarrinhoServiceTest {
         CarrinhoResumo r = carrinho.adicionar(EMPRESA, CLIENTE, pretaM, 2);
 
         assertThat(r.itens()).singleElement().satisfies(i -> assertThat(i.quantidade()).isEqualTo(2));
-        assertThat(carrinho.ver(CLIENTE)).isEqualTo(r);
+        assertThat(carrinho.ver(EMPRESA, CLIENTE)).isEqualTo(r);
     }
 
     @Test
@@ -208,7 +208,7 @@ class CarrinhoServiceTest {
         carrinho.adicionar(EMPRESA, CLIENTE, pretaM, 1);
         doReturn(Map.of()).when(produtos).resumirVariantes(any());
 
-        assertThatThrownBy(() -> carrinho.ver(CLIENTE))
+        assertThatThrownBy(() -> carrinho.ver(EMPRESA, CLIENTE))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Variante " + pretaM + " do carrinho não existe.");
     }

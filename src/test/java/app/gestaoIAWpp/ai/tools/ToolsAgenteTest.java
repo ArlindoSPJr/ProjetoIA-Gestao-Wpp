@@ -60,7 +60,7 @@ class ToolsAgenteTest {
     @Test
     void adicionarUsaClienteDoContextoEBaixaEstoque() {
         carrinhoTool.adicionarAoCarrinho(pretaMTexto, 2, ctx);
-        assertThat(carrinho.ver(CLIENTE).itens()).singleElement()
+        assertThat(carrinho.ver(EMPRESA, CLIENTE).itens()).singleElement()
                 .satisfies(i -> assertThat(i.quantidade()).isEqualTo(2));
         verify(produtos).baixarEstoque(pretaM, 2);
     }
@@ -69,7 +69,7 @@ class ToolsAgenteTest {
     void removerSemQuantidadeRemoveTudo() {
         carrinhoTool.adicionarAoCarrinho(pretaMTexto, 2, ctx);
         carrinhoTool.removerDoCarrinho(pretaMTexto, null, ctx);
-        assertThat(carrinho.ver(CLIENTE).itens()).isEmpty();
+        assertThat(carrinho.ver(EMPRESA, CLIENTE).itens()).isEmpty();
         verify(produtos).devolverEstoque(pretaM, 2);
     }
 

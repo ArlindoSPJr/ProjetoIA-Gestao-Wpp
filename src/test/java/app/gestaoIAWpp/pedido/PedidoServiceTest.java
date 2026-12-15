@@ -75,7 +75,7 @@ class PedidoServiceTest {
 
     private void carrinhoComItens() {
         when(carrinho.idDoAberto(EMPRESA, CLIENTE)).thenReturn(Optional.of(CARRINHO));
-        when(carrinho.ver(CLIENTE)).thenReturn(new CarrinhoResumo(
+        when(carrinho.ver(EMPRESA, CLIENTE)).thenReturn(new CarrinhoResumo(
                 List.of(new ItemCarrinhoResumo(UUID.randomUUID(), "Camisa Básica (Preta / M)",
                         new BigDecimal("49.90"), 1)),
                 new BigDecimal("49.90")));
@@ -203,14 +203,14 @@ class PedidoServiceTest {
         PedidoIncompletoException e = pendenciasAoFinalizar(new NovoPedido(ENTREGA_ID, null, PAGAMENTO_ID));
 
         assertThat(e.getPendencias()).containsExactly("itens no carrinho");
-        verify(carrinho, never()).ver(any());
+        verify(carrinho, never()).ver(any(), any());
     }
 
     @Test
     @DisplayName("T04 carrinho aberto sem itens falta 'itens no carrinho'")
     void devePendenciarItens_quandoCarrinhoAbertoSemItens() {
         when(carrinho.idDoAberto(EMPRESA, CLIENTE)).thenReturn(Optional.of(CARRINHO));
-        when(carrinho.ver(CLIENTE)).thenReturn(new CarrinhoResumo(List.of(), BigDecimal.ZERO));
+        when(carrinho.ver(EMPRESA, CLIENTE)).thenReturn(new CarrinhoResumo(List.of(), BigDecimal.ZERO));
         entregaEncontrada(false);
         pagamentoEncontrado();
 
