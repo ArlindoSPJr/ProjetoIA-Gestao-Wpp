@@ -136,6 +136,19 @@ class PedidoServiceIT {
         return pedidoId;
     }
 
+    /** Pedido da empresa por JDBC, com as formas e o número dados. */
+    private UUID pedidoPorJdbc(UUID empresa, UUID entregaId, UUID pagamentoId, int numero) {
+        UUID cliente = novoCliente(empresa);
+        UUID carrinhoId = jdbc.queryForObject(
+                "INSERT INTO carrinho (empresa_id, cliente_id, status) VALUES (?, ?, 'ABERTO') RETURNING id",
+                UUID.class, empresa, cliente);
+        return jdbc.queryForObject("""
+                INSERT INTO pedido (empresa_id, cliente_id, carrinho_id, forma_entrega_id, forma_pagamento_id, status,
+                                    numero)
+                VALUES (?, ?, ?, ?, ?, 'AGUARDANDO_VALIDACAO', ?) RETURNING id
+                """, UUID.class, empresa, cliente, carrinhoId, entregaId, pagamentoId, numero);
+    }
+
     private int contar(String tabelaDoPedido, UUID empresa) {
         em.flush();
         String sql = tabelaDoPedido.equals("pedido")
@@ -293,5 +306,29 @@ class PedidoServiceIT {
         assertThat(depois.numero()).isEqualTo(3);
         assertThat(jdbc.queryForObject("SELECT ultimo_numero FROM pedido_contador WHERE empresa_id = ?",
                 Integer.class, lojaDemo)).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("resumos devolve só os pedidos da empresa, por número, com formas pelo nome, inclusive inativas")
+    void deveDevolverSoOsPedidosDaEmpresaOrdenadosPorNumero_quandoResumos() {
+        UUID empresa = novaEmpresa("12345678000195");
+        UUID outra = novaEmpresa("98765432000198");
+        UUID retirada = entrega(empresa, "Retirada", false, true);
+        UUID correios = entrega(empresa, "Correios", false, false);
+        UUID pix = pagamento(empresa, "Pix", true);
+        UUID boleto = pagamento(empresa, "Boleto", false);
+        UUID segundo = pedidoPorJdbc(empresa, retirada, pix, 2);
+        UUID primeiro = pedidoPorJdbc(empresa, correios, boleto, 1);
+        UUID daOutra = pedidoPorJdbc(outra, entrega(outra, "Drone", false, true),
+                pagamento(outra, "Cripto", true), 1);
+        em.flush();
+        em.clear();
+
+        List<PedidoResumo> resumos = service.resumos(empresa,
+                List.of(segundo, daOutra, primeiro, UUID.randomUUID(), segundo));
+
+        assertThat(resumos).containsExactly(
+                new PedidoResumo(primeiro, 1, StatusPedido.AGUARDANDO_VALIDACAO, "Correios", "Boleto", null),
+                new PedidoResumo(segundo, 2, StatusPedido.AGUARDANDO_VALIDACAO, "Retirada", "Pix", null));
     }
 }

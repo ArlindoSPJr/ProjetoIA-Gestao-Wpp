@@ -70,6 +70,14 @@ class Pedido {
         return status;
     }
 
+    UUID getFormaEntregaId() {
+        return formaEntregaId;
+    }
+
+    UUID getFormaPagamentoId() {
+        return formaPagamentoId;
+    }
+
     int getNumero() {
         return numero;
     }

@@ -2,9 +2,14 @@ package app.gestaoIAWpp.pedido;
 
 import app.gestaoIAWpp.carrinho.CarrinhoService;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -127,6 +132,34 @@ public class PedidoService {
         eventos.publishEvent(new PedidoFinalizado(pedido.getId(), empresaId, clienteId));
         return new PedidoResumo(pedido.getId(), pedido.getNumero(), pedido.getStatus(), entrega.getNome(),
                 pagamento.getNome(), gravado);
+    }
+
+    /**
+     * Resumos em lote (RN04b): só os pedidos da empresa, do menor número para o maior, sem endereço (o lote não o
+     * carrega). Ids de outra empresa ou inexistentes somem do resultado, e ids repetidos não repetem o pedido. Uma
+     * consulta de pedidos e uma de cada tipo de forma, qualquer que seja o tamanho do lote; as formas incluem as
+     * inativas, que o pedido antigo continua mostrando.
+     */
+    @Transactional(readOnly = true)
+    public List<PedidoResumo> resumos(UUID empresaId, Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        List<Pedido> achados = pedidos.findByEmpresaIdAndIdInOrderByNumeroAsc(empresaId, ids);
+        Map<UUID, String> entrega = entregas
+                .findByEmpresaIdAndIdIn(empresaId, idsDeForma(achados, Pedido::getFormaEntregaId)).stream()
+                .collect(Collectors.toMap(FormaEntrega::getId, FormaEntrega::getNome));
+        Map<UUID, String> pagamento = pagamentos
+                .findByEmpresaIdAndIdIn(empresaId, idsDeForma(achados, Pedido::getFormaPagamentoId)).stream()
+                .collect(Collectors.toMap(FormaPagamento::getId, FormaPagamento::getNome));
+        return achados.stream()
+                .map(p -> new PedidoResumo(p.getId(), p.getNumero(), p.getStatus(),
+                        entrega.get(p.getFormaEntregaId()), pagamento.get(p.getFormaPagamentoId()), null))
+                .toList();
+    }
+
+    private static Set<UUID> idsDeForma(List<Pedido> achados, Function<Pedido, UUID> forma) {
+        return achados.stream().map(forma).collect(Collectors.toSet());
     }
 
     /**
