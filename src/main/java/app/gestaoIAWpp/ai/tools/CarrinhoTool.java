@@ -52,7 +52,7 @@ public class CarrinhoTool implements AgentTool {
     @Tool(name = "ver_carrinho",
             description = "Mostra os itens do carrinho do cliente e o total.")
     public CarrinhoResponse verCarrinho(ToolContext ctx) {
-        return paraResponse(carrinho.ver(ContextoTool.clienteId(ctx)));
+        return paraResponse(carrinho.ver(ContextoTool.empresaId(ctx), ContextoTool.clienteId(ctx)));
     }
 
     private static CarrinhoResponse paraResponse(CarrinhoResumo r) {

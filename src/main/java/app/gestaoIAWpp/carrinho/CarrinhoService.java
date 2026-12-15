@@ -75,10 +75,8 @@ public class CarrinhoService {
     }
 
     @Transactional(readOnly = true)
-    public CarrinhoResumo ver(UUID clienteId) {
-        return carrinhos.findByClienteIdAndStatus(clienteId, StatusCarrinho.ABERTO)
-                .map(this::resumir)
-                .orElse(VAZIO);
+    public CarrinhoResumo ver(UUID empresaId, UUID clienteId) {
+        return resumoDoAberto(empresaId, clienteId);
     }
 
     /** O id do carrinho ABERTO do cliente, só se for da empresa informada (isolamento por empresa). */

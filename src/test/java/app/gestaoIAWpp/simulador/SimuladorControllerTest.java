@@ -147,7 +147,7 @@ class SimuladorControllerTest {
         when(numeros.empresaDoNumero("simulador-loja-demo")).thenReturn(empresa);
         when(clientes.buscar(empresa, "BR.SIM5511999990000")).thenReturn(Optional.of(cliente));
         var item = new ItemCarrinhoResumo(varianteId, "Camisa Básica (Preta / M)", new BigDecimal("49.90"), 2);
-        when(carrinho.ver(clienteId)).thenReturn(new CarrinhoResumo(List.of(item), new BigDecimal("99.80")));
+        when(carrinho.ver(empresa, clienteId)).thenReturn(new CarrinhoResumo(List.of(item), new BigDecimal("99.80")));
         when(produtos.listarVariantes(empresa)).thenReturn(List.of(new VarianteResumo(varianteId,
                 "Camisa Básica (Preta / M)", "Cor: Preta, Tamanho: M", new BigDecimal("49.90"), true, 12)));
         mvc.perform(get("/api/simulador/estado").param("telefone", "5511999990000"))
@@ -173,7 +173,7 @@ class SimuladorControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.carrinho.total").value(0))
                 .andExpect(jsonPath("$.carrinho.itens.length()").value(0));
-        verify(carrinho, never()).ver(any());
+        verify(carrinho, never()).ver(any(), any());
     }
 
     @Test
