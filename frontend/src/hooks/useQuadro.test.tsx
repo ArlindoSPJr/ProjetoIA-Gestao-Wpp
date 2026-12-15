@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { carrinho, conversa, fakeFetch, pedido, quadro } from '../../test/fakes'
+import type { Rota } from '../../test/fakes'
 import { useQuadro } from './useQuadro'
 
 describe('useQuadro', () => {
@@ -143,6 +144,32 @@ describe('useQuadro', () => {
       liberar[0]()
     })
 
+    expect(result.current.quadro?.bot[0].conversaId).toBe('nova')
+  })
+
+  it('deveIgnorarFalhaAntiga_quandoRecargaNovaJaChegou', async () => {
+    const novo = quadro({ bot: [conversa({ conversaId: 'nova', clienteId: 'n' })] })
+    const rejeitar: Array<() => void> = []
+    let chamada = 0
+    fakeFetch({
+      'GET /api/conversas': () => {
+        const ordem = chamada
+        chamada += 1
+        // a primeira chamada (a do mount) só falha depois que a segunda deu certo
+        return ordem === 0
+          ? new Promise<Rota>((_, falha) => rejeitar.push(() => falha(new Error('rede fora'))))
+          : { corpo: novo }
+      },
+      'GET /api/carrinhos': { corpo: [] },
+    })
+    const { result } = renderHook(() => useQuadro())
+
+    await act(() => result.current.recarregar())
+    await act(async () => {
+      rejeitar[0]()
+    })
+
+    expect(result.current.erro).toBe(false)
     expect(result.current.quadro?.bot[0].conversaId).toBe('nova')
   })
 
