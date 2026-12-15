@@ -18,7 +18,6 @@ function coluna(cartoes: CartaoConversa[]) {
   )
 }
 
-
 describe('KanbanColumn', () => {
   it('deveMostrarTextoVazio_quandoSemCartoes', () => {
     render(coluna([]))
@@ -85,5 +84,13 @@ describe('KanbanColumn', () => {
 
     expect(container.querySelector('p')).toBeNull()
     expect(screen.queryByText(/há |agora/)).not.toBeInTheDocument()
+  })
+
+  it('deveOmitirTextoVazio_quandoColunaVaziaSemTexto', () => {
+    const { container } = render(
+      <KanbanColumn tom="bot" titulo="BOT" textoVazio="" agora={AGORA} cartoes={[]} />,
+    )
+
+    expect(container.querySelector('p')).toBeNull()
   })
 })

@@ -45,14 +45,12 @@ describe('AtendimentosPage', () => {
 
     render(<AtendimentosPage />)
 
-    const espera = await screen.findByRole('region', { name: 'AGUARDANDO_HUMANO' })
-    expect(within(espera).getByText('Mariana Souza')).toBeInTheDocument()
-    expect(
-      within(screen.getByRole('region', { name: 'HUMANO' })).getByText('Carlos Lima'),
-    ).toBeInTheDocument()
-    expect(
-      within(screen.getByRole('region', { name: 'BOT' })).getByText('Ana Prado'),
-    ).toBeInTheDocument()
+    const espera = screen.getByRole('region', { name: 'AGUARDANDO_HUMANO' })
+    const humano = screen.getByRole('region', { name: 'HUMANO' })
+    const bot = screen.getByRole('region', { name: 'BOT' })
+    expect(await within(espera).findByText('Mariana Souza')).toBeInTheDocument()
+    expect(await within(humano).findByText('Carlos Lima')).toBeInTheDocument()
+    expect(await within(bot).findByText('Ana Prado')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
@@ -65,6 +63,16 @@ describe('AtendimentosPage', () => {
     expect(await screen.findByText('Nenhuma conversa aguardando')).toBeInTheDocument()
     expect(screen.getByText('Nenhuma conversa com atendente')).toBeInTheDocument()
     expect(screen.getByText('Nenhuma conversa com o bot nas últimas 24h')).toBeInTheDocument()
+  })
+
+  it('deveNaoMostrarTextoVazio_quandoPrimeiraCargaFalha', async () => {
+    instalarEventSourceFalso()
+    fakeFetch({ 'GET /api/conversas': { status: 500 } })
+
+    render(<AtendimentosPage />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(TEXTO_ERRO)
+    expect(screen.queryByText(/Nenhuma conversa/)).not.toBeInTheDocument()
   })
 
   it('deveMostrarMensagemDeErro_quandoConversasFalha', async () => {

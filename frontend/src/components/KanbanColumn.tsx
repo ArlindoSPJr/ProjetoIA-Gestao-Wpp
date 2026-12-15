@@ -44,7 +44,7 @@ export function KanbanColumn({ tom, titulo, textoVazio, agora, cartoes }: Props)
       </div>
       <div className={styles.lista}>
         {cartoes.length === 0 ? (
-          <p className={styles.vazio}>{textoVazio}</p>
+          textoVazio !== '' && <p className={styles.vazio}>{textoVazio}</p>
         ) : (
           cartoes.map((cartao) => <Cartao key={cartao.conversaId} cartao={cartao} agora={agora} />)
         )}

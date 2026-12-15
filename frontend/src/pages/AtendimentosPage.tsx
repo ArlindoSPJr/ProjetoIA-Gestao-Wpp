@@ -11,6 +11,8 @@ export function AtendimentosPage() {
   const { quadro, erro, recarregar } = useQuadro()
   const agora = useAgora()
   useEventosPainel({ aoEvento: recarregar, aoReconectar: recarregar })
+  // coluna que ainda não carregou não está "vazia": sem texto até o primeiro quadro chegar
+  const vazio = (texto: string) => (quadro ? texto : '')
 
   return (
     <div className={styles.pagina}>
@@ -28,21 +30,21 @@ export function AtendimentosPage() {
           <KanbanColumn
             tom="espera"
             titulo="AGUARDANDO_HUMANO"
-            textoVazio="Nenhuma conversa aguardando"
+            textoVazio={vazio("Nenhuma conversa aguardando")}
             agora={agora}
             cartoes={quadro?.aguardandoHumano ?? []}
           />
           <KanbanColumn
             tom="humano"
             titulo="HUMANO"
-            textoVazio="Nenhuma conversa com atendente"
+            textoVazio={vazio("Nenhuma conversa com atendente")}
             agora={agora}
             cartoes={quadro?.humano ?? []}
           />
           <KanbanColumn
             tom="bot"
             titulo="BOT"
-            textoVazio="Nenhuma conversa com o bot nas últimas 24h"
+            textoVazio={vazio("Nenhuma conversa com o bot nas últimas 24h")}
             agora={agora}
             cartoes={quadro?.bot ?? []}
           />
