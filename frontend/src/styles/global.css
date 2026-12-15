@@ -1,0 +1,14 @@
+@import './tokens.css';
+
+* {
+  margin: 0;
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 1280px;
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  color: var(--color-ink);
+  background: var(--color-ground);
+}
