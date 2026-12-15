@@ -8,8 +8,6 @@ const MINUTO = 60_000
 const MINUTOS_POR_HORA = 60
 const HORAS_POR_DIA = 24
 
-const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
-
 const TEXTO_DO_MOTIVO: Record<MotivoChamado, string> = {
   PEDIDO_FINALIZADO: 'Pedido finalizado',
   CLIENTE_PEDIU: 'Cliente pediu atendente',
@@ -23,10 +21,6 @@ export function tempoRelativo(iso: string, agora: number): string {
   const horas = Math.floor(minutos / MINUTOS_POR_HORA)
   if (horas < HORAS_POR_DIA) return `há ${horas} h`
   return `há ${Math.floor(horas / HORAS_POR_DIA)} d`
-}
-
-export function formatarMoeda(valor: number): string {
-  return moeda.format(valor).replaceAll('\u00a0', ' ')
 }
 
 export function iniciais(nome: string): string {

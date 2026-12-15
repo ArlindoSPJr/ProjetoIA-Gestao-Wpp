@@ -6,7 +6,6 @@ import type {
   UltimaMensagem,
 } from '../api/tipos'
 import {
-  formatarMoeda,
   iniciais,
   previaDaMensagem,
   seloDoPedido,
@@ -35,12 +34,6 @@ describe('tempoRelativo', () => {
 
   it('deveRetornarAgora_quandoDataNoFuturo', () => {
     expect(tempoRelativo(iso(-10 * MINUTO), AGORA)).toBe('agora')
-  })
-})
-
-describe('formatarMoeda', () => {
-  it('deveFormatarMoedaComEspacoComum_quandoTotalEDecimal', () => {
-    expect(formatarMoeda(179.7)).toBe('R$ 179,70')
   })
 })
 
