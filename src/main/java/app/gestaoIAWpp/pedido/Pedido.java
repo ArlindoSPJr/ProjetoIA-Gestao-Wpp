@@ -41,6 +41,10 @@ class Pedido {
     @Column(nullable = false)
     private StatusPedido status;
 
+    /** Número sequencial por empresa (RN11): é o que o cliente e o atendente leem, no lugar do id. */
+    @Column(nullable = false)
+    private int numero;
+
     @Column(name = "criado_em", insertable = false, updatable = false)
     private OffsetDateTime criadoEm;
 
@@ -48,13 +52,14 @@ class Pedido {
     }
 
     /** O pedido nasce aguardando a validação do atendente. */
-    Pedido(UUID empresaId, UUID clienteId, UUID carrinhoId, UUID formaEntregaId, UUID formaPagamentoId) {
+    Pedido(UUID empresaId, UUID clienteId, UUID carrinhoId, UUID formaEntregaId, UUID formaPagamentoId, int numero) {
         this.empresaId = empresaId;
         this.clienteId = clienteId;
         this.carrinhoId = carrinhoId;
         this.formaEntregaId = formaEntregaId;
         this.formaPagamentoId = formaPagamentoId;
         this.status = StatusPedido.AGUARDANDO_VALIDACAO;
+        this.numero = numero;
     }
 
     UUID getId() {
@@ -64,4 +69,9 @@ class Pedido {
     StatusPedido getStatus() {
         return status;
     }
+
+    int getNumero() {
+        return numero;
+    }
+
 }

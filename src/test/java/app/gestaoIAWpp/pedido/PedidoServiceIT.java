@@ -62,6 +62,25 @@ class PedidoServiceIT {
         return cliente;
     }
 
+    /** Cliente de outra empresa com uma unidade de uma variante própria dela no carrinho. */
+    private UUID clienteComCarrinhoDe(UUID empresa) {
+        UUID cliente = novoCliente(empresa);
+        UUID produto = jdbc.queryForObject(
+                "INSERT INTO produto (empresa_id, nome) VALUES (?, 'Boné') RETURNING id", UUID.class, empresa);
+        UUID variante = jdbc.queryForObject(
+                "INSERT INTO variante (produto_id, preco, quantidade_estoque) VALUES (?, 30.00, 5) RETURNING id",
+                UUID.class, produto);
+        carrinho.adicionar(empresa, cliente, variante, 1);
+        return cliente;
+    }
+
+    private PedidoResumo finalizarNaLojaDemo(UUID empresa) {
+        UUID cliente = clienteComCarrinho(empresa);
+        return service.finalizar(empresa, cliente, new NovoPedido(
+                formaDaLojaDemo("forma_entrega", empresa, "Retirada na loja"), null,
+                formaDaLojaDemo("forma_pagamento", empresa, "Pix")));
+    }
+
     private UUID formaDaLojaDemo(String tabela, UUID empresa, String nome) {
         return jdbc.queryForObject("SELECT id FROM " + tabela + " WHERE empresa_id = ? AND nome = ?", UUID.class,
                 empresa, nome);
@@ -200,14 +219,16 @@ class PedidoServiceIT {
         PedidoResumo resumo = service.finalizar(empresa, cliente, new NovoPedido(entregaId, enderecoSujo(), pagamentoId));
         em.flush();
 
+        assertThat(resumo.numero()).isEqualTo(1);
         assertThat(resumo.status()).isEqualTo(StatusPedido.AGUARDANDO_VALIDACAO);
         assertThat(resumo.formaEntrega()).isEqualTo("Entrega própria");
         assertThat(resumo.formaPagamento()).isEqualTo("Pix");
         Map<String, Object> pedido = jdbc.queryForMap("""
-                SELECT p.id, p.status, p.forma_entrega_id, p.forma_pagamento_id, c.status AS status_carrinho
+                SELECT p.id, p.numero, p.status, p.forma_entrega_id, p.forma_pagamento_id, c.status AS status_carrinho
                 FROM pedido p JOIN carrinho c ON c.id = p.carrinho_id WHERE p.cliente_id = ?
                 """, cliente);
-        assertThat(pedido).containsEntry("id", resumo.id()).containsEntry("status", "AGUARDANDO_VALIDACAO")
+        assertThat(pedido).containsEntry("id", resumo.id()).containsEntry("numero", 1)
+                .containsEntry("status", "AGUARDANDO_VALIDACAO")
                 .containsEntry("forma_entrega_id", entregaId).containsEntry("forma_pagamento_id", pagamentoId)
                 .containsEntry("status_carrinho", "ABERTO");
         Map<String, Object> endereco = jdbc.queryForMap("SELECT cep, uf, logradouro FROM pedido_endereco WHERE pedido_id = ?",
@@ -238,5 +259,39 @@ class PedidoServiceIT {
         assertThat(contar("pedido_endereco", empresaB)).isEqualTo(1);
         carrinho.reiniciarDemo(empresaA);
         assertThat(carrinhosDa(empresaA)).isZero();
+    }
+
+    @Test
+    @DisplayName("T23 numera por empresa sem repetir, e a empresa sem linha no contador começa em 1")
+    void deveNumerarPorEmpresaSemRepetir_quandoPedidosEmDuasEmpresas() {
+        UUID lojaDemo = lojaDemo();
+        UUID outra = novaEmpresa("12345678000195");
+        UUID entregaOutra = entrega(outra, "Retirada", false, true);
+        UUID pagamentoOutra = pagamento(outra, "Pix", true);
+
+        PedidoResumo primeiro = finalizarNaLojaDemo(lojaDemo);
+        PedidoResumo segundo = finalizarNaLojaDemo(lojaDemo);
+        PedidoResumo daOutra = service.finalizar(outra, clienteComCarrinhoDe(outra),
+                new NovoPedido(entregaOutra, null, pagamentoOutra));
+
+        assertThat(primeiro.numero()).isEqualTo(1);
+        assertThat(segundo.numero()).isEqualTo(2);
+        assertThat(daOutra.numero()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("T24 reiniciar a demo apaga os pedidos mas o contador continua a sequência")
+    void deveContinuarASequencia_quandoDemoReiniciadaEntreOsPedidos() {
+        UUID lojaDemo = lojaDemo();
+        finalizarNaLojaDemo(lojaDemo);
+        finalizarNaLojaDemo(lojaDemo);
+        service.reiniciarDemo(lojaDemo);
+        carrinho.reiniciarDemo(lojaDemo);
+
+        PedidoResumo depois = finalizarNaLojaDemo(lojaDemo);
+
+        assertThat(depois.numero()).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT ultimo_numero FROM pedido_contador WHERE empresa_id = ?",
+                Integer.class, lojaDemo)).isEqualTo(3);
     }
 }
