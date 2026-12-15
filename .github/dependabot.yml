@@ -14,6 +14,19 @@ updates:
       maven-minor-patch:
         update-types: [minor, patch]
 
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "build(deps)"
+    groups:
+      # Patches e minors juntos num PR só; majors vêm separados, para revisar com calma.
+      npm-minor-patch:
+        update-types: [minor, patch]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
