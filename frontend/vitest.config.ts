@@ -5,6 +5,7 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: 'jsdom',
+    unstubGlobals: true,
     css: { include: [/.+/], modules: { classNameStrategy: 'non-scoped' } },
     setupFiles: ['./test/setup.ts'],
     coverage: {

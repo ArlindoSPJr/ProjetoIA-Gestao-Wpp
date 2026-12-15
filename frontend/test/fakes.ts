@@ -88,3 +88,48 @@ export function pedido(sobrescritas: Partial<PedidoResumo> = {}): PedidoResumo {
 export function quadro(colunas: Partial<QuadroResposta> = {}): QuadroResposta {
   return { aguardandoHumano: [], humano: [], bot: [], ...colunas }
 }
+
+type Ouvinte = () => void
+
+/**
+ * `EventSource` falso: o teste decide quando a conexão abre, cai ou recebe um evento.
+ * Instale com `instalarEventSourceFalso()`; o `unstubGlobals` do vitest restaura o global.
+ */
+export class FakeEventSource {
+  static instancias: FakeEventSource[] = []
+
+  readonly url: string
+  fechado = false
+  private readonly ouvintes = new Map<string, Ouvinte[]>()
+
+  constructor(url: string) {
+    this.url = url
+    FakeEventSource.instancias.push(this)
+  }
+
+  addEventListener(tipo: string, ouvinte: Ouvinte) {
+    this.ouvintes.set(tipo, [...(this.ouvintes.get(tipo) ?? []), ouvinte])
+  }
+
+  emitir(tipo: string) {
+    this.ouvintes.get(tipo)?.forEach((ouvinte) => ouvinte())
+  }
+
+  abrir() {
+    this.emitir('open')
+  }
+
+  falhar() {
+    this.emitir('error')
+  }
+
+  close() {
+    this.fechado = true
+  }
+}
+
+export function instalarEventSourceFalso(): typeof FakeEventSource {
+  FakeEventSource.instancias = []
+  vi.stubGlobal('EventSource', FakeEventSource)
+  return FakeEventSource
+}
