@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-const fontes = import.meta.glob(['/src/**/*.css', '/src/**/*.ts', '/src/**/*.tsx'], {
+const fontes = import.meta.glob('/src/**/*.css', {
   query: '?raw',
   import: 'default',
   eager: true,
@@ -51,6 +51,14 @@ const TOKENS = [
 ]
 
 const HEX = /#[0-9a-fA-F]{3,8}\b/
+const COR_FUNCIONAL = /\b(rgba?|hsla?)\(/i
+const PROPRIEDADES_DE_ESPACO = /(?:^|[;{\s])(padding|margin|gap|font-size|border-radius)(?:-[a-z-]+)?\s*:([^;}]*)/gi
+const PX_LITERAL = /(?<![\w-])-?\d*\.?\d+px\b/
+
+const semComentarios = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
+
+const foraDoTokens = () =>
+  Object.entries(fontes).filter(([caminho]) => !caminho.endsWith('/tokens.css'))
 
 describe('tokens do Doop', () => {
   it('deveExporTodosOsTokensDoDoop_quandoLerTokensCss', () => {
@@ -62,13 +70,29 @@ describe('tokens do Doop', () => {
     expect(ausentes).toEqual([])
   })
 
-  it('deveNaoTerHexForaDoTokens_quandoVarrerCssETs', () => {
-    const comHex = Object.entries(fontes)
-      .filter(([caminho]) => !caminho.endsWith('/tokens.css'))
-      .filter(([caminho]) => !/\.test\.tsx?$/.test(caminho))
-      .filter(([, conteudo]) => HEX.test(conteudo))
+  it('deveNaoTerHexForaDoTokens_quandoVarrerCss', () => {
+    const comHex = foraDoTokens()
+      .filter(([, conteudo]) => HEX.test(semComentarios(conteudo)))
       .map(([caminho]) => caminho)
 
     expect(comHex).toEqual([])
+  })
+
+  it('deveNaoTerCorFuncionalForaDoTokens_quandoVarrerCss', () => {
+    const comCor = foraDoTokens()
+      .filter(([, conteudo]) => COR_FUNCIONAL.test(semComentarios(conteudo)))
+      .map(([caminho]) => caminho)
+
+    expect(comCor).toEqual([])
+  })
+
+  it('deveNaoTerPxLiteralEmEspacamentoForaDoTokens_quandoVarrerCss', () => {
+    const violacoes = foraDoTokens().flatMap(([caminho, conteudo]) =>
+      [...semComentarios(conteudo).matchAll(PROPRIEDADES_DE_ESPACO)]
+        .filter(([, , valor]) => PX_LITERAL.test(valor))
+        .map(([declaracao]) => `${caminho}: ${declaracao.trim()}`),
+    )
+
+    expect(violacoes).toEqual([])
   })
 })

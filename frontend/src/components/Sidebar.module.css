@@ -50,5 +50,5 @@
 .menu {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: calc(var(--spacing-1) / 2);
 }
