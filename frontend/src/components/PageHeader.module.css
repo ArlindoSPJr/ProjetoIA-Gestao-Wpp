@@ -17,9 +17,3 @@
   letter-spacing: -0.01em;
   color: var(--color-ink);
 }
-
-.acoes {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-3);
-}
