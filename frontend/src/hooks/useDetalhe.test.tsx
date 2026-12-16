@@ -179,6 +179,30 @@ describe('useDetalhe', () => {
     expect(result.current.detalhe?.conversa.conversaId).toBe('conv-2')
   })
 
+  it('deveIgnorarRespostaAtrasada_quandoIdVoltaParaNulo', async () => {
+    const aoNaoEncontrada = vi.fn()
+    let liberar: () => void = () => {}
+    fakeFetch({
+      'GET /api/conversas/conv-1': () =>
+        new Promise<Rota>((resolver) => {
+          liberar = () => resolver({ status: 404 })
+        }),
+    })
+    const { result, rerender } = renderHook(
+      ({ id }: { id: string | null }) => useDetalhe(id, aoNaoEncontrada),
+      { initialProps: { id: 'conv-1' as string | null } },
+    )
+
+    rerender({ id: null })
+    await act(async () => {
+      liberar()
+    })
+
+    expect(aoNaoEncontrada).not.toHaveBeenCalled()
+    expect(result.current.erro).toBe(false)
+    expect(result.current.detalhe).toBeNull()
+  })
+
   it('deveIgnorarRespostaAtrasada_quandoConversaMudaDuranteCarga', async () => {
     const aoNaoEncontrada = vi.fn()
     let liberarAntiga: () => void = () => {}
