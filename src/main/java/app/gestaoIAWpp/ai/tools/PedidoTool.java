@@ -76,8 +76,8 @@ public class PedidoTool implements AgentTool {
                 montarEndereco(cep, logradouro, numero, complemento, bairro, cidade, uf),
                 IdForma.de(formaPagamentoId, "formaPagamentoId"));
         PedidoResumo resumo = pedidos.finalizar(ContextoTool.empresaId(ctx), ContextoTool.clienteId(ctx), novo);
-        return new PedidoFinalizadoResponse(resumo.status().name(), resumo.formaEntrega(), resumo.formaPagamento(),
-                MENSAGEM_PEDIDO_FINALIZADO);
+        return new PedidoFinalizadoResponse(resumo.numero(), resumo.status().name(), resumo.formaEntrega(),
+                resumo.formaPagamento(), MENSAGEM_PEDIDO_FINALIZADO);
     }
 
     /** Sem nenhum campo com texto não há endereço; com algum, o domínio aponta o que falta. */

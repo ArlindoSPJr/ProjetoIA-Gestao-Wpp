@@ -35,6 +35,7 @@ class PedidoServiceTest {
     private static final UUID PEDIDO = UUID.randomUUID();
     private static final UUID ENTREGA_ID = UUID.randomUUID();
     private static final UUID PAGAMENTO_ID = UUID.randomUUID();
+    private static final int NUMERO = 7;
 
     @Mock
     FormaEntregaRepository entregas;
@@ -107,6 +108,7 @@ class PedidoServiceTest {
     }
 
     private void saveAtribuiId() {
+        when(pedidos.proximoNumero(EMPRESA)).thenReturn(NUMERO);
         when(pedidos.save(any(Pedido.class))).thenAnswer(inv -> {
             Pedido pedido = inv.getArgument(0);
             ReflectionTestUtils.setField(pedido, "id", PEDIDO);
@@ -127,6 +129,7 @@ class PedidoServiceTest {
 
     private void nadaSalvoNemPublicado() {
         verify(pedidos, never()).save(any());
+        verify(pedidos, never()).proximoNumero(any());
         verifyNoInteractions(enderecos, eventos);
     }
 
@@ -143,9 +146,9 @@ class PedidoServiceTest {
         ArgumentCaptor<Pedido> pedidoSalvo = ArgumentCaptor.forClass(Pedido.class);
         verify(pedidos).save(pedidoSalvo.capture());
         assertThat(pedidoSalvo.getValue()).extracting("empresaId", "clienteId", "carrinhoId", "formaEntregaId",
-                "formaPagamentoId", "status")
+                "formaPagamentoId", "status", "numero")
                 .containsExactly(EMPRESA, CLIENTE, CARRINHO, ENTREGA_ID, PAGAMENTO_ID,
-                        StatusPedido.AGUARDANDO_VALIDACAO);
+                        StatusPedido.AGUARDANDO_VALIDACAO, NUMERO);
 
         ArgumentCaptor<PedidoEndereco> enderecoSalvo = ArgumentCaptor.forClass(PedidoEndereco.class);
         verify(enderecos).save(enderecoSalvo.capture());
@@ -159,8 +162,8 @@ class PedidoServiceTest {
         verify(eventos).publishEvent(evento.capture());
         assertThat(evento.getValue()).isEqualTo(new PedidoFinalizado(PEDIDO, EMPRESA, CLIENTE));
 
-        assertThat(resumo).isEqualTo(new PedidoResumo(PEDIDO, StatusPedido.AGUARDANDO_VALIDACAO, "Entrega própria",
-                "Pix", enderecoNormalizado()));
+        assertThat(resumo).isEqualTo(new PedidoResumo(PEDIDO, NUMERO,
+                StatusPedido.AGUARDANDO_VALIDACAO, "Entrega própria", "Pix", enderecoNormalizado()));
     }
 
     @Test
@@ -316,5 +319,51 @@ class PedidoServiceTest {
 
         nadaSalvoNemPublicado();
         verifyNoInteractions(carrinho);
+    }
+
+    private static Pedido pedidoNumerado(int numero, UUID entregaId, UUID pagamentoId) {
+        Pedido pedido = new Pedido(EMPRESA, CLIENTE, CARRINHO, entregaId, pagamentoId, numero);
+        ReflectionTestUtils.setField(pedido, "id", UUID.randomUUID());
+        return pedido;
+    }
+
+    private static FormaEntrega entregaNomeada(UUID id, String nome) {
+        FormaEntrega forma = new FormaEntrega();
+        ReflectionTestUtils.setField(forma, "id", id);
+        ReflectionTestUtils.setField(forma, "nome", nome);
+        return forma;
+    }
+
+    private static FormaPagamento pagamentoNomeado(UUID id, String nome) {
+        FormaPagamento forma = new FormaPagamento();
+        ReflectionTestUtils.setField(forma, "id", id);
+        ReflectionTestUtils.setField(forma, "nome", nome);
+        return forma;
+    }
+
+    @Test
+    @DisplayName("resumo devolve vazio sem consultar as formas quando o pedido não é da empresa")
+    void deveDevolverVazioSemConsultarFormas_quandoPedidoNaoEhDaEmpresa() {
+        when(pedidos.findByIdAndEmpresaId(PEDIDO, EMPRESA)).thenReturn(Optional.empty());
+
+        assertThat(service.resumo(EMPRESA, PEDIDO)).isEmpty();
+
+        verifyNoInteractions(entregas, pagamentos);
+    }
+
+    @Test
+    @DisplayName("resumo monta numero, status e nomes das formas do pedido da empresa, sem endereço")
+    void deveMontarResumoComNomesDasFormas_quandoPedidoDaEmpresa() {
+        Pedido pedido = pedidoNumerado(3, ENTREGA_ID, PAGAMENTO_ID);
+        when(pedidos.findByIdAndEmpresaId(pedido.getId(), EMPRESA)).thenReturn(Optional.of(pedido));
+        when(entregas.findByIdAndEmpresaId(ENTREGA_ID, EMPRESA))
+                .thenReturn(Optional.of(entregaNomeada(ENTREGA_ID, "Entrega própria")));
+        when(pagamentos.findByIdAndEmpresaId(PAGAMENTO_ID, EMPRESA))
+                .thenReturn(Optional.of(pagamentoNomeado(PAGAMENTO_ID, "Pix")));
+
+        Optional<PedidoResumo> resumo = service.resumo(EMPRESA, pedido.getId());
+
+        assertThat(resumo).contains(
+                new PedidoResumo(pedido.getId(), 3, StatusPedido.AGUARDANDO_VALIDACAO, "Entrega própria", "Pix", null));
     }
 }

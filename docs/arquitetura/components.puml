@@ -37,6 +37,7 @@ Rel(GestaoIaWppApplication.GestaoIaWppApplication.Produto, GestaoIaWppApplicatio
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Carrinho, GestaoIaWppApplication.GestaoIaWppApplication.Comum, "depends on", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Carrinho, GestaoIaWppApplication.GestaoIaWppApplication.Produto, "uses", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Pedido, GestaoIaWppApplication.GestaoIaWppApplication.Comum, "depends on", $techn="", $tags="", $link="")
+Rel(GestaoIaWppApplication.GestaoIaWppApplication.Pedido, GestaoIaWppApplication.GestaoIaWppApplication.Empresa, "uses", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Pedido, GestaoIaWppApplication.GestaoIaWppApplication.Carrinho, "uses", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Conversa, GestaoIaWppApplication.GestaoIaWppApplication.Pedido, "listens to", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Ai, GestaoIaWppApplication.GestaoIaWppApplication.Comum, "depends on", $techn="", $tags="", $link="")
