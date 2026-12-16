@@ -52,15 +52,18 @@ interface ConversaRepository extends Repository<Conversa, UUID> {
 
     /**
      * Assume a conversa (RN07): o UPDATE é condicional ao estado AGUARDANDO_HUMANO e à empresa, então de dois
-     * atendentes simultâneos só um afeta a linha. Devolve 0 se a conversa não está aguardando (ou é de outra empresa).
+     * atendentes simultâneos só um afeta a linha. Devolve o {@code cliente_id} da conversa assumida (para o evento) ou
+     * vazio se ela não está aguardando (ou é de outra empresa). Sem {@code @Modifying}: o {@code RETURNING} devolve
+     * valor.
      */
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("""
-            update Conversa c set c.estado = app.gestaoIAWpp.conversa.EstadoConversa.HUMANO
-            where c.id = :conversaId and c.empresaId = :empresaId
-              and c.estado = app.gestaoIAWpp.conversa.EstadoConversa.AGUARDANDO_HUMANO
+    @Query(nativeQuery = true, value = """
+            UPDATE conversa SET estado = 'HUMANO'
+            WHERE id = :conversaId AND empresa_id = :empresaId AND estado = 'AGUARDANDO_HUMANO'
+            RETURNING cliente_id
             """)
-    int assumir(@Param("empresaId") UUID empresaId, @Param("conversaId") UUID conversaId);
+    Optional<UUID> assumir(@Param("empresaId") UUID empresaId, @Param("conversaId") UUID conversaId);
+
+    boolean existsByEmpresaIdAndId(UUID empresaId, UUID id);
 
     /** Mensagens, chamados e motivos saem pelo {@code ON DELETE CASCADE} da V8: é um DELETE em massa. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)

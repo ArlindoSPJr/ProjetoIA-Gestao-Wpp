@@ -2,6 +2,7 @@ package app.gestaoIAWpp.conversa;
 
 import static app.gestaoIAWpp.conversa.BancoDeConversa.DOCUMENTO_OUTRA_EMPRESA;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase.Replace.NONE;
 
 import app.gestaoIAWpp.TestcontainersConfiguration;
@@ -19,10 +20,13 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = NONE)
 @Import({TestcontainersConfiguration.class, ConversaService.class, ClienteService.class})
+@RecordApplicationEvents
 class ConversaServiceIT {
 
     @Autowired
@@ -33,6 +37,9 @@ class ConversaServiceIT {
 
     @Autowired
     EntityManager em;
+
+    @Autowired
+    ApplicationEvents eventos;
 
     private BancoDeConversa banco;
 
@@ -153,5 +160,77 @@ class ConversaServiceIT {
                         SELECT count(*) FROM chamado_motivo m JOIN chamado c ON c.id = m.chamado_id
                         WHERE c.empresa_id = ?
                         """, empresa));
+    }
+
+    private List<EventoAtendimento> eventosDeAssumir() {
+        return eventos.stream(EventoAtendimento.class)
+                .filter(e -> e.tipo() == TipoEventoAtendimento.CONVERSA_ASSUMIDA).toList();
+    }
+
+    private String estadoDaConversa(UUID conversa) {
+        return jdbc.queryForObject("SELECT estado FROM conversa WHERE id = ?", String.class, conversa);
+    }
+
+    @Test
+    @DisplayName("T08 assumir leva a conversa a HUMANO e o chamado aberto a ATENDIDO e publica o evento com o chamado")
+    void deveAssumirComUpdateReturning_quandoConversaAguardaComChamadoAberto() {
+        UUID empresa = banco.lojaDemo();
+        UUID cliente = banco.cliente(empresa);
+        UUID conversa = banco.conversa(empresa, cliente, "AGUARDANDO_HUMANO", null);
+        UUID chamado = banco.chamado(empresa, conversa, null, "ABERTO");
+
+        service.assumir(empresa, conversa);
+
+        assertThat(estadoDaConversa(conversa)).isEqualTo("HUMANO");
+        assertThat(jdbc.queryForObject("SELECT status FROM chamado WHERE id = ?", String.class, chamado))
+                .isEqualTo("ATENDIDO");
+        assertThat(eventosDeAssumir()).containsExactly(
+                new EventoAtendimento(TipoEventoAtendimento.CONVERSA_ASSUMIDA, empresa, cliente, chamado));
+    }
+
+    @Test
+    @DisplayName("T09 assumir sem chamado aberto leva a conversa a HUMANO e publica o evento com o chamado nulo")
+    void deveAssumirSemChamadoNoEvento_quandoNaoHaChamadoAberto() {
+        UUID empresa = banco.lojaDemo();
+        UUID cliente = banco.cliente(empresa);
+        UUID conversa = banco.conversa(empresa, cliente, "AGUARDANDO_HUMANO", null);
+        UUID atendido = banco.chamado(empresa, conversa, null, "ATENDIDO");
+
+        service.assumir(empresa, conversa);
+
+        assertThat(estadoDaConversa(conversa)).isEqualTo("HUMANO");
+        assertThat(jdbc.queryForObject("SELECT status FROM chamado WHERE id = ?", String.class, atendido))
+                .isEqualTo("ATENDIDO");
+        assertThat(eventosDeAssumir()).containsExactly(
+                new EventoAtendimento(TipoEventoAtendimento.CONVERSA_ASSUMIDA, empresa, cliente, null));
+    }
+
+    @Test
+    @DisplayName("T10 assumir conversa que já está em HUMANO lança NaoAguardaAtendente, sem mudar o chamado nem publicar")
+    void deveLancarNaoAguardaAtendente_quandoConversaJaEstaEmHumano() {
+        UUID empresa = banco.lojaDemo();
+        UUID conversa = banco.conversa(empresa, banco.cliente(empresa), "HUMANO", null);
+        UUID chamado = banco.chamado(empresa, conversa, null, "ABERTO");
+
+        assertThatThrownBy(() -> service.assumir(empresa, conversa))
+                .isInstanceOf(ConversaNaoAguardaAtendenteException.class);
+
+        assertThat(jdbc.queryForObject("SELECT status FROM chamado WHERE id = ?", String.class, chamado))
+                .isEqualTo("ABERTO");
+        assertThat(eventosDeAssumir()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T11 assumir conversa de outra empresa lança NaoEncontrada, sem mudar a conversa nem publicar")
+    void deveLancarNaoEncontrada_quandoConversaEhDeOutraEmpresa() {
+        UUID empresa = banco.lojaDemo();
+        UUID outra = banco.empresa(DOCUMENTO_OUTRA_EMPRESA);
+        UUID conversaDaOutra = banco.conversa(outra, banco.cliente(outra), "AGUARDANDO_HUMANO", null);
+
+        assertThatThrownBy(() -> service.assumir(empresa, conversaDaOutra))
+                .isInstanceOf(ConversaNaoEncontradaException.class);
+
+        assertThat(estadoDaConversa(conversaDaOutra)).isEqualTo("AGUARDANDO_HUMANO");
+        assertThat(eventosDeAssumir()).isEmpty();
     }
 }
