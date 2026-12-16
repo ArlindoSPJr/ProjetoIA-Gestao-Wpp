@@ -147,14 +147,14 @@ class ConversaApiIT {
     }
 
     @Test
-    @DisplayName("T04 aguardando humano: chamado mais antigo primeiro, mesmo com a mensagem mais recente nele")
+    @DisplayName("T04 aguardando humano: chamado mais antigo primeiro, mesmo com a mensagem mais recente na conversa do chamado novo")
     void deveOrdenarPeloChamadoMaisAntigo_quandoDoisAguardandoHumano() throws Exception {
         UUID chamadoAntigo = conversa("AGUARDANDO_HUMANO", null);
         UUID chamadoNovo = conversa("AGUARDANDO_HUMANO", null);
         banco.chamado(loja, chamadoAntigo, null, "ABERTO", AGORA.minusHours(3));
         banco.chamado(loja, chamadoNovo, null, "ABERTO", AGORA.minusHours(1));
-        banco.mensagem(chamadoAntigo, "CLIENTE", "ainda aqui", AGORA.minusMinutes(1));
-        banco.mensagem(chamadoNovo, "CLIENTE", "oi", AGORA.minusHours(2));
+        banco.mensagem(chamadoAntigo, "CLIENTE", "ainda aqui", AGORA.minusHours(2));
+        banco.mensagem(chamadoNovo, "CLIENTE", "oi", AGORA.minusMinutes(1));
 
         List<String> ids = idsDaColuna(quadro(), "aguardandoHumano");
 
