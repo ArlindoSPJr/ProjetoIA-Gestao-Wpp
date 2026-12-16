@@ -1,10 +1,8 @@
-package app.gestaoIAWpp.simulador;
+package app.gestaoIAWpp.conversa;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
-import app.gestaoIAWpp.conversa.EventoAtendimento;
-import app.gestaoIAWpp.conversa.TipoEventoAtendimento;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;

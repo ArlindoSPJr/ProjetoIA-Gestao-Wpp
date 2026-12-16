@@ -18,7 +18,6 @@ import app.gestaoIAWpp.conhecimento.NovoDocumento;
 import app.gestaoIAWpp.conhecimento.ServicoExternoIndisponivelException;
 import app.gestaoIAWpp.conhecimento.TextoPreparado;
 import app.gestaoIAWpp.conhecimento.TipoArquivoNaoSuportadoException;
-import app.gestaoIAWpp.conversa.ChamadoResumo;
 import app.gestaoIAWpp.conversa.ConversaService;
 import app.gestaoIAWpp.empresa.NumeroWhatsappService;
 import app.gestaoIAWpp.pedido.PedidoService;
@@ -49,7 +48,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /** API que a página do simulador consome. Não tem regra de negócio: só traduz HTTP para os serviços. */
 @RestController
@@ -71,13 +69,11 @@ public class SimuladorController {
     private final ConhecimentoService conhecimento;
     private final PedidoService pedidos;
     private final ConversaService conversas;
-    private final CanalAtendimento canal;
 
     public SimuladorController(@Value("${simulador.phone-number-id}") String phoneNumberId,
             AtendimentoService atendimento, NumeroWhatsappService numeros, ClienteService clientes,
             AgenteAtendimento agente, CarrinhoService carrinho, ProdutoService produtos,
-            ConhecimentoService conhecimento, PedidoService pedidos, ConversaService conversas,
-            CanalAtendimento canal) {
+            ConhecimentoService conhecimento, PedidoService pedidos, ConversaService conversas) {
         this.phoneNumberId = phoneNumberId;
         this.numeros = numeros;
         this.clientes = clientes;
@@ -88,7 +84,6 @@ public class SimuladorController {
         this.conhecimento = conhecimento;
         this.pedidos = pedidos;
         this.conversas = conversas;
-        this.canal = canal;
     }
 
     @PostMapping("/mensagens")
@@ -161,16 +156,6 @@ public class SimuladorController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void apagar(@PathVariable UUID id) {
         conhecimento.apagar(numeros.empresaDoNumero(phoneNumberId), id);
-    }
-
-    @GetMapping(path = "/atendimento/eventos", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter eventos() {
-        return canal.inscrever(numeros.empresaDoNumero(phoneNumberId));
-    }
-
-    @GetMapping("/atendimento/chamados")
-    public List<ChamadoResumo> chamados() {
-        return conversas.chamadosAbertos(numeros.empresaDoNumero(phoneNumberId));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

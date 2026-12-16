@@ -1,6 +1,5 @@
-package app.gestaoIAWpp.simulador;
+package app.gestaoIAWpp.conversa;
 
-import app.gestaoIAWpp.conversa.EventoAtendimento;
 import java.io.IOException;
 import java.util.Map;
 import java.util.Set;
