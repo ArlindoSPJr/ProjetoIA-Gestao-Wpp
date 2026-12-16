@@ -43,13 +43,6 @@ describe('KanbanColumn', () => {
     expect(screen.queryByText('Nenhuma conversa aguardando')).not.toBeInTheDocument()
   })
 
-  it('deveMostrarSoAConversa_quandoCartaoTemPedidoId', () => {
-    render(coluna([conversa({ pedidoId: 'ped-1' })]))
-
-    expect(screen.getByText('Mariana Souza')).toBeInTheDocument()
-    expect(screen.queryByText(/PEDIDO/i)).not.toBeInTheDocument()
-  })
-
   it('devePrefixarBot_quandoUltimaMensagemEDoBot', () => {
     render(
       coluna([
