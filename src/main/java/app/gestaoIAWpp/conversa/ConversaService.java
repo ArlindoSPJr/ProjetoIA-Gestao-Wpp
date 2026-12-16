@@ -27,19 +27,20 @@ public class ConversaService {
         this.eventos = eventos;
     }
 
-    /** Grava a mensagem do cliente e devolve o estado; fora do BOT avisa a inbox (NOVA_MENSAGEM). */
+    /**
+     * Grava a mensagem do cliente, devolve o estado e avisa a inbox (NOVA_MENSAGEM) em todo estado; o
+     * {@code chamadoId} do evento é o do chamado aberto da conversa, ou nulo quando não há (ex.: em BOT).
+     */
     @Transactional
     public EstadoConversa registrarMensagemDoCliente(UUID empresaId, UUID clienteId, String texto) {
         Conversa conversa = conversaDoCliente(empresaId, clienteId);
         mensagens.save(new MensagemConversa(conversa.getId(), AutorMensagem.CLIENTE, texto));
         conversa.registrarMensagemDoCliente(OffsetDateTime.now());
-        if (conversa.getEstado() != EstadoConversa.BOT) {
-            UUID chamadoId = chamados
-                    .findByConversaIdAndEmpresaIdAndStatus(conversa.getId(), empresaId, StatusChamado.ABERTO)
-                    .map(Chamado::getId).orElse(null);
-            eventos.publishEvent(new EventoAtendimento(TipoEventoAtendimento.NOVA_MENSAGEM, empresaId, clienteId,
-                    chamadoId));
-        }
+        UUID chamadoId = chamados
+                .findByConversaIdAndEmpresaIdAndStatus(conversa.getId(), empresaId, StatusChamado.ABERTO)
+                .map(Chamado::getId).orElse(null);
+        eventos.publishEvent(new EventoAtendimento(TipoEventoAtendimento.NOVA_MENSAGEM, empresaId, clienteId,
+                chamadoId));
         return conversa.getEstado();
     }
 

@@ -71,8 +71,8 @@ class ConversaServiceTest {
     }
 
     @Test
-    @DisplayName("T24 conversa em BOT recebe a mensagem e não publica evento")
-    void deveRetornarBotSemEvento_quandoConversaEstaEmBot() {
+    @DisplayName("T21 conversa em BOT grava a mensagem e publica NOVA_MENSAGEM sem chamado")
+    void devePublicarNovaMensagemSemChamado_quandoConversaEstaEmBot() {
         Conversa conversa = conversaExistente();
         OffsetDateTime antes = OffsetDateTime.now();
 
@@ -86,8 +86,8 @@ class ConversaServiceTest {
                 .containsExactly(CONVERSA, AutorMensagem.CLIENTE, "oi");
         assertThat(conversa.getUltimaMensagemClienteEm()).isBetween(antes, depois);
         verify(conversas).inserirSeNaoExiste(EMPRESA, CLIENTE);
-        verifyNoInteractions(eventos);
-        verifyNoInteractions(chamados);
+        verify(eventos).publishEvent(
+                new EventoAtendimento(TipoEventoAtendimento.NOVA_MENSAGEM, EMPRESA, CLIENTE, null));
     }
 
     @Test
