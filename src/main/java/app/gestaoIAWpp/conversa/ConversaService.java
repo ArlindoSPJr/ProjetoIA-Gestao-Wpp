@@ -61,6 +61,10 @@ public class ConversaService {
     @Transactional
     public void chamarAtendente(UUID empresaId, UUID clienteId, MotivoChamado motivo, UUID pedidoId) {
         Conversa conversa = conversaDoCliente(empresaId, clienteId);
+        // RN08: com o atendente já na conversa (HUMANO), chamar de novo não muda estado, chamado nem evento.
+        if (conversa.getEstado() == EstadoConversa.HUMANO) {
+            return;
+        }
         conversa.aguardarHumano();
         chamados.findByConversaIdAndEmpresaIdAndStatus(conversa.getId(), empresaId, StatusChamado.ABERTO)
                 .ifPresentOrElse(aberto -> atualizarChamado(aberto, motivo, pedidoId, empresaId, clienteId),

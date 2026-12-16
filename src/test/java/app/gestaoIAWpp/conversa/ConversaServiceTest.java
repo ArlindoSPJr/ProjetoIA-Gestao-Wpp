@@ -163,6 +163,18 @@ class ConversaServiceTest {
     }
 
     @Test
+    @DisplayName("T20 conversa em HUMANO não muda de estado, não mexe em chamado e não publica evento")
+    void deveNaoFazerNada_quandoChamarAtendenteComConversaEmHumano() {
+        Conversa conversa = conversaExistente();
+        ReflectionTestUtils.setField(conversa, "estado", EstadoConversa.HUMANO);
+
+        service.chamarAtendente(EMPRESA, CLIENTE, MotivoChamado.CLIENTE_PEDIU, PEDIDO);
+
+        assertThat(conversa.getEstado()).isEqualTo(EstadoConversa.HUMANO);
+        verifyNoInteractions(chamados, eventos);
+    }
+
+    @Test
     @DisplayName("T21 com chamado aberto acrescenta o motivo ao mesmo chamado e publica CHAMADO_ATUALIZADO")
     void deveAcrescentarMotivoEPublicarChamadoAtualizado_quandoJaHaChamadoAberto() {
         conversaExistente();
