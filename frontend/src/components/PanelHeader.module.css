@@ -1,0 +1,30 @@
+.cabecalho {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  padding-bottom: var(--spacing-4);
+  border-bottom: 1px solid var(--color-line);
+  font-family: var(--font-sans);
+}
+
+.quem {
+  flex: 1;
+  min-width: 0;
+}
+
+.nome {
+  font-size: var(--text-lg);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.telefone {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-ink-faint);
+  margin-top: calc(var(--spacing-1) / 2);
+  white-space: nowrap;
+}

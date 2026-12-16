@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
 import type { Conversa } from '../api/tipos'
 import { conversa } from '../../test/fakes'
 import { KanbanColumn } from './KanbanColumn'
@@ -68,5 +69,31 @@ describe('KanbanColumn', () => {
     )
 
     expect(container.querySelector('p')).toBeNull()
+  })
+
+  it('deveMarcarSelecionadoEChamarAoSelecionarComId_quandoCartaoClicado', async () => {
+    const aoSelecionar = vi.fn()
+    render(
+      <KanbanColumn
+        tom="espera"
+        titulo="AGUARDANDO_HUMANO"
+        textoVazio=""
+        agora={AGORA}
+        cartoes={[
+          conversa({ conversaId: 'c1', nome: 'Mariana Souza' }),
+          conversa({ conversaId: 'c2', nome: 'Pedro Lima' }),
+        ]}
+        selecionadaId="c1"
+        aoSelecionar={aoSelecionar}
+      />,
+    )
+
+    const [primeiro, segundo] = screen.getAllByRole('button')
+    expect(primeiro).toHaveAttribute('data-selecionado', 'sim')
+    expect(segundo).toHaveAttribute('data-selecionado', 'nao')
+
+    await userEvent.click(screen.getByText('Pedro Lima'))
+
+    expect(aoSelecionar).toHaveBeenCalledWith('c2')
   })
 })

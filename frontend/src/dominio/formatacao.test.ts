@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import type {
   MotivoChamado,
+  StatusPedido,
   UltimaMensagem,
 } from '../api/tipos'
 import {
+  formatarMoeda,
   iniciais,
   previaDaMensagem,
   tempoRelativo,
   textoMotivo,
+  textoStatusPedido,
 } from './formatacao'
 
 const SEGUNDO = 1000
@@ -74,5 +77,22 @@ describe('textoMotivo', () => {
       'Cliente pediu atendente',
       'Falha técnica do bot',
     ])
+  })
+})
+
+describe('formatarMoeda', () => {
+  it('deveFormatarMoedaEmReais_quandoValorNumerico', () => {
+    expect(formatarMoeda(59.9)).toMatch(/R\$\s59,90/)
+  })
+})
+
+describe('textoStatusPedido', () => {
+  it.each<[StatusPedido, string]>([
+    ['AGUARDANDO_VALIDACAO', 'Aguardando validação'],
+    ['AGUARDANDO_PAGAMENTO', 'Aguardando pagamento'],
+    ['CONCLUIDO', 'Concluído'],
+    ['CANCELADO', 'Cancelado'],
+  ])('deveTraduzirStatusDoPedido_quandoStatusConhecido (%s)', (status, esperado) => {
+    expect(textoStatusPedido(status)).toBe(esperado)
   })
 })
