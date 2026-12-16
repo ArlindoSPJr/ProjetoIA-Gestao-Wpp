@@ -1,11 +1,13 @@
 package app.gestaoIAWpp.conversa;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
@@ -161,5 +163,49 @@ class ConversaControllerTest {
                 .andExpect(jsonPath("$[0].motivos[0]").value("PEDIDO_FINALIZADO"))
                 .andExpect(jsonPath("$[0].motivos[1]").value("CLIENTE_PEDIU"));
         verify(conversas).chamadosAbertos(empresa);
+    }
+
+    @Test
+    @DisplayName("POST de assumir responde 204 e assume a conversa na empresa atual")
+    void deveResponder204EAssumirNaEmpresaAtual_quandoPostAssumir() throws Exception {
+        UUID conversaId = UUID.randomUUID();
+        when(empresaAtual.id()).thenReturn(empresa);
+
+        mvc.perform(post("/api/conversas/{conversaId}/assumir", conversaId))
+                .andExpect(status().isNoContent());
+        verify(conversas).assumir(empresa, conversaId);
+    }
+
+    @Test
+    @DisplayName("POST de assumir responde 404 com o erro da exceção quando a conversa não existe na empresa atual")
+    void deveResponder404ComErro_quandoAssumirConversaNaoEncontrada() throws Exception {
+        UUID conversaId = UUID.randomUUID();
+        when(empresaAtual.id()).thenReturn(empresa);
+        doThrow(new ConversaNaoEncontradaException()).when(conversas).assumir(empresa, conversaId);
+
+        mvc.perform(post("/api/conversas/{conversaId}/assumir", conversaId))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.erro").value("Conversa não encontrada."));
+    }
+
+    @Test
+    @DisplayName("POST de assumir responde 409 com o erro da exceção quando a conversa não aguarda atendente")
+    void deveResponder409ComErro_quandoConversaNaoAguardaAtendente() throws Exception {
+        UUID conversaId = UUID.randomUUID();
+        when(empresaAtual.id()).thenReturn(empresa);
+        doThrow(new ConversaNaoAguardaAtendenteException()).when(conversas).assumir(empresa, conversaId);
+
+        mvc.perform(post("/api/conversas/{conversaId}/assumir", conversaId))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.erro").value("Esta conversa não está aguardando atendente"));
+    }
+
+    @Test
+    @DisplayName("POST de assumir com id que não é UUID responde 400 com erro fixo, sem chamar o serviço")
+    void deveResponder400SemChamarOServico_quandoIdDoAssumirMalformado() throws Exception {
+        mvc.perform(post("/api/conversas/abc/assumir"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erro").value("Id inválido."));
+        verify(conversas, never()).assumir(any(), any());
     }
 }

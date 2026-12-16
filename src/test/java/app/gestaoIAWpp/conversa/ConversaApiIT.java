@@ -3,6 +3,7 @@ package app.gestaoIAWpp.conversa;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -323,5 +324,58 @@ class ConversaApiIT {
                 .containsExactly(pedidoDemo.toString());
         assertThat(JsonPath.<List<List<String>>>read(corpo, "$[?(@.clienteId=='" + clienteDemo + "')].motivos"))
                 .containsExactly(List.of("PEDIDO_FINALIZADO"));
+    }
+
+    private String estadoDaConversa(UUID conversa) {
+        return jdbc.queryForObject("SELECT estado FROM conversa WHERE id = ?", String.class, conversa);
+    }
+
+    private String statusDoChamado(UUID chamado) {
+        return jdbc.queryForObject("SELECT status FROM chamado WHERE id = ?", String.class, chamado);
+    }
+
+    @Test
+    @DisplayName("T14 assumir move a conversa para HUMANO, atende o chamado e o cartão passa à coluna humano com o pedido")
+    void deveAssumirEMoverParaHumano_quandoConversaAguardaHumano() throws Exception {
+        UUID cliente = banco.cliente(loja);
+        UUID conversa = banco.conversa(loja, cliente, "AGUARDANDO_HUMANO", null);
+        UUID pedido = banco.pedido(loja, cliente);
+        UUID chamado = banco.chamado(loja, conversa, pedido, "ABERTO", AGORA.minusMinutes(30));
+
+        mvc.perform(post("/api/conversas/{conversaId}/assumir", conversa))
+                .andExpect(status().isNoContent());
+
+        assertThat(estadoDaConversa(conversa)).isEqualTo("HUMANO");
+        assertThat(statusDoChamado(chamado)).isEqualTo("ATENDIDO");
+        String corpo = quadro();
+        assertThat(idsDaColuna(corpo, "aguardandoHumano")).doesNotContain(conversa.toString());
+        assertThat(cartao(corpo, "humano", conversa)).containsEntry("pedidoId", pedido.toString());
+    }
+
+    @Test
+    @DisplayName("T15 assumir conversa que já está em HUMANO responde 409 e não altera conversa nem chamado")
+    void deveResponder409SemAlterarNada_quandoConversaJaEstaEmHumano() throws Exception {
+        UUID conversa = conversa("HUMANO", null);
+        UUID chamado = banco.chamado(loja, conversa, null, "ATENDIDO", AGORA.minusMinutes(30));
+
+        mvc.perform(post("/api/conversas/{conversaId}/assumir", conversa))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.erro").value("Esta conversa não está aguardando atendente"));
+
+        assertThat(estadoDaConversa(conversa)).isEqualTo("HUMANO");
+        assertThat(statusDoChamado(chamado)).isEqualTo("ATENDIDO");
+    }
+
+    @Test
+    @DisplayName("T15 assumir conversa de outra empresa responde 404 e não altera a conversa")
+    void deveResponder404_quandoAssumirConversaDeOutraEmpresa() throws Exception {
+        UUID outra = banco.empresa(BancoDeConversa.DOCUMENTO_OUTRA_EMPRESA);
+        UUID conversaDeOutra = banco.conversa(outra, banco.cliente(outra), "AGUARDANDO_HUMANO", null);
+
+        mvc.perform(post("/api/conversas/{conversaId}/assumir", conversaDeOutra))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.erro").value("Conversa não encontrada."));
+
+        assertThat(estadoDaConversa(conversaDeOutra)).isEqualTo("AGUARDANDO_HUMANO");
     }
 }
