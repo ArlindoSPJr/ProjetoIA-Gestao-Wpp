@@ -40,6 +40,7 @@ Rel(GestaoIaWppApplication.GestaoIaWppApplication.Pedido, GestaoIaWppApplication
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Pedido, GestaoIaWppApplication.GestaoIaWppApplication.Empresa, "uses", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Pedido, GestaoIaWppApplication.GestaoIaWppApplication.Carrinho, "uses", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Conversa, GestaoIaWppApplication.GestaoIaWppApplication.Pedido, "listens to", $techn="", $tags="", $link="")
+Rel(GestaoIaWppApplication.GestaoIaWppApplication.Conversa, GestaoIaWppApplication.GestaoIaWppApplication.Cliente, "uses", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Ai, GestaoIaWppApplication.GestaoIaWppApplication.Comum, "depends on", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Ai, GestaoIaWppApplication.GestaoIaWppApplication.Conversa, "uses", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Ai, GestaoIaWppApplication.GestaoIaWppApplication.Carrinho, "uses", $techn="", $tags="", $link="")

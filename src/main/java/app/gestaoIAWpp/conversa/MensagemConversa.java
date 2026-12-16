@@ -39,4 +39,20 @@ class MensagemConversa {
         this.autor = autor;
         this.texto = texto;
     }
+
+    UUID getConversaId() {
+        return conversaId;
+    }
+
+    AutorMensagem getAutor() {
+        return autor;
+    }
+
+    String getTexto() {
+        return texto;
+    }
+
+    OffsetDateTime getCriadoEm() {
+        return criadoEm;
+    }
 }

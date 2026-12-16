@@ -1,5 +1,6 @@
 package app.gestaoIAWpp.conversa;
 
+import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -23,6 +24,20 @@ interface ConversaRepository extends Repository<Conversa, UUID> {
     Optional<Conversa> findByEmpresaIdAndClienteIdAndEstadoNot(UUID empresaId, UUID clienteId, EstadoConversa estado);
 
     List<Conversa> findByEmpresaIdAndIdIn(UUID empresaId, Collection<UUID> ids);
+
+    /**
+     * Conversas do quadro (RN01): aguardando humano e humano sempre; bot só se o cliente escreveu em {@code desde} ou
+     * depois (o limite entra); encerrada nunca.
+     */
+    @Query("""
+            select c from Conversa c
+            where c.empresaId = :empresaId
+              and (c.estado in (app.gestaoIAWpp.conversa.EstadoConversa.AGUARDANDO_HUMANO,
+                                app.gestaoIAWpp.conversa.EstadoConversa.HUMANO)
+                   or (c.estado = app.gestaoIAWpp.conversa.EstadoConversa.BOT
+                       and c.ultimaMensagemClienteEm >= :desde))
+            """)
+    List<Conversa> doQuadro(@Param("empresaId") UUID empresaId, @Param("desde") OffsetDateTime desde);
 
     /** Mensagens, chamados e motivos saem pelo {@code ON DELETE CASCADE} da V8: é um DELETE em massa. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)

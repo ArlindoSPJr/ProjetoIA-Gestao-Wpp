@@ -2,17 +2,25 @@ package app.gestaoIAWpp.conversa;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import app.gestaoIAWpp.cliente.ClienteResumo;
+import app.gestaoIAWpp.cliente.ClienteService;
 import app.gestaoIAWpp.pedido.PedidoFinalizado;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,11 +52,14 @@ class ConversaServiceTest {
     @Mock
     ApplicationEventPublisher eventos;
 
+    @Mock
+    ClienteService clientes;
+
     ConversaService service;
 
     @BeforeEach
     void montarServico() {
-        service = new ConversaService(conversas, mensagens, chamados, eventos);
+        service = new ConversaService(conversas, mensagens, chamados, eventos, clientes);
     }
 
     private static Conversa conversaComId() {
@@ -237,5 +248,237 @@ class ConversaServiceTest {
         service.reiniciarDemo(EMPRESA);
 
         verify(conversas).apagarDaEmpresa(EMPRESA);
+    }
+
+    private static final OffsetDateTime DESDE = OffsetDateTime.parse("2026-12-15T00:00:00-03:00");
+
+    private static Conversa conversa(EstadoConversa estado) {
+        Conversa conversa = new Conversa(EMPRESA, UUID.randomUUID());
+        ReflectionTestUtils.setField(conversa, "id", UUID.randomUUID());
+        ReflectionTestUtils.setField(conversa, "estado", estado);
+        return conversa;
+    }
+
+    private static ClienteResumo resumo(Conversa conversa, String nome, String nomePerfil, String telefone) {
+        return new ClienteResumo(conversa.getClienteId(), "BR." + telefone, telefone, nome, nomePerfil);
+    }
+
+    private static ClienteResumo resumo(Conversa conversa) {
+        return resumo(conversa, "Cliente", null, "5511999990000");
+    }
+
+    private static List<ClienteResumo> resumos(Conversa... doQuadro) {
+        return Stream.of(doQuadro).map(ConversaServiceTest::resumo).toList();
+    }
+
+    private static MensagemConversa mensagem(Conversa conversa, AutorMensagem autor, String texto, String criadoEm) {
+        MensagemConversa mensagem = new MensagemConversa(conversa.getId(), autor, texto);
+        // criado_em é preenchido pelo banco (insertable = false): aqui simula o valor lido da linha.
+        ReflectionTestUtils.setField(mensagem, "criadoEm", OffsetDateTime.parse(criadoEm));
+        return mensagem;
+    }
+
+    private static Chamado chamadoDa(Conversa conversa, UUID pedidoId, String criadoEm) {
+        Chamado chamado = new Chamado(conversa.getId(), EMPRESA, pedidoId, MotivoChamado.CLIENTE_PEDIU);
+        ReflectionTestUtils.setField(chamado, "id", UUID.randomUUID());
+        ReflectionTestUtils.setField(chamado, "criadoEm", OffsetDateTime.parse(criadoEm));
+        return chamado;
+    }
+
+    private void stubQuadro(List<Conversa> doQuadro, List<MensagemConversa> ultimas, List<Chamado> doChamados,
+            List<ClienteResumo> dosClientes) {
+        when(conversas.doQuadro(EMPRESA, DESDE)).thenReturn(doQuadro);
+        when(mensagens.ultimasDasConversas(eq(EMPRESA), anyCollection())).thenReturn(ultimas);
+        when(chamados.findByEmpresaIdAndConversaIdInOrderByCriadoEmDesc(eq(EMPRESA), anyCollection()))
+                .thenReturn(doChamados);
+        when(clientes.resumos(eq(EMPRESA), anyCollection())).thenReturn(
+                dosClientes.stream().collect(Collectors.toMap(ClienteResumo::id, Function.identity())));
+    }
+
+    private static List<UUID> ids(List<ConversaNoQuadro> cartoes) {
+        return cartoes.stream().map(ConversaNoQuadro::conversaId).toList();
+    }
+
+    @Test
+    @DisplayName("T01 cada conversa vai para a coluna do seu estado, com cliente e estado no cartão")
+    void deveAgruparCadaConversaNaSuaColuna_quandoQuadroTemUmaPorEstado() {
+        Conversa bot = conversa(EstadoConversa.BOT);
+        Conversa aguardando = conversa(EstadoConversa.AGUARDANDO_HUMANO);
+        Conversa humano = conversa(EstadoConversa.HUMANO);
+        stubQuadro(List.of(bot, aguardando, humano), List.of(), List.of(), resumos(bot, aguardando, humano));
+
+        Quadro quadro = service.quadro(EMPRESA, DESDE);
+
+        assertThat(ids(quadro.bot())).containsExactly(bot.getId());
+        assertThat(ids(quadro.aguardandoHumano())).containsExactly(aguardando.getId());
+        assertThat(ids(quadro.humano())).containsExactly(humano.getId());
+        assertThat(quadro.aguardandoHumano().get(0)).extracting(ConversaNoQuadro::estado, ConversaNoQuadro::clienteId)
+                .containsExactly(EstadoConversa.AGUARDANDO_HUMANO, aguardando.getClienteId());
+    }
+
+    @Test
+    @DisplayName("T04 aguardando humano sai pelo chamado mais antigo primeiro, sem chamado por último")
+    void deveOrdenarAguardandoPeloChamadoMaisAntigo_quandoHaDoisChamadosAbertos() {
+        Conversa a = conversa(EstadoConversa.AGUARDANDO_HUMANO);
+        Conversa b = conversa(EstadoConversa.AGUARDANDO_HUMANO);
+        Conversa c = conversa(EstadoConversa.AGUARDANDO_HUMANO);
+        Conversa semChamado = conversa(EstadoConversa.AGUARDANDO_HUMANO);
+        List<MensagemConversa> ultimas = List.of(
+                mensagem(a, AutorMensagem.CLIENTE, "a", "2026-12-16T11:00:00-03:00"),
+                mensagem(b, AutorMensagem.CLIENTE, "b", "2026-12-16T12:30:00-03:00"),
+                mensagem(c, AutorMensagem.CLIENTE, "c", "2026-12-16T12:00:00-03:00"));
+        List<Chamado> doChamados = List.of(chamadoDa(c, null, "2026-12-16T12:00:00-03:00"),
+                chamadoDa(b, null, "2026-12-16T11:00:00-03:00"), chamadoDa(a, null, "2026-12-16T10:00:00-03:00"));
+        stubQuadro(List.of(semChamado, c, a, b), ultimas, doChamados, resumos(a, b, c, semChamado));
+
+        Quadro quadro = service.quadro(EMPRESA, DESDE);
+
+        assertThat(ids(quadro.aguardandoHumano())).containsExactly(a.getId(), b.getId(), c.getId(),
+                semChamado.getId());
+    }
+
+    @Test
+    @DisplayName("T05 humano e bot saem pela mensagem mais recente (qualquer autor), sem mensagem por último")
+    void deveOrdenarPelaMensagemMaisRecente_quandoConversasEmBotOuHumano() {
+        Conversa humanoAntigo = conversa(EstadoConversa.HUMANO);
+        Conversa humanoRecente = conversa(EstadoConversa.HUMANO);
+        Conversa humanoSemMensagem = conversa(EstadoConversa.HUMANO);
+        Conversa botAntigo = conversa(EstadoConversa.BOT);
+        Conversa botRecente = conversa(EstadoConversa.BOT);
+        Conversa botSemMensagem = conversa(EstadoConversa.BOT);
+        List<MensagemConversa> ultimas = List.of(
+                mensagem(humanoAntigo, AutorMensagem.ATENDENTE, "h1", "2026-12-16T10:00:00-03:00"),
+                mensagem(humanoRecente, AutorMensagem.CLIENTE, "h2", "2026-12-16T11:00:00-03:00"),
+                mensagem(botAntigo, AutorMensagem.CLIENTE, "b1", "2026-12-16T09:00:00-03:00"),
+                mensagem(botRecente, AutorMensagem.BOT, "b2", "2026-12-16T12:00:00-03:00"));
+        stubQuadro(List.of(humanoSemMensagem, botSemMensagem, humanoAntigo, botAntigo, humanoRecente, botRecente),
+                ultimas, List.of(), resumos(humanoAntigo, humanoRecente, humanoSemMensagem, botAntigo, botRecente,
+                        botSemMensagem));
+
+        Quadro quadro = service.quadro(EMPRESA, DESDE);
+
+        assertThat(ids(quadro.humano())).containsExactly(humanoRecente.getId(), humanoAntigo.getId(),
+                humanoSemMensagem.getId());
+        assertThat(ids(quadro.bot())).containsExactly(botRecente.getId(), botAntigo.getId(),
+                botSemMensagem.getId());
+    }
+
+    @Test
+    @DisplayName("T06 nome do cartão: nome, depois nome do perfil, depois telefone; branco conta como ausente")
+    void deveUsarNomePerfilEDepoisTelefone_quandoClienteSemNome() {
+        Conversa comNome = conversa(EstadoConversa.BOT);
+        Conversa nomeEmBranco = conversa(EstadoConversa.BOT);
+        Conversa soTelefone = conversa(EstadoConversa.BOT);
+        stubQuadro(List.of(comNome, nomeEmBranco, soTelefone), List.of(), List.of(), List.of(
+                resumo(comNome, "Maria", "Perfil Maria", "5511911111111"),
+                resumo(nomeEmBranco, "   ", "Perfil Joao", "5511922222222"),
+                resumo(soTelefone, null, "", "5511933333333")));
+
+        Quadro quadro = service.quadro(EMPRESA, DESDE);
+
+        assertThat(quadro.bot()).extracting(ConversaNoQuadro::conversaId, ConversaNoQuadro::nome,
+                ConversaNoQuadro::telefone).containsExactlyInAnyOrder(
+                        tuple(comNome.getId(), "Maria", "5511911111111"),
+                        tuple(nomeEmBranco.getId(), "Perfil Joao", "5511922222222"),
+                        tuple(soTelefone.getId(), "5511933333333", "5511933333333"));
+    }
+
+    @Test
+    @DisplayName("T07 última mensagem do cartão traz texto, autor e data; aqui a última é do bot")
+    void deveMontarUltimaMensagemComAutor_quandoUltimaEhDoBot() {
+        Conversa bot = conversa(EstadoConversa.BOT);
+        MensagemConversa ultima = mensagem(bot, AutorMensagem.BOT, "posso ajudar?", "2026-12-16T12:00:00-03:00");
+        stubQuadro(List.of(bot), List.of(ultima), List.of(), resumos(bot));
+
+        Quadro quadro = service.quadro(EMPRESA, DESDE);
+
+        assertThat(quadro.bot().get(0).ultimaMensagem()).isEqualTo(new UltimaMensagem("posso ajudar?",
+                AutorMensagem.BOT, OffsetDateTime.parse("2026-12-16T12:00:00-03:00")));
+    }
+
+    @Test
+    @DisplayName("T07 conversa sem mensagem tem a última mensagem nula")
+    void deveDevolverUltimaMensagemNula_quandoConversaSemMensagem() {
+        Conversa bot = conversa(EstadoConversa.BOT);
+        stubQuadro(List.of(bot), List.of(), List.of(), resumos(bot));
+
+        Quadro quadro = service.quadro(EMPRESA, DESDE);
+
+        assertThat(quadro.bot().get(0).ultimaMensagem()).isNull();
+    }
+
+    @Test
+    @DisplayName("Empate na data da última mensagem não duplica o cartão: fica uma mensagem")
+    void deveManterUmaMensagem_quandoDuasEmpatamNaUltimaData() {
+        Conversa bot = conversa(EstadoConversa.BOT);
+        List<MensagemConversa> empate = List.of(
+                mensagem(bot, AutorMensagem.CLIENTE, "oi", "2026-12-16T12:00:00-03:00"),
+                mensagem(bot, AutorMensagem.BOT, "olá", "2026-12-16T12:00:00-03:00"));
+        stubQuadro(List.of(bot), empate, List.of(), resumos(bot));
+
+        Quadro quadro = service.quadro(EMPRESA, DESDE);
+
+        assertThat(quadro.bot()).hasSize(1);
+        assertThat(quadro.bot().get(0).ultimaMensagem()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("RN05 o pedido do cartão é o do chamado mais recente da conversa")
+    void deveUsarPedidoDoChamadoMaisRecente_quandoHaDoisChamados() {
+        Conversa humano = conversa(EstadoConversa.HUMANO);
+        UUID pedidoRecente = UUID.randomUUID();
+        List<Chamado> doChamados = List.of(chamadoDa(humano, pedidoRecente, "2026-12-16T12:00:00-03:00"),
+                chamadoDa(humano, PEDIDO, "2026-12-15T12:00:00-03:00"));
+        stubQuadro(List.of(humano), List.of(), doChamados, resumos(humano));
+
+        Quadro quadro = service.quadro(EMPRESA, DESDE);
+
+        assertThat(quadro.humano().get(0).pedidoId()).isEqualTo(pedidoRecente);
+    }
+
+    @Test
+    @DisplayName("RN05 chamado mais recente sem pedido deixa o pedido nulo, mesmo com pedido num chamado antigo")
+    void devePedidoNulo_quandoChamadoMaisRecenteSemPedido() {
+        Conversa humano = conversa(EstadoConversa.HUMANO);
+        List<Chamado> doChamados = List.of(chamadoDa(humano, null, "2026-12-16T12:00:00-03:00"),
+                chamadoDa(humano, PEDIDO, "2026-12-15T12:00:00-03:00"));
+        stubQuadro(List.of(humano), List.of(), doChamados, resumos(humano));
+
+        Quadro quadro = service.quadro(EMPRESA, DESDE);
+
+        assertThat(quadro.humano().get(0).pedidoId()).isNull();
+    }
+
+    @Test
+    @DisplayName("RN05 conversa sem chamado tem o pedido nulo")
+    void devePedidoNulo_quandoSemChamado() {
+        Conversa bot = conversa(EstadoConversa.BOT);
+        stubQuadro(List.of(bot), List.of(), List.of(), resumos(bot));
+
+        Quadro quadro = service.quadro(EMPRESA, DESDE);
+
+        assertThat(quadro.bot().get(0).pedidoId()).isNull();
+    }
+
+    @Test
+    @DisplayName("Cliente que não volta do lote de resumos é inconsistência e falha o quadro")
+    void deveLancarIllegalState_quandoClienteDaConversaNaoVoltaDosResumos() {
+        Conversa bot = conversa(EstadoConversa.BOT);
+        stubQuadro(List.of(bot), List.of(), List.of(), List.of());
+
+        assertThatThrownBy(() -> service.quadro(EMPRESA, DESDE)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    @DisplayName("Empresa sem conversas no quadro devolve três listas vazias sem consultar mais nada")
+    void deveDevolverTresListasVazias_quandoEmpresaSemConversas() {
+        when(conversas.doQuadro(EMPRESA, DESDE)).thenReturn(List.of());
+
+        Quadro quadro = service.quadro(EMPRESA, DESDE);
+
+        assertThat(quadro.aguardandoHumano()).isEmpty();
+        assertThat(quadro.humano()).isEmpty();
+        assertThat(quadro.bot()).isEmpty();
+        verifyNoInteractions(mensagens, chamados, clientes);
     }
 }

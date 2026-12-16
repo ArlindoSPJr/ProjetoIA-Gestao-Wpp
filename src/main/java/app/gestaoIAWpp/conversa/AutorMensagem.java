@@ -1,5 +1,5 @@
 package app.gestaoIAWpp.conversa;
 
-enum AutorMensagem {
+public enum AutorMensagem {
     CLIENTE, BOT, ATENDENTE
 }
