@@ -116,19 +116,34 @@ public class PedidoService {
 
     private PedidoResumo gravar(UUID empresaId, UUID clienteId, UUID carrinhoId, FormaEntrega entrega,
             FormaPagamento pagamento, Endereco endereco) {
-        Pedido pedido = pedidos.save(new Pedido(empresaId, clienteId, carrinhoId, entrega.getId(), pagamento.getId()));
+        int numero = pedidos.proximoNumero(empresaId);
+        Pedido pedido = pedidos.save(
+                new Pedido(empresaId, clienteId, carrinhoId, entrega.getId(), pagamento.getId(), numero));
         Endereco gravado = null;
         if (entrega.isExigeEndereco()) {
             enderecos.save(new PedidoEndereco(pedido.getId(), endereco));
             gravado = endereco;
         }
         eventos.publishEvent(new PedidoFinalizado(pedido.getId(), empresaId, clienteId));
-        return new PedidoResumo(pedido.getId(), pedido.getStatus(), entrega.getNome(), pagamento.getNome(), gravado);
+        return new PedidoResumo(pedido.getId(), pedido.getNumero(), pedido.getStatus(), entrega.getNome(),
+                pagamento.getNome(), gravado);
     }
 
     /**
-     * Reset da demo (RN12): apaga os pedidos da empresa e, em cascata, os endereços. Precisa rodar antes do reset do
-     * carrinho, porque o pedido referencia o carrinho por chave estrangeira sem cascata.
+     * Resumo de um pedido da empresa (RN04b, RN12), sem endereço (o detalhe do painel não o mostra). Pedido de outra
+     * empresa ou inexistente é vazio, sem distinguir os dois. As formas incluem as inativas, que o pedido antigo
+     * continua mostrando.
+     */
+    @Transactional(readOnly = true)
+    public Optional<PedidoResumo> resumo(UUID empresaId, UUID id) {
+        return pedidos.findByIdAndEmpresaId(id, empresaId).map(p -> new PedidoResumo(p.getId(), p.getNumero(),
+                p.getStatus(), entregas.findByIdAndEmpresaId(p.getFormaEntregaId(), empresaId).orElseThrow().getNome(),
+                pagamentos.findByIdAndEmpresaId(p.getFormaPagamentoId(), empresaId).orElseThrow().getNome(), null));
+    }
+
+    /**
+     * Reset da demo (RN12): apaga os pedidos da empresa e, em cascata, os endereços; não zera o contador de números (RN11).
+     * Precisa rodar antes do reset do carrinho, porque o pedido referencia o carrinho por chave estrangeira sem cascata.
      */
     @Transactional
     public void reiniciarDemo(UUID empresaId) {

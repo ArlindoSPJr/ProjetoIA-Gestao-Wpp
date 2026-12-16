@@ -69,17 +69,30 @@ class PedidoSchemaIT {
         return new Referencias(empresa, cliente, carrinho, formaEntrega, formaPagamento);
     }
 
+    /** Número nulo = o próximo da empresa (maior + 1). */
+    private UUID inserirPedido(UUID empresa, UUID cliente, UUID carrinho, UUID formaEntrega, UUID formaPagamento,
+            String status, Integer numero) {
+        return jdbc.queryForObject("""
+                INSERT INTO pedido (empresa_id, cliente_id, carrinho_id, forma_entrega_id, forma_pagamento_id, status,
+                                    numero)
+                VALUES (?, ?, ?, ?, ?, ?, coalesce(?, (SELECT coalesce(max(numero), 0) + 1 FROM pedido WHERE empresa_id = ?)))
+                RETURNING id
+                """, UUID.class, empresa, cliente, carrinho, formaEntrega, formaPagamento, status, numero, empresa);
+    }
+
     private UUID inserirPedido(UUID empresa, UUID cliente, UUID carrinho, UUID formaEntrega, UUID formaPagamento,
             String status) {
-        return jdbc.queryForObject("""
-                INSERT INTO pedido (empresa_id, cliente_id, carrinho_id, forma_entrega_id, forma_pagamento_id, status)
-                VALUES (?, ?, ?, ?, ?, ?) RETURNING id
-                """, UUID.class, empresa, cliente, carrinho, formaEntrega, formaPagamento, status);
+        return inserirPedido(empresa, cliente, carrinho, formaEntrega, formaPagamento, status, null);
     }
 
     private UUID inserirPedido(Referencias r) {
         return inserirPedido(r.empresa(), r.cliente(), r.carrinho(), r.formaEntrega(), r.formaPagamento(),
                 "AGUARDANDO_VALIDACAO");
+    }
+
+    private UUID inserirPedidoComNumero(Referencias r, int numero) {
+        return inserirPedido(r.empresa(), r.cliente(), r.carrinho(), r.formaEntrega(), r.formaPagamento(),
+                "AGUARDANDO_VALIDACAO", numero);
     }
 
     private void inserirEndereco(UUID pedido, String cep, String uf) {
@@ -142,6 +155,29 @@ class PedidoSchemaIT {
 
         assertThatThrownBy(() -> inserirPedido(a.empresa(), a.cliente(), a.carrinho(), a.formaEntrega(),
                 a.formaPagamento(), "XPTO")).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @DisplayName("O banco recusa dois pedidos com o mesmo número na mesma empresa")
+    void deveRecusarPedido_quandoNumeroRepetidoNaMesmaEmpresa() {
+        UUID empresa = lojaDemo();
+        inserirPedidoComNumero(referenciasDa(empresa), 1);
+        Referencias segundo = referenciasDa(empresa);
+
+        assertThatThrownBy(() -> inserirPedidoComNumero(segundo, 1))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @DisplayName("O mesmo número em empresas diferentes não colide")
+    void deveAceitarPedidos_quandoMesmoNumeroEmEmpresasDiferentes() {
+        Referencias a = referenciasDa(lojaDemo());
+        Referencias b = referenciasDa(outraEmpresa());
+
+        assertThatCode(() -> {
+            inserirPedidoComNumero(a, 1);
+            inserirPedidoComNumero(b, 1);
+        }).doesNotThrowAnyException();
     }
 
     @ParameterizedTest(name = "deve recusar endereço com cep={0} e uf={1}")

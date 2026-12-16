@@ -56,7 +56,8 @@ class PedidoToolTest {
 
     private NovoPedido finalizarCom(String entrada) {
         when(servico.finalizar(any(), any(), any())).thenReturn(
-                new PedidoResumo(UUID.randomUUID(), StatusPedido.AGUARDANDO_VALIDACAO, "Retirada na loja", "Pix", null));
+                new PedidoResumo(UUID.randomUUID(), 1, StatusPedido.AGUARDANDO_VALIDACAO, "Retirada na loja", "Pix",
+                        null));
         callback(FINALIZAR).call(entrada, ctx);
         var captor = ArgumentCaptor.forClass(NovoPedido.class);
         verify(servico).finalizar(any(), any(), captor.capture());
@@ -135,14 +136,14 @@ class PedidoToolTest {
     }
 
     @Test
-    void deveDevolverStatusEFormas_quandoPedidoFinalizado() {
-        when(servico.finalizar(any(), any(), any())).thenReturn(new PedidoResumo(UUID.randomUUID(),
+    void deveDevolverNumeroStatusEFormas_quandoPedidoFinalizado() {
+        when(servico.finalizar(any(), any(), any())).thenReturn(new PedidoResumo(UUID.randomUUID(), 42,
                 StatusPedido.AGUARDANDO_VALIDACAO, "Retirada na loja", "Pix", null));
 
         String saida = callback(FINALIZAR).call("{\"formaEntregaId\":\"" + ENTREGA + "\"}", ctx);
 
-        assertThat(saida).isEqualTo("{\"status\":\"AGUARDANDO_VALIDACAO\",\"formaEntrega\":\"Retirada na loja\","
-                + "\"formaPagamento\":\"Pix\",\"mensagem\":\"Pedido enviado ao atendente, que vai validá-lo e "
+        assertThat(saida).isEqualTo("{\"numero\":42,\"status\":\"AGUARDANDO_VALIDACAO\","
+                + "\"formaEntrega\":\"Retirada na loja\",\"formaPagamento\":\"Pix\",\"mensagem\":\"Pedido enviado ao atendente, que vai validá-lo e "
                 + "enviar o pagamento.\"}");
     }
 }

@@ -49,7 +49,7 @@ class AtendimentoServiceTest {
     private void clienteComConversa(String telefone, EstadoConversa estado, String textoGravado) {
         numeroAtivo();
         when(clientes.identificar(EMPRESA, USER_ID, telefone))
-                .thenReturn(new ClienteResumo(CLIENTE, USER_ID, telefone));
+                .thenReturn(new ClienteResumo(CLIENTE, USER_ID, telefone, null, null));
         when(conversas.registrarMensagemDoCliente(EMPRESA, CLIENTE, textoGravado)).thenReturn(estado);
     }
 
@@ -112,6 +112,22 @@ class AtendimentoServiceTest {
         assertThat(r.fallback()).isFalse();
         verifyNoInteractions(agente);
         verify(conversas).registrarRespostaDoBot(EMPRESA, CLIENTE, AtendimentoService.MENSAGEM_AGUARDANDO_ATENDENTE);
+    }
+
+    @Test
+    @DisplayName("T22 fica calado, sem agente e sem resposta do bot, quando a conversa está em humano")
+    void deveFicarCalado_quandoConversaEstaEmHumano() {
+        clienteComConversa(EstadoConversa.HUMANO, "oi");
+
+        AgenteResponse r = service.processarMensagem(NUMERO, USER_ID, "5511999990000", "oi");
+
+        assertThat(r.texto()).isNull();
+        assertThat(r.iteracoes()).isEmpty();
+        assertThat(r.fallback()).isFalse();
+        verifyNoInteractions(agente);
+        verify(conversas).registrarMensagemDoCliente(EMPRESA, CLIENTE, "oi");
+        verify(conversas, never()).registrarRespostaDoBot(any(), any(), any());
+        verify(conversas, never()).chamarAtendente(any(), any(), any(), any());
     }
 
     @Test

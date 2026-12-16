@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase.Replace.NONE;
 
 import app.gestaoIAWpp.TestcontainersConfiguration;
+import app.gestaoIAWpp.cliente.ClienteService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -21,7 +22,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = NONE)
-@Import({TestcontainersConfiguration.class, ConversaService.class})
+@Import({TestcontainersConfiguration.class, ConversaService.class, ClienteService.class})
 class ConversaServiceIT {
 
     @Autowired

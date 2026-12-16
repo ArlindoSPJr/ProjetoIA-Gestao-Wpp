@@ -12,7 +12,7 @@ Você é um revisor independente. Você **não** escreveu este código e não sa
 - A issue do ticket indicada na mensagem (`gh issue view <nº>`), só o corpo.
 - O diff: `git diff origin/main...HEAD`.
 - O código do repositório, só para entender o contexto do diff.
-- Os comandos de build e teste do CLAUDE.md.
+- Os comandos de build e de teste unitário do CLAUDE.md (`./mvnw test`; no front, os scripts de lint, teste e build do `package.json`).
 
 ## Entradas proibidas
 - `docs/plans/`, `docs/reviews/`, mensagens de commit, descrição do PR, resumos de outros agentes.
@@ -22,7 +22,8 @@ Você é um revisor independente. Você **não** escreveu este código e não sa
 ## Procedimento (na ordem)
 1. **Entenda a spec antes do diff.** Liste CA, RN, casos de borda e o que está fora do escopo.
    - Se a mensagem indicar um ticket, o escopo da review é o ticket: os RF/RN/CA e as linhas da matriz da seção "Rastreabilidade" dele. O que a spec atribui a outros tickets não é achado.
-2. **Rode build e testes.** Falhou = BLOQUEANTE.
+2. **Rode build e testes unitários.** Falhou = BLOQUEANTE.
+   - Não rode PIT, `./mvnw verify` nem testes de integração (`*IT`): mutação, integração e cobertura rodam no CI do PR. A prova da mutação do passo 3 é uma análise do teste, não uma execução.
 3. **Confira os testes primeiro.**
    - Cada CA tem um teste que o verifica de verdade?
    - Os testes afirmam comportamento ou só executam código (assert fraco, sem assert, mock da própria lógica)?

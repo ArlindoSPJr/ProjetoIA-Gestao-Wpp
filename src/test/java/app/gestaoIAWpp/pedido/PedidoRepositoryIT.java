@@ -58,7 +58,8 @@ class PedidoRepositoryIT {
 
     /** Pedido AGUARDANDO_VALIDACAO do cliente, com o carrinho dado e as formas da Loja Demo. */
     private Pedido pedidoDe(UUID empresa, UUID cliente, UUID carrinho) {
-        return new Pedido(empresa, cliente, carrinho, formaEntrega(empresa), formaPagamento(empresa));
+        return new Pedido(empresa, cliente, carrinho, formaEntrega(empresa), formaPagamento(empresa),
+                pedidos.proximoNumero(empresa));
     }
 
     @Test

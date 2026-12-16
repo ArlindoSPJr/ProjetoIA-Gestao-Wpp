@@ -21,6 +21,11 @@ class Cliente {
 
 	private String telefone;
 
+	private String nome;
+
+	@Column(name = "nome_perfil")
+	private String nomePerfil;
+
 	protected Cliente() {
 	}
 
@@ -38,6 +43,14 @@ class Cliente {
 
 	public String getTelefone() {
 		return telefone;
+	}
+
+	public String getNome() {
+		return nome;
+	}
+
+	public String getNomePerfil() {
+		return nomePerfil;
 	}
 
 }

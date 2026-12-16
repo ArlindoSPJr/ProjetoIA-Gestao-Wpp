@@ -1,11 +1,8 @@
-package app.gestaoIAWpp.simulador;
+package app.gestaoIAWpp.conversa;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import app.gestaoIAWpp.TestcontainersConfiguration;
-import app.gestaoIAWpp.conversa.ChamadoResumo;
-import app.gestaoIAWpp.conversa.ConversaService;
-import app.gestaoIAWpp.conversa.MotivoChamado;
 import app.gestaoIAWpp.empresa.NumeroWhatsappService;
 import com.jayway.jsonpath.JsonPath;
 import java.net.URI;
@@ -32,15 +29,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Ponta a ponta do atendimento no simulador (T39, T40): aplicação inteira, Tomcat de verdade e PostgreSQL via
+ * Ponta a ponta dos eventos do painel (T39, CA11): aplicação inteira, Tomcat de verdade e PostgreSQL via
  * Testcontainers. Os testes commitam de verdade (o AFTER_COMMIT só dispara assim), então o {@link #limpar} apaga tudo o
  * que eles criaram.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @Import(TestcontainersConfiguration.class)
-class AtendimentoSimuladorIT {
+class ConversaEventosIT {
 
-    private static final String DOCUMENTO_OUTRA_EMPRESA = "12345678000195";
     private static final int TIMEOUT_SEGUNDOS = 10;
 
     @LocalServerPort
@@ -61,9 +57,6 @@ class AtendimentoSimuladorIT {
     private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
     private final List<Stream<String>> streamsAbertos = new ArrayList<>();
     private final List<UUID> clientesCriados = new ArrayList<>();
-    private final List<UUID> formasEntregaCriadas = new ArrayList<>();
-    private final List<UUID> formasPagamentoCriadas = new ArrayList<>();
-    private UUID outraEmpresaCriada;
 
     /** O que o teste gravou de verdade: desfaz em ordem segura para as chaves estrangeiras, mesmo se a asserção falhar. */
     @AfterEach
@@ -72,27 +65,12 @@ class AtendimentoSimuladorIT {
         http.shutdownNow();
         for (UUID cliente : clientesCriados) {
             jdbc.update("DELETE FROM conversa WHERE cliente_id = ?", cliente);
-            jdbc.update("DELETE FROM pedido WHERE cliente_id = ?", cliente);
-            jdbc.update("DELETE FROM carrinho WHERE cliente_id = ?", cliente);
             jdbc.update("DELETE FROM cliente WHERE id = ?", cliente);
-        }
-        formasEntregaCriadas.forEach(id -> jdbc.update("DELETE FROM forma_entrega WHERE id = ?", id));
-        formasPagamentoCriadas.forEach(id -> jdbc.update("DELETE FROM forma_pagamento WHERE id = ?", id));
-        if (outraEmpresaCriada != null) {
-            jdbc.update("DELETE FROM empresa WHERE id = ?", outraEmpresaCriada);
         }
     }
 
     private UUID lojaDemo() {
         return numeros.empresaDoNumero("simulador-loja-demo");
-    }
-
-    private UUID outraEmpresa() {
-        outraEmpresaCriada = jdbc.queryForObject("""
-                INSERT INTO empresa (razao_social, nome_fantasia, documento)
-                VALUES ('Outra LTDA', 'Outra', ?) RETURNING id
-                """, UUID.class, DOCUMENTO_OUTRA_EMPRESA);
-        return outraEmpresaCriada;
     }
 
     private UUID cliente(UUID empresa) {
@@ -102,27 +80,8 @@ class AtendimentoSimuladorIT {
         return id;
     }
 
-    /** Pedido AGUARDANDO_VALIDACAO do cliente, com carrinho e formas de entrega e pagamento próprias da empresa. */
-    private UUID pedido(UUID empresa, UUID cliente) {
-        UUID carrinho = jdbc.queryForObject(
-                "INSERT INTO carrinho (empresa_id, cliente_id, status) VALUES (?, ?, 'ABERTO') RETURNING id",
-                UUID.class, empresa, cliente);
-        UUID entrega = jdbc.queryForObject(
-                "INSERT INTO forma_entrega (empresa_id, nome, exige_endereco) VALUES (?, ?, false) RETURNING id",
-                UUID.class, empresa, "entrega-" + UUID.randomUUID());
-        formasEntregaCriadas.add(entrega);
-        UUID pagamento = jdbc.queryForObject(
-                "INSERT INTO forma_pagamento (empresa_id, nome) VALUES (?, ?) RETURNING id",
-                UUID.class, empresa, "pagamento-" + UUID.randomUUID());
-        formasPagamentoCriadas.add(pagamento);
-        return jdbc.queryForObject("""
-                INSERT INTO pedido (empresa_id, cliente_id, carrinho_id, forma_entrega_id, forma_pagamento_id, status)
-                VALUES (?, ?, ?, ?, ?, 'AGUARDANDO_VALIDACAO') RETURNING id
-                """, UUID.class, empresa, cliente, carrinho, entrega, pagamento);
-    }
-
     private String url(String caminho) {
-        return "http://localhost:" + porta + "/api/simulador/atendimento" + caminho;
+        return "http://localhost:" + porta + "/api/conversas" + caminho;
     }
 
     /**
@@ -205,24 +164,19 @@ class AtendimentoSimuladorIT {
     }
 
     @Test
-    @DisplayName("T40 lista só os chamados abertos da empresa do simulador, com motivos, cliente e pedido")
-    void deveListarSoOsChamadosAbertosDaEmpresaDoSimulador() throws Exception {
+    @DisplayName("CA11 mensagem do cliente com a conversa em BOT chega ao stream como NOVA_MENSAGEM sem chamado")
+    void deveReceberNovaMensagem_quandoClienteEscreveEmBot() throws Exception {
         UUID empresa = lojaDemo();
-        UUID clienteDemo = cliente(empresa);
-        UUID pedidoDemo = pedido(empresa, clienteDemo);
-        UUID clienteOutra = cliente(outraEmpresa());
-        conversas.chamarAtendente(empresa, clienteDemo, MotivoChamado.PEDIDO_FINALIZADO, pedidoDemo);
-        conversas.chamarAtendente(outraEmpresaCriada, clienteOutra, MotivoChamado.CLIENTE_PEDIU, null);
+        UUID cliente = cliente(empresa);
+        Iterator<String> linhas = assinar();
 
-        HttpResponse<String> resposta = http.send(HttpRequest.newBuilder(URI.create(url("/chamados"))).GET().build(),
-                BodyHandlers.ofString());
+        EstadoConversa estado = conversas.registrarMensagemDoCliente(empresa, cliente, "oi");
 
-        assertThat(resposta.statusCode()).isEqualTo(200);
-        List<String> clientes = JsonPath.read(resposta.body(), "$[*].clienteId");
-        assertThat(clientes).contains(clienteDemo.toString()).doesNotContain(clienteOutra.toString());
-        assertThat(JsonPath.<List<String>>read(resposta.body(), "$[?(@.clienteId=='" + clienteDemo + "')].pedidoId"))
-                .containsExactly(pedidoDemo.toString());
-        assertThat(JsonPath.<List<List<String>>>read(resposta.body(),
-                "$[?(@.clienteId=='" + clienteDemo + "')].motivos")).containsExactly(List.of("PEDIDO_FINALIZADO"));
+        assertThat(estado).isEqualTo(EstadoConversa.BOT);
+        EventoRecebido evento = proximoEvento(linhas);
+        assertThat(evento.nome()).isEqualTo("NOVA_MENSAGEM");
+        assertThat(JsonPath.<String>read(evento.dados(), "$.empresaId")).isEqualTo(empresa.toString());
+        assertThat(JsonPath.<String>read(evento.dados(), "$.clienteId")).isEqualTo(cliente.toString());
+        assertThat(JsonPath.<String>read(evento.dados(), "$.chamadoId")).isNull();
     }
 }

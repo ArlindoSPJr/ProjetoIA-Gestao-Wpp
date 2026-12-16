@@ -10,5 +10,8 @@ interface FormaPagamentoRepository extends Repository<FormaPagamento, UUID> {
 
     Optional<FormaPagamento> findByIdAndEmpresaIdAndAtivoTrue(UUID id, UUID empresaId);
 
+    /** Inclui as inativas: o pedido antigo continua mostrando a forma que escolheu. */
+    Optional<FormaPagamento> findByIdAndEmpresaId(UUID id, UUID empresaId);
+
     List<FormaPagamento> findByEmpresaIdAndAtivoTrueOrderByNomeAsc(UUID empresaId);
 }
