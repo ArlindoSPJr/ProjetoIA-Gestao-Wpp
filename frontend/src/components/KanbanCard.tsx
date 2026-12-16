@@ -8,6 +8,7 @@ type Props = {
   tempo: string
   selecionado?: boolean
   avatar: ReactNode
+  aoSelecionar?: () => void
 }
 
 export function KanbanCard({
@@ -17,9 +18,23 @@ export function KanbanCard({
   tempo,
   selecionado = false,
   avatar,
+  aoSelecionar,
 }: Props) {
   return (
-    <div className={styles.cartao} data-selecionado={selecionado ? 'sim' : 'nao'}>
+    <div
+      className={styles.cartao}
+      data-selecionado={selecionado ? 'sim' : 'nao'}
+      role="button"
+      tabIndex={0}
+      aria-pressed={selecionado}
+      onClick={aoSelecionar}
+      onKeyDown={(evento) => {
+        if (evento.key === 'Enter' || evento.key === ' ') {
+          evento.preventDefault()
+          aoSelecionar?.()
+        }
+      }}
+    >
       <div className={styles.topo}>
         {avatar}
         <div className={styles.quem}>
