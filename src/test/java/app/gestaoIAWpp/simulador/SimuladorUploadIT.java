@@ -70,7 +70,6 @@ class SimuladorUploadIT {
     @MockitoBean CarrinhoService carrinho;
     @MockitoBean PedidoService pedidos;
     @MockitoBean ProdutoService produtos;
-    @MockitoBean CanalAtendimento canal;
 
     @Test
     void deveEntregarAoServico_quandoArquivoTemExatamente10MB() throws Exception {

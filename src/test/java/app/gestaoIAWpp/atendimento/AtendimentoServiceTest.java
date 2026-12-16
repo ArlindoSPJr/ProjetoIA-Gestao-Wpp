@@ -49,7 +49,7 @@ class AtendimentoServiceTest {
     private void clienteComConversa(String telefone, EstadoConversa estado, String textoGravado) {
         numeroAtivo();
         when(clientes.identificar(EMPRESA, USER_ID, telefone))
-                .thenReturn(new ClienteResumo(CLIENTE, USER_ID, telefone));
+                .thenReturn(new ClienteResumo(CLIENTE, USER_ID, telefone, null, null));
         when(conversas.registrarMensagemDoCliente(EMPRESA, CLIENTE, textoGravado)).thenReturn(estado);
     }
 

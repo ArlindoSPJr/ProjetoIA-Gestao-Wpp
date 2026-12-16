@@ -8,6 +8,7 @@ import static org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTest
 
 import app.gestaoIAWpp.TestcontainersConfiguration;
 import app.gestaoIAWpp.carrinho.CarrinhoService;
+import app.gestaoIAWpp.cliente.ClienteService;
 import app.gestaoIAWpp.pedido.Endereco;
 import app.gestaoIAWpp.pedido.NovoPedido;
 import app.gestaoIAWpp.pedido.PedidoResumo;
@@ -38,7 +39,8 @@ import org.springframework.transaction.annotation.Transactional;
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = NONE)
 @RecordApplicationEvents
-@Import({TestcontainersConfiguration.class, ConversaService.class, PedidoService.class, CarrinhoService.class,
+@Import({TestcontainersConfiguration.class, ConversaService.class, ClienteService.class, PedidoService.class,
+        CarrinhoService.class,
         ProdutoService.class})
 class ConversaPedidoIT {
 

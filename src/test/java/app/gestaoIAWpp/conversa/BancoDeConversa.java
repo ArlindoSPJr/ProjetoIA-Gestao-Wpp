@@ -1,5 +1,6 @@
 package app.gestaoIAWpp.conversa;
 
+import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -33,10 +34,32 @@ final class BancoDeConversa {
                 UUID.class, empresa, "u-" + UUID.randomUUID());
     }
 
+    /** Cliente com os dados que o cartão do quadro mostra; o telefone, se houver, tem de ter de 10 a 15 dígitos. */
+    UUID cliente(UUID empresa, String nome, String nomePerfil, String telefone) {
+        return jdbc.queryForObject("""
+                INSERT INTO cliente (empresa_id, user_id, nome, nome_perfil, telefone)
+                VALUES (?, ?, ?, ?, ?) RETURNING id
+                """, UUID.class, empresa, "u-" + UUID.randomUUID(), nome, nomePerfil, telefone);
+    }
+
     UUID conversa(UUID empresa, UUID cliente) {
         return jdbc.queryForObject(
                 "INSERT INTO conversa (empresa_id, cliente_id, estado) VALUES (?, ?, 'BOT') RETURNING id",
                 UUID.class, empresa, cliente);
+    }
+
+    /** Conversa no estado dado; {@code ultimaMensagemClienteEm} é o que define se a coluna BOT a mostra. */
+    UUID conversa(UUID empresa, UUID cliente, String estado, OffsetDateTime ultimaMensagemClienteEm) {
+        return jdbc.queryForObject("""
+                INSERT INTO conversa (empresa_id, cliente_id, estado, ultima_mensagem_cliente_em)
+                VALUES (?, ?, ?, ?) RETURNING id
+                """, UUID.class, empresa, cliente, estado, ultimaMensagemClienteEm);
+    }
+
+    /** Mensagem com data explícita: o {@code now()} do banco empata dentro de uma transação só. */
+    void mensagem(UUID conversa, String autor, String texto, OffsetDateTime criadoEm) {
+        jdbc.update("INSERT INTO mensagem_conversa (conversa_id, autor, texto, criado_em) VALUES (?, ?, ?, ?)",
+                conversa, autor, texto, criadoEm);
     }
 
     /** Pedido do cliente com carrinho aberto e formas de entrega e pagamento próprias da empresa. */
@@ -62,5 +85,18 @@ final class BancoDeConversa {
                 INSERT INTO chamado (empresa_id, conversa_id, pedido_id, status)
                 VALUES (?, ?, ?, ?) RETURNING id
                 """, UUID.class, empresa, conversa, pedido, status);
+    }
+
+    /** Chamado com data explícita (o {@code now()} do banco empata dentro de uma transação só). */
+    UUID chamado(UUID empresa, UUID conversa, UUID pedido, String status, OffsetDateTime criadoEm) {
+        return jdbc.queryForObject("""
+                INSERT INTO chamado (empresa_id, conversa_id, pedido_id, status, criado_em)
+                VALUES (?, ?, ?, ?, ?) RETURNING id
+                """, UUID.class, empresa, conversa, pedido, status, criadoEm);
+    }
+
+    /** Um motivo do chamado; {@code ordem} é a posição em que o painel o lista. */
+    void motivo(UUID chamado, int ordem, String motivo) {
+        jdbc.update("INSERT INTO chamado_motivo (chamado_id, ordem, motivo) VALUES (?, ?, ?)", chamado, ordem, motivo);
     }
 }
