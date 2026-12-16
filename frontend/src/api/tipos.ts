@@ -25,3 +25,38 @@ export type QuadroResposta = {
 }
 
 export type MotivoChamado = 'PEDIDO_FINALIZADO' | 'CLIENTE_PEDIU' | 'FALHA_TECNICA'
+
+export type StatusPedido =
+  | 'AGUARDANDO_VALIDACAO'
+  | 'AGUARDANDO_PAGAMENTO'
+  | 'CONCLUIDO'
+  | 'CANCELADO'
+
+export type ConversaDetalhe = Conversa & {
+  motivos: MotivoChamado[]
+  chamadoCriadoEm: string | null
+  ultimaMensagemDoCliente: UltimaMensagem | null
+}
+
+export type PedidoResposta = {
+  id: string
+  numero: number
+  status: StatusPedido
+  formaEntrega: string
+  formaPagamento: string
+}
+
+export type ItemCarrinho = {
+  varianteId: string
+  nome: string
+  precoUnitario: number
+  quantidade: number
+  subtotal: number
+}
+
+export type CarrinhoResposta = {
+  clienteId: string
+  quantidadeItens: number
+  total: number
+  itens: ItemCarrinho[]
+}

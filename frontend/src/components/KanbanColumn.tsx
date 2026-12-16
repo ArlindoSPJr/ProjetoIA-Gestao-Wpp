@@ -10,9 +10,18 @@ type Props = {
   textoVazio: string
   agora: number
   cartoes: Conversa[]
+  selecionadaId?: string | null
+  aoSelecionar?: (conversaId: string) => void
 }
 
-function Cartao({ cartao, agora }: { cartao: Conversa; agora: number }) {
+type PropsCartao = {
+  cartao: Conversa
+  agora: number
+  selecionado: boolean
+  aoSelecionar?: (conversaId: string) => void
+}
+
+function Cartao({ cartao, agora, selecionado, aoSelecionar }: PropsCartao) {
   return (
     <KanbanCard
       nome={cartao.nome}
@@ -20,11 +29,21 @@ function Cartao({ cartao, agora }: { cartao: Conversa; agora: number }) {
       preview={previaDaMensagem(cartao.ultimaMensagem)}
       tempo={cartao.ultimaMensagem ? tempoRelativo(cartao.ultimaMensagem.criadoEm, agora) : ''}
       avatar={<Avatar tom="acento" iniciais={iniciais(cartao.nome)} />}
+      selecionado={selecionado}
+      aoSelecionar={aoSelecionar && (() => aoSelecionar(cartao.conversaId))}
     />
   )
 }
 
-export function KanbanColumn({ tom, titulo, textoVazio, agora, cartoes }: Props) {
+export function KanbanColumn({
+  tom,
+  titulo,
+  textoVazio,
+  agora,
+  cartoes,
+  selecionadaId = null,
+  aoSelecionar,
+}: Props) {
   return (
     <section className={styles.coluna} data-tom={tom} aria-label={titulo}>
       <div className={styles.cabecalho}>
@@ -36,7 +55,15 @@ export function KanbanColumn({ tom, titulo, textoVazio, agora, cartoes }: Props)
         {cartoes.length === 0 ? (
           textoVazio !== '' && <p className={styles.vazio}>{textoVazio}</p>
         ) : (
-          cartoes.map((cartao) => <Cartao key={cartao.conversaId} cartao={cartao} agora={agora} />)
+          cartoes.map((cartao) => (
+            <Cartao
+              key={cartao.conversaId}
+              cartao={cartao}
+              agora={agora}
+              selecionado={cartao.conversaId === selecionadaId}
+              aoSelecionar={aoSelecionar}
+            />
+          ))
         )}
       </div>
     </section>

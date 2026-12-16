@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
 import { Avatar } from './Avatar'
 import { KanbanCard } from './KanbanCard'
 
@@ -40,5 +41,42 @@ describe('KanbanCard', () => {
 
     rerender(cartao())
     expect(container.firstElementChild).toHaveAttribute('data-selecionado', 'nao')
+  })
+
+  it('deveChamarAoSelecionar_quandoClicar', async () => {
+    const aoSelecionar = vi.fn()
+    render(cartao({ aoSelecionar }))
+
+    await userEvent.click(screen.getByRole('button'))
+
+    expect(aoSelecionar).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([['{Enter}'], [' ']])('deveChamarAoSelecionar_quandoEnterOuEspaco %j', async (tecla) => {
+    const aoSelecionar = vi.fn()
+    render(cartao({ aoSelecionar }))
+    screen.getByRole('button').focus()
+
+    await userEvent.keyboard(tecla)
+
+    expect(aoSelecionar).toHaveBeenCalledTimes(1)
+  })
+
+  it('deveNaoChamarAoSelecionar_quandoOutraTecla', async () => {
+    const aoSelecionar = vi.fn()
+    render(cartao({ aoSelecionar }))
+    screen.getByRole('button').focus()
+
+    await userEvent.keyboard('a')
+
+    expect(aoSelecionar).not.toHaveBeenCalled()
+  })
+
+  it('deveRefletirSelecaoEmAriaPressed_quandoSelecionadoMuda', () => {
+    const { rerender } = render(cartao({ selecionado: true }))
+    expect(screen.getByRole('button')).toHaveAttribute('aria-pressed', 'true')
+
+    rerender(cartao())
+    expect(screen.getByRole('button')).toHaveAttribute('aria-pressed', 'false')
   })
 })

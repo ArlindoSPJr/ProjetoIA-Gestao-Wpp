@@ -1,23 +1,60 @@
-import type { QuadroResposta } from './tipos'
+import type {
+  CarrinhoResposta,
+  ConversaDetalhe,
+  PedidoResposta,
+  QuadroResposta,
+} from './tipos'
 
 export class ErroApi extends Error {
   readonly status: number
+  readonly erro: string | null
 
-  constructor(status: number) {
+  constructor(status: number, erro: string | null = null) {
     super(`Resposta ${status} da API`)
     this.name = 'ErroApi'
     this.status = status
+    this.erro = erro
+  }
+}
+
+async function lerMensagemDeErro(resposta: Response): Promise<string | null> {
+  try {
+    const corpo = (await resposta.json()) as { erro?: unknown } | null
+    return typeof corpo?.erro === 'string' ? corpo.erro : null
+  } catch {
+    return null
+  }
+}
+
+async function garantirOk(resposta: Response): Promise<void> {
+  if (!resposta.ok) {
+    throw new ErroApi(resposta.status, await lerMensagemDeErro(resposta))
   }
 }
 
 async function obter<T>(url: string): Promise<T> {
   const resposta = await fetch(url)
-  if (!resposta.ok) {
-    throw new ErroApi(resposta.status)
-  }
+  await garantirOk(resposta)
   return (await resposta.json()) as T
 }
 
 export function buscarConversas(): Promise<QuadroResposta> {
   return obter<QuadroResposta>('/api/conversas')
+}
+
+export function buscarConversa(id: string): Promise<ConversaDetalhe> {
+  return obter<ConversaDetalhe>(`/api/conversas/${id}`)
+}
+
+export function buscarPedido(id: string): Promise<PedidoResposta> {
+  return obter<PedidoResposta>(`/api/pedidos/${id}`)
+}
+
+export function buscarCarrinho(clienteId: string): Promise<CarrinhoResposta> {
+  return obter<CarrinhoResposta>(`/api/carrinhos?clienteId=${clienteId}`)
+}
+
+export async function assumir(id: string): Promise<void> {
+  const resposta = await fetch(`/api/conversas/${id}/assumir`, { method: 'POST' })
+  await garantirOk(resposta)
 }

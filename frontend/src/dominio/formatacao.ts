@@ -1,5 +1,6 @@
 import type {
   MotivoChamado,
+  StatusPedido,
   UltimaMensagem,
 } from '../api/tipos'
 
@@ -12,6 +13,15 @@ const TEXTO_DO_MOTIVO: Record<MotivoChamado, string> = {
   CLIENTE_PEDIU: 'Cliente pediu atendente',
   FALHA_TECNICA: 'Falha técnica do bot',
 }
+
+const TEXTO_DO_STATUS_PEDIDO: Record<StatusPedido, string> = {
+  AGUARDANDO_VALIDACAO: 'Aguardando validação',
+  AGUARDANDO_PAGAMENTO: 'Aguardando pagamento',
+  CONCLUIDO: 'Concluído',
+  CANCELADO: 'Cancelado',
+}
+
+const FORMATO_MOEDA = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 
 export function tempoRelativo(iso: string, agora: number): string {
   const minutos = Math.floor(Math.max(0, agora - Date.parse(iso)) / MINUTO)
@@ -39,4 +49,12 @@ export function previaDaMensagem(mensagem: UltimaMensagem | null): string {
 
 export function textoMotivo(motivo: MotivoChamado): string {
   return TEXTO_DO_MOTIVO[motivo]
+}
+
+export function formatarMoeda(valor: number): string {
+  return FORMATO_MOEDA.format(valor)
+}
+
+export function textoStatusPedido(status: StatusPedido): string {
+  return TEXTO_DO_STATUS_PEDIDO[status]
 }
