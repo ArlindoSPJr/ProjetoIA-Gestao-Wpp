@@ -1,15 +1,69 @@
 .painel {
-  width: 360px;
+  width: 380px;
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-5);
-  padding: var(--spacing-6);
-  overflow-y: auto;
+  min-height: 0;
   background: var(--color-surface);
   border-left: 1px solid var(--color-line);
   font-family: var(--font-sans);
   color: var(--color-ink);
+}
+
+/* Rola sozinho: o rodapé com o Assumir fica fixo embaixo. */
+.conteudo {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-5);
+  padding: var(--spacing-3) var(--spacing-6) var(--spacing-6);
+}
+
+.vazio {
+  margin: 0;
+  padding: var(--spacing-6);
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+}
+
+.barra {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--spacing-3) var(--spacing-3) 0;
+}
+
+.fechar {
+  width: var(--spacing-6);
+  height: var(--spacing-6);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-ink-soft);
+  font-family: var(--font-sans);
+  font-size: var(--text-lg);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.fechar:hover {
+  background: var(--color-sunken);
+  color: var(--color-ink);
+}
+
+.rodape {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  padding: var(--spacing-4) var(--spacing-6);
+  border-top: 1px solid var(--color-line);
+  background: var(--color-surface);
 }
 
 .secao {
@@ -95,9 +149,4 @@
   background: var(--color-warn-soft);
   color: var(--color-warn);
   font-size: var(--text-sm);
-}
-
-.acoes {
-  display: flex;
-  flex-direction: column;
 }

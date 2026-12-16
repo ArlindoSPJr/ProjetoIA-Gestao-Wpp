@@ -80,9 +80,15 @@ export function AtendimentosPage() {
               aoSelecionar={setSelecionadaId}
             />
           </div>
-          {detalhe && (
-            <PainelLateral detalhe={detalhe} agora={agora} aviso={aviso} aoAssumir={assumir} />
-          )}
+          <PainelLateral
+            detalhe={detalhe}
+            selecionada={selecionadaId !== null}
+            carregando={selecionadaId !== null && detalhe === null && !erroDetalhe}
+            agora={agora}
+            aviso={aviso}
+            aoAssumir={assumir}
+            aoFechar={() => setSelecionadaId(null)}
+          />
         </div>
       </main>
     </div>

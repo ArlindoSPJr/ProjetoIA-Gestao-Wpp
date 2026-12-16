@@ -1,4 +1,5 @@
 import type { CarrinhoResposta, MotivoChamado, PedidoResposta, UltimaMensagem } from '../api/tipos'
+import { MENSAGEM_FALHA_CARGA } from '../dominio/mensagens'
 import { formatarMoeda, tempoRelativo, textoMotivo, textoStatusPedido } from '../dominio/formatacao'
 import type { Detalhe } from '../hooks/useDetalhe'
 import { Button } from './Button'
@@ -6,10 +7,13 @@ import { PanelHeader } from './PanelHeader'
 import styles from './PainelLateral.module.css'
 
 type Props = {
-  detalhe: Detalhe
+  detalhe: Detalhe | null
+  selecionada: boolean
+  carregando: boolean
   agora: number
   aviso: string | null
   aoAssumir: () => void
+  aoFechar: () => void
 }
 
 type PropsChamado = { motivos: MotivoChamado[]; criadoEm: string; agora: number }
@@ -75,10 +79,10 @@ function SecaoCarrinho({ carrinho }: { carrinho: CarrinhoResposta }) {
   )
 }
 
-export function PainelLateral({ detalhe, agora, aviso, aoAssumir }: Props) {
+function Conteudo({ detalhe, agora, aviso }: Pick<Props, 'agora' | 'aviso'> & { detalhe: Detalhe }) {
   const { conversa, complemento } = detalhe
   return (
-    <aside className={styles.painel} aria-label="Detalhe da conversa">
+    <div className={styles.conteudo}>
       <PanelHeader nome={conversa.nome} telefone={conversa.telefone} estado={conversa.estado} />
       {conversa.chamadoCriadoEm !== null && (
         <SecaoChamado motivos={conversa.motivos} criadoEm={conversa.chamadoCriadoEm} agora={agora} />
@@ -96,10 +100,47 @@ export function PainelLateral({ detalhe, agora, aviso, aoAssumir }: Props) {
           {aviso}
         </p>
       )}
-      {conversa.estado === 'AGUARDANDO_HUMANO' && (
-        <div className={styles.acoes}>
-          <Button label="Assumir atendimento" onClick={aoAssumir} />
+    </div>
+  )
+}
+
+function textoSemDetalhe(selecionada: boolean, carregando: boolean) {
+  if (!selecionada) {
+    return 'Selecione um atendimento para ver os detalhes'
+  }
+  return carregando ? 'Carregando…' : MENSAGEM_FALHA_CARGA
+}
+
+// Sempre montado: o quadro não muda de largura com a seleção. O × existe com qualquer seleção.
+export function PainelLateral({
+  detalhe,
+  selecionada,
+  carregando,
+  agora,
+  aviso,
+  aoAssumir,
+  aoFechar,
+}: Props) {
+  return (
+    <aside className={styles.painel} aria-label="Detalhe da conversa">
+      {selecionada && (
+        <div className={styles.barra}>
+          <button type="button" className={styles.fechar} aria-label="Fechar" onClick={aoFechar}>
+            ×
+          </button>
         </div>
+      )}
+      {detalhe === null ? (
+        <p className={styles.vazio}>{textoSemDetalhe(selecionada, carregando)}</p>
+      ) : (
+        <>
+          <Conteudo detalhe={detalhe} agora={agora} aviso={aviso} />
+          {detalhe.conversa.estado === 'AGUARDANDO_HUMANO' && (
+            <footer className={styles.rodape}>
+              <Button label="Assumir atendimento" onClick={aoAssumir} />
+            </footer>
+          )}
+        </>
       )}
     </aside>
   )
