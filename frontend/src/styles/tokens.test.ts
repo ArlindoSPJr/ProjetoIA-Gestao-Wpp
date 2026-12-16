@@ -95,4 +95,15 @@ describe('tokens do Doop', () => {
 
     expect(violacoes).toEqual([])
   })
+
+  it('deveTerRegraHoverEmCardMenuEBotoes_quandoLerCssModules', () => {
+    const modulos = ['KanbanCard', 'NavItem', 'Button', 'PainelLateral']
+
+    const semHover = modulos.filter((modulo) => {
+      const caminho = Object.keys(fontes).find((c) => c.endsWith(`/${modulo}.module.css`))
+      return !caminho || !semComentarios(fontes[caminho]).includes(':hover')
+    })
+
+    expect(semHover).toEqual([])
+  })
 })

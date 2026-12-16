@@ -13,6 +13,12 @@
   cursor: pointer;
 }
 
+/* O selecionado mantém a cor de seleção: o hover só vale para os demais. */
+.cartao:hover:not([data-selecionado='sim']) {
+  border-color: color-mix(in srgb, var(--color-ink) 25%, var(--color-line));
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--color-ink) 10%, transparent);
+}
+
 .topo {
   display: flex;
   align-items: center;

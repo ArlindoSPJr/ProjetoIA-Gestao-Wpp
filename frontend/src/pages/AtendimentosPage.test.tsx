@@ -203,6 +203,53 @@ function contar(chamadas: string[], url: string) {
 }
 
 describe('AtendimentosPage com painel lateral', () => {
+  it('deveMostrarPainelComEstadoVazio_quandoNenhumaConversaSelecionada', async () => {
+    instalarEventSourceFalso()
+    fakeFetch(rotasComDetalhe())
+    render(<AtendimentosPage />)
+    await screen.findByText('Mariana Souza')
+
+    expect(within(painelAberto()).getByText('Selecione um atendimento para ver os detalhes')).toBeInTheDocument()
+    expect(within(painelAberto()).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('deveMostrarCarregandoNoPainel_quandoDetalheAindaNaoChegou', async () => {
+    instalarEventSourceFalso()
+    let liberar: () => void = () => {}
+    const espera = new Promise<void>((resolver) => {
+      liberar = resolver
+    })
+    fakeFetch(
+      rotasComDetalhe({
+        'GET /api/conversas/c1': async () => {
+          await espera
+          return { corpo: detalheDaConversa({ conversaId: 'c1', pedidoId: 'ped-1' }) }
+        },
+      }),
+    )
+    render(<AtendimentosPage />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /Mariana Souza/ }))
+
+    expect(within(painelAberto()).getByText('Carregando…')).toBeInTheDocument()
+    liberar()
+    expect(await within(painelAberto()).findByText('Pedido #42')).toBeInTheDocument()
+  })
+
+  it('deveVoltarAoEstadoVazio_quandoClicaEmFechar', async () => {
+    instalarEventSourceFalso()
+    fakeFetch(rotasComDetalhe())
+    render(<AtendimentosPage />)
+    await userEvent.click(await screen.findByRole('button', { name: /Mariana Souza/ }))
+    await within(painelAberto()).findByText('Pedido #42')
+
+    await userEvent.click(within(painelAberto()).getByRole('button', { name: 'Fechar' }))
+
+    expect(within(painelAberto()).getByText('Selecione um atendimento para ver os detalhes')).toBeInTheDocument()
+    expect(within(painelAberto()).queryByText('Pedido #42')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Mariana Souza/ })).not.toHaveAttribute('data-selecionado', 'sim')
+  })
+
   it('deveMostrarPedidoComFormasSemBuscarCarrinho_quandoCardAguardandoComPedidoIdEClicado', async () => {
     instalarEventSourceFalso()
     const { chamadas } = fakeFetch(rotasComDetalhe())
@@ -323,7 +370,7 @@ describe('AtendimentosPage com painel lateral', () => {
     await userEvent.click(await painel.findByRole('button', { name: 'Assumir atendimento' }))
 
     await waitFor(() =>
-      expect(screen.queryByRole('complementary', { name: NOME_PAINEL })).not.toBeInTheDocument(),
+      expect(within(painelAberto()).getByText('Selecione um atendimento para ver os detalhes')).toBeInTheDocument(),
     )
     await waitFor(() => expect(contar(chamadas, '/api/conversas')).toBe(2))
   })
@@ -337,7 +384,8 @@ describe('AtendimentosPage com painel lateral', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(TEXTO_ERRO)
     expect(screen.getByText('Mariana Souza')).toBeInTheDocument()
-    expect(screen.queryByRole('complementary', { name: NOME_PAINEL })).not.toBeInTheDocument()
+    expect(within(painelAberto()).queryByText('Pedido #42')).not.toBeInTheDocument()
+    expect(within(painelAberto()).queryByRole('button', { name: 'Assumir atendimento' })).not.toBeInTheDocument()
   })
 
   it('deveRecarregarQuadroEDetalheAberto_quandoEventoSse', async () => {
@@ -380,7 +428,7 @@ describe('AtendimentosPage com painel lateral', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Mariana Souza/ }))
 
     await waitFor(() => expect(contar(chamadas, '/api/conversas')).toBe(2))
-    expect(screen.queryByRole('complementary', { name: NOME_PAINEL })).not.toBeInTheDocument()
+    expect(within(painelAberto()).getByText('Selecione um atendimento para ver os detalhes')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 

@@ -18,8 +18,22 @@ function detalheCarrinho(
   return { conversa, complemento: { tipo: 'carrinho', carrinho } }
 }
 
-function painel(detalhe: Detalhe, aviso: string | null = null, aoAssumir = () => {}) {
-  return <PainelLateral detalhe={detalhe} agora={AGORA} aviso={aviso} aoAssumir={aoAssumir} />
+function painel(
+  detalhe: Detalhe | null,
+  aviso: string | null = null,
+  aoAssumir = () => {},
+  { carregando = false, aoFechar = () => {} } = {},
+) {
+  return (
+    <PainelLateral
+      detalhe={detalhe}
+      carregando={carregando}
+      agora={AGORA}
+      aviso={aviso}
+      aoAssumir={aoAssumir}
+      aoFechar={aoFechar}
+    />
+  )
 }
 
 describe('PainelLateral', () => {
@@ -104,5 +118,30 @@ describe('PainelLateral', () => {
     render(painel(detalhePedido()))
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('deveMostrarEstadoVazioSemBotoes_quandoSemDetalheENaoCarregando', () => {
+    render(painel(null))
+
+    expect(screen.getByLabelText('Detalhe da conversa')).toBeInTheDocument()
+    expect(screen.getByText('Selecione um atendimento para ver os detalhes')).toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('deveMostrarCarregando_quandoSemDetalheECarregando', () => {
+    render(painel(null, null, () => {}, { carregando: true }))
+
+    expect(screen.getByText('Carregando…')).toBeInTheDocument()
+    expect(screen.queryByText('Selecione um atendimento para ver os detalhes')).not.toBeInTheDocument()
+  })
+
+  it('deveChamarAoFechar_quandoClicaNoBotaoFechar', async () => {
+    const aoFechar = vi.fn()
+    render(painel(detalhePedido(), null, () => {}, { aoFechar }))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Fechar' }))
+
+    expect(aoFechar).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('Selecione um atendimento para ver os detalhes')).not.toBeInTheDocument()
   })
 })
