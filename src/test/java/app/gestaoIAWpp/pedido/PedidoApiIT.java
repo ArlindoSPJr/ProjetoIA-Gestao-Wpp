@@ -1,8 +1,7 @@
 package app.gestaoIAWpp.pedido;
 
-import static org.hamcrest.Matchers.aMapWithSize;
 import static org.hamcrest.Matchers.hasKey;
-import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -83,8 +82,8 @@ class PedidoApiIT {
                 .andExpect(jsonPath("$[0].status").value("AGUARDANDO_VALIDACAO"))
                 .andExpect(jsonPath("$[0].formaEntrega").value("Retirada IT"))
                 .andExpect(jsonPath("$[0].formaPagamento").value("Pix IT"))
-                .andExpect(jsonPath("$[0]", aMapWithSize(5)))
-                .andExpect(jsonPath("$[0]", not(hasKey("endereco"))));
+                .andExpect(jsonPath("$[0]", hasKey("endereco")))
+                .andExpect(jsonPath("$[0].endereco").value(nullValue()));
     }
 
     @Test

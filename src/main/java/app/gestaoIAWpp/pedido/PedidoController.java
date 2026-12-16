@@ -29,9 +29,9 @@ class PedidoController {
     }
 
     @GetMapping
-    List<PedidoItemResponse> resumos(@RequestParam(name = "id", required = false) List<UUID> ids) {
+    List<PedidoResumo> resumos(@RequestParam(name = "id", required = false) List<UUID> ids) {
         List<UUID> procurados = ids == null ? List.of() : ids;
-        return pedidos.resumos(empresaAtual.id(), procurados).stream().map(PedidoItemResponse::de).toList();
+        return pedidos.resumos(empresaAtual.id(), procurados);
     }
 
     /** Mensagem fixa: não devolve o valor que o cliente mandou. */

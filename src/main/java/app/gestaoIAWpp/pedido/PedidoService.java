@@ -163,8 +163,8 @@ public class PedidoService {
     }
 
     /**
-     * Reset da demo (RN12): apaga os pedidos da empresa e, em cascata, os endereços; não zera o contador de números (RN11). Precisa rodar antes do reset do
-     * carrinho, porque o pedido referencia o carrinho por chave estrangeira sem cascata.
+     * Reset da demo (RN12): apaga os pedidos da empresa e, em cascata, os endereços; não zera o contador de números (RN11).
+     * Precisa rodar antes do reset do carrinho, porque o pedido referencia o carrinho por chave estrangeira sem cascata.
      */
     @Transactional
     public void reiniciarDemo(UUID empresaId) {
