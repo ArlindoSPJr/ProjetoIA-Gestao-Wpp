@@ -1,0 +1,23 @@
+import type { QuadroResposta } from './tipos'
+
+export class ErroApi extends Error {
+  readonly status: number
+
+  constructor(status: number) {
+    super(`Resposta ${status} da API`)
+    this.name = 'ErroApi'
+    this.status = status
+  }
+}
+
+async function obter<T>(url: string): Promise<T> {
+  const resposta = await fetch(url)
+  if (!resposta.ok) {
+    throw new ErroApi(resposta.status)
+  }
+  return (await resposta.json()) as T
+}
+
+export function buscarConversas(): Promise<QuadroResposta> {
+  return obter<QuadroResposta>('/api/conversas')
+}

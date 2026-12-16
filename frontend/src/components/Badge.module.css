@@ -1,0 +1,42 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  height: 20px;
+  padding: 0 var(--spacing-2);
+  border-radius: var(--radius-full);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.02em;
+  font-weight: var(--font-weight-medium);
+  background: var(--color-sunken);
+  color: var(--color-ink-soft);
+  white-space: nowrap;
+}
+
+.ponto {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.badge[data-estado='espera'] {
+  background: var(--color-warn-soft);
+  color: var(--color-warn);
+}
+
+.badge[data-estado='humano'] {
+  background: var(--color-status-humano-bg);
+  color: var(--color-status-humano-fg);
+}
+
+.badge[data-estado='ok'] {
+  background: var(--color-ok-soft);
+  color: var(--color-ok);
+}
+
+.badge[data-estado='bot'] {
+  background: var(--color-status-bot-bg);
+  color: var(--color-status-bot-fg);
+}

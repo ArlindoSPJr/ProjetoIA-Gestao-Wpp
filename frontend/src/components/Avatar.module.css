@@ -1,0 +1,24 @@
+.avatar {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--font-weight-semibold);
+  background: var(--color-sunken);
+  color: var(--color-ink-soft);
+}
+
+.avatar[data-tom='acento'] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.avatar[data-tom='espera'] {
+  background: var(--color-warn-soft);
+  color: var(--color-warn);
+}

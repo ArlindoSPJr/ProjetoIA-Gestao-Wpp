@@ -1,0 +1,115 @@
+import { vi } from 'vitest'
+import type {
+  Conversa,
+  QuadroResposta,
+} from '../src/api/tipos'
+
+export type RespostaFalsa = { status?: number; corpo?: unknown }
+export type FalhaDeRede = { erro: Error }
+export type Rota = RespostaFalsa | FalhaDeRede
+export type Rotas = Record<string, Rota | ((url: string) => Rota | Promise<Rota>)>
+
+/**
+ * Instala um `fetch` falso em `globalThis`, roteado por "METODO caminho-sem-query"
+ * (ex.: "GET /api/conversas"). Rota desconhecida rejeita, para um teste que esqueceu
+ * uma rota falhar alto. Quem chama restaura com `vi.unstubAllGlobals()`.
+ */
+export function fakeFetch(rotas: Rotas) {
+  const chamadas: string[] = []
+  const mock = vi.fn(async (entrada: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(entrada)
+    chamadas.push(url)
+    const rota = `${init?.method ?? 'GET'} ${url.split('?')[0]}`
+    const tratador = rotas[rota]
+    if (tratador === undefined) {
+      throw new Error(`fakeFetch: rota sem tratador: ${rota}`)
+    }
+    const resolvida = typeof tratador === 'function' ? await tratador(url) : tratador
+    if ('erro' in resolvida) {
+      throw resolvida.erro
+    }
+    return new Response(
+      resolvida.corpo === undefined ? null : JSON.stringify(resolvida.corpo),
+      { status: resolvida.status ?? 200 },
+    )
+  })
+  vi.stubGlobal('fetch', mock)
+  return { chamadas, mock }
+}
+
+export function conversa(sobrescritas: Partial<Conversa> = {}): Conversa {
+  return {
+    conversaId: 'conv-1',
+    estado: 'AGUARDANDO_HUMANO',
+    clienteId: 'cli-1',
+    nome: 'Mariana Souza',
+    telefone: '+55 31 98842-1907',
+    ultimaMensagem: {
+      texto: 'Quero falar com um atendente',
+      autor: 'CLIENTE',
+      criadoEm: '2026-12-15T12:00:00Z',
+    },
+    pedidoId: null,
+    ...sobrescritas,
+  }
+}
+
+export function quadro(colunas: Partial<QuadroResposta> = {}): QuadroResposta {
+  return { aguardandoHumano: [], humano: [], bot: [], ...colunas }
+}
+
+type Ouvinte = () => void
+
+/**
+ * `EventSource` falso: o teste decide quando a conexão abre, cai ou recebe um evento.
+ * Instale com `instalarEventSourceFalso()`; o `unstubGlobals` do vitest restaura o global.
+ */
+export class FakeEventSource {
+  static readonly CONNECTING = 0
+  static readonly OPEN = 1
+  static readonly CLOSED = 2
+  static instancias: FakeEventSource[] = []
+
+  readonly url: string
+  fechado = false
+  readyState = FakeEventSource.CONNECTING
+  private readonly ouvintes = new Map<string, Ouvinte[]>()
+
+  constructor(url: string) {
+    this.url = url
+    FakeEventSource.instancias.push(this)
+  }
+
+  addEventListener(tipo: string, ouvinte: Ouvinte) {
+    this.ouvintes.set(tipo, [...(this.ouvintes.get(tipo) ?? []), ouvinte])
+  }
+
+  emitir(tipo: string) {
+    this.ouvintes.get(tipo)?.forEach((ouvinte) => ouvinte())
+  }
+
+  abrir() {
+    this.readyState = FakeEventSource.OPEN
+    this.emitir('open')
+  }
+
+  /**
+   * Erro de conexão. Por padrão age como o navegador que reconecta sozinho (CONNECTING);
+   * `definitiva` é o caso em que o servidor respondeu não-200 e a conexão fica CLOSED.
+   */
+  falhar(definitiva = false) {
+    this.readyState = definitiva ? FakeEventSource.CLOSED : FakeEventSource.CONNECTING
+    this.emitir('error')
+  }
+
+  close() {
+    this.fechado = true
+    this.readyState = FakeEventSource.CLOSED
+  }
+}
+
+export function instalarEventSourceFalso(): typeof FakeEventSource {
+  FakeEventSource.instancias = []
+  vi.stubGlobal('EventSource', FakeEventSource)
+  return FakeEventSource
+}

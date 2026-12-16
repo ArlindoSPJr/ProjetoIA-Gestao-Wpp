@@ -1,0 +1,42 @@
+.botao {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-medium);
+  height: 34px;
+  padding: 0 var(--spacing-4);
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-2);
+  white-space: nowrap;
+  background: var(--color-accent);
+  color: var(--color-surface);
+}
+
+.botao:hover {
+  filter: brightness(1.08);
+}
+
+.botao[data-tone='ghost'] {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  border-color: var(--color-line);
+}
+
+.botao[data-tone='ghost']:hover {
+  background: var(--color-sunken);
+  filter: none;
+}
+
+.botao[data-tone='quiet'] {
+  background: transparent;
+  color: var(--color-ink-soft);
+}
+
+.botao[data-tone='quiet']:hover {
+  color: var(--color-ink);
+  filter: none;
+}

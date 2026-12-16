@@ -61,3 +61,32 @@ jobs:
       # O PIT precisa das classes compiladas, por isso o test-compile antes.
       - name: Mutation testing (PIT)
         run: ./mvnw -B test-compile org.pitest:pitest-maven:mutationCoverage
+
+  # Painel React (frontend/). Não usa secrets, então roda também em PRs de forks.
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Dependências (npm ci)
+        run: npm ci --ignore-scripts
+
+      - name: Lint
+        run: npm run lint
+
+      # Falha se a cobertura ficar abaixo dos limites do vitest.config.ts (80%).
+      - name: Testes e cobertura (limite 80% no vitest.config.ts)
+        run: npm run test:coverage
+
+      - name: Build
+        run: npm run build
