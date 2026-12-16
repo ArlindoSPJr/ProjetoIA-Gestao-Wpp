@@ -16,6 +16,7 @@ import app.gestaoIAWpp.cliente.ClienteService;
 import app.gestaoIAWpp.pedido.PedidoFinalizado;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -467,6 +468,72 @@ class ConversaServiceTest {
         stubQuadro(List.of(bot), List.of(), List.of(), List.of());
 
         assertThatThrownBy(() -> service.quadro(EMPRESA, DESDE)).isInstanceOf(IllegalStateException.class);
+    }
+
+    private void stubDetalhe(Conversa conversa, List<MensagemConversa> ultimas, List<Chamado> doChamados) {
+        when(conversas.findByEmpresaIdAndId(EMPRESA, conversa.getId())).thenReturn(Optional.of(conversa));
+        when(clientes.resumos(EMPRESA, List.of(conversa.getClienteId())))
+                .thenReturn(Map.of(conversa.getClienteId(), resumo(conversa)));
+        when(mensagens.ultimasDasConversas(EMPRESA, List.of(conversa.getId()))).thenReturn(ultimas);
+        when(chamados.findByEmpresaIdAndConversaIdInOrderByCriadoEmDesc(EMPRESA, List.of(conversa.getId())))
+                .thenReturn(doChamados);
+    }
+
+    @Test
+    @DisplayName("T10 detalhe aguardando humano: motivos, chamado, pedido e a última do cliente (o bot respondeu depois)")
+    void deveDevolverDetalheComMotivosEUltimaDoCliente_quandoConversaAguardaHumano() {
+        Conversa conversa = conversa(EstadoConversa.AGUARDANDO_HUMANO);
+        MensagemConversa doBot = mensagem(conversa, AutorMensagem.BOT, "vou chamar um atendente",
+                "2026-12-16T12:05:00-03:00");
+        MensagemConversa doCliente = mensagem(conversa, AutorMensagem.CLIENTE, "quero falar com alguém",
+                "2026-12-16T12:00:00-03:00");
+        Chamado chamado = chamadoDa(conversa, PEDIDO, "2026-12-16T12:01:00-03:00");
+        chamado.acrescentar(MotivoChamado.PEDIDO_FINALIZADO, null);
+        stubDetalhe(conversa, List.of(doBot), List.of(chamado));
+        when(mensagens.findFirstByConversaIdAndAutorOrderByCriadoEmDesc(conversa.getId(), AutorMensagem.CLIENTE))
+                .thenReturn(Optional.of(doCliente));
+
+        Optional<ConversaDetalhe> detalhe = service.detalhe(EMPRESA, conversa.getId());
+
+        assertThat(detalhe).contains(new ConversaDetalhe(conversa.getId(), EstadoConversa.AGUARDANDO_HUMANO,
+                conversa.getClienteId(), "Cliente", "5511999990000",
+                new UltimaMensagem("vou chamar um atendente", AutorMensagem.BOT,
+                        OffsetDateTime.parse("2026-12-16T12:05:00-03:00")),
+                PEDIDO, List.of(MotivoChamado.CLIENTE_PEDIU, MotivoChamado.PEDIDO_FINALIZADO),
+                OffsetDateTime.parse("2026-12-16T12:01:00-03:00"),
+                new UltimaMensagem("quero falar com alguém", AutorMensagem.CLIENTE,
+                        OffsetDateTime.parse("2026-12-16T12:00:00-03:00"))));
+        assertThatThrownBy(() -> detalhe.get().motivos().add(MotivoChamado.FALHA_TECNICA))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    @DisplayName("T11 detalhe em BOT sem chamado: motivos vazios, data do chamado e pedido nulos, sem mensagem do cliente")
+    void deveDevolverDetalheSemDadosDeChamado_quandoConversaEmBot() {
+        Conversa conversa = conversa(EstadoConversa.BOT);
+        stubDetalhe(conversa, List.of(), List.of());
+        when(mensagens.findFirstByConversaIdAndAutorOrderByCriadoEmDesc(conversa.getId(), AutorMensagem.CLIENTE))
+                .thenReturn(Optional.empty());
+
+        ConversaDetalhe detalhe = service.detalhe(EMPRESA, conversa.getId()).orElseThrow();
+
+        assertThat(detalhe.estado()).isEqualTo(EstadoConversa.BOT);
+        assertThat(detalhe.motivos()).isEmpty();
+        assertThatThrownBy(() -> detalhe.motivos().add(MotivoChamado.FALHA_TECNICA))
+                .isInstanceOf(UnsupportedOperationException.class);
+        assertThat(detalhe.chamadoCriadoEm()).isNull();
+        assertThat(detalhe.pedidoId()).isNull();
+        assertThat(detalhe.ultimaMensagem()).isNull();
+        assertThat(detalhe.ultimaMensagemDoCliente()).isNull();
+    }
+
+    @Test
+    @DisplayName("T12 conversa que não é da empresa (ou não existe) devolve vazio sem consultar mais nada")
+    void deveDevolverVazio_quandoConversaNaoEhDaEmpresa() {
+        when(conversas.findByEmpresaIdAndId(EMPRESA, CONVERSA)).thenReturn(Optional.empty());
+
+        assertThat(service.detalhe(EMPRESA, CONVERSA)).isEmpty();
+        verifyNoInteractions(mensagens, chamados, clientes);
     }
 
     @Test

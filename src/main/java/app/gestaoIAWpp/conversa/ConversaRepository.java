@@ -23,6 +23,8 @@ interface ConversaRepository extends Repository<Conversa, UUID> {
 
     Optional<Conversa> findByEmpresaIdAndClienteIdAndEstadoNot(UUID empresaId, UUID clienteId, EstadoConversa estado);
 
+    Optional<Conversa> findByEmpresaIdAndId(UUID empresaId, UUID id);
+
     List<Conversa> findByEmpresaIdAndIdIn(UUID empresaId, Collection<UUID> ids);
 
     /**

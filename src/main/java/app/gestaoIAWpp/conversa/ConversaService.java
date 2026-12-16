@@ -7,6 +7,7 @@ import java.time.OffsetDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -108,6 +109,31 @@ public class ConversaService {
                 coluna(porEstado, EstadoConversa.BOT, porMensagemMaisRecente(dados.ultimas()), dados));
     }
 
+    /**
+     * O detalhe da conversa (RN06): vazio se ela não existe ou é de outra empresa. Os dados do chamado são os do chamado
+     * mais recente (RN05); sem chamado, motivos vazios e data e pedido nulos.
+     */
+    @Transactional(readOnly = true)
+    public Optional<ConversaDetalhe> detalhe(UUID empresaId, UUID conversaId) {
+        return conversas.findByEmpresaIdAndId(empresaId, conversaId).map(c -> detalheDe(empresaId, c));
+    }
+
+    private ConversaDetalhe detalheDe(UUID empresaId, Conversa conversa) {
+        List<Conversa> daConversa = List.of(conversa);
+        ClienteResumo cliente = resumoDoCliente(resumosDosClientes(empresaId, daConversa), conversa);
+        Optional<Chamado> chamado = chamadosPorConversa(empresaId, daConversa)
+                .getOrDefault(conversa.getId(), List.of()).stream().findFirst();
+        UltimaMensagem doCliente = mensagens
+                .findFirstByConversaIdAndAutorOrderByCriadoEmDesc(conversa.getId(), AutorMensagem.CLIENTE)
+                .map(ConversaService::paraUltimaMensagem).orElse(null);
+        return new ConversaDetalhe(conversa.getId(), conversa.getEstado(), conversa.getClienteId(),
+                nomeExibido(cliente), cliente.telefone(),
+                ultimasMensagens(empresaId, daConversa).get(conversa.getId()),
+                chamado.map(Chamado::getPedidoId).orElse(null),
+                chamado.map(c -> List.copyOf(c.getMotivos())).orElse(List.of()),
+                chamado.map(Chamado::getCriadoEm).orElse(null), doCliente);
+    }
+
     /** Reset da demo (RN12): roda antes do reset do pedido, porque o chamado referencia o pedido. */
     @Transactional
     public void reiniciarDemo(UUID empresaId) {
@@ -165,8 +191,11 @@ public class ConversaService {
     /** A última mensagem de cada conversa; em empate na data fica uma só. */
     private Map<UUID, UltimaMensagem> ultimasMensagens(UUID empresaId, List<Conversa> doQuadro) {
         return mensagens.ultimasDasConversas(empresaId, idsDe(doQuadro)).stream().collect(Collectors.toMap(
-                MensagemConversa::getConversaId,
-                m -> new UltimaMensagem(m.getTexto(), m.getAutor(), m.getCriadoEm()), (primeira, outra) -> primeira));
+                MensagemConversa::getConversaId, ConversaService::paraUltimaMensagem, (primeira, outra) -> primeira));
+    }
+
+    private static UltimaMensagem paraUltimaMensagem(MensagemConversa mensagem) {
+        return new UltimaMensagem(mensagem.getTexto(), mensagem.getAutor(), mensagem.getCriadoEm());
     }
 
     private static List<UUID> idsDe(List<Conversa> doQuadro) {
