@@ -41,6 +41,18 @@ interface ConversaRepository extends Repository<Conversa, UUID> {
             """)
     List<Conversa> doQuadro(@Param("empresaId") UUID empresaId, @Param("desde") OffsetDateTime desde);
 
+    /**
+     * Assume a conversa (RN07): o UPDATE é condicional ao estado AGUARDANDO_HUMANO e à empresa, então de dois
+     * atendentes simultâneos só um afeta a linha. Devolve 0 se a conversa não está aguardando (ou é de outra empresa).
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update Conversa c set c.estado = app.gestaoIAWpp.conversa.EstadoConversa.HUMANO
+            where c.id = :conversaId and c.empresaId = :empresaId
+              and c.estado = app.gestaoIAWpp.conversa.EstadoConversa.AGUARDANDO_HUMANO
+            """)
+    int assumir(@Param("empresaId") UUID empresaId, @Param("conversaId") UUID conversaId);
+
     /** Mensagens, chamados e motivos saem pelo {@code ON DELETE CASCADE} da V8: é um DELETE em massa. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from Conversa c where c.empresaId = :empresaId")

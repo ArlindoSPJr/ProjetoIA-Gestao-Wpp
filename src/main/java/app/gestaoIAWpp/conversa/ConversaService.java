@@ -67,6 +67,29 @@ public class ConversaService {
                         () -> abrirChamado(conversa, motivo, pedidoId));
     }
 
+    /**
+     * O atendente assume a conversa (RN07): o UPDATE condicional leva AGUARDANDO_HUMANO a HUMANO (de dois atendentes
+     * simultâneos só um vence; o outro recebe {@link ConversaNaoAguardaAtendenteException}), o chamado aberto passa a
+     * ATENDIDO e CONVERSA_ASSUMIDA é publicado, tudo na mesma transação. O {@code chamadoId} do evento é nulo se não
+     * havia chamado aberto.
+     */
+    @Transactional
+    public void assumir(UUID empresaId, UUID conversaId) {
+        Conversa conversa = conversas.findByEmpresaIdAndId(empresaId, conversaId)
+                .orElseThrow(ConversaNaoEncontradaException::new);
+        UUID clienteId = conversa.getClienteId();
+        if (conversas.assumir(empresaId, conversaId) == 0) {
+            throw new ConversaNaoAguardaAtendenteException();
+        }
+        UUID chamadoId = chamados.findByConversaIdAndEmpresaIdAndStatus(conversaId, empresaId, StatusChamado.ABERTO)
+                .map(aberto -> {
+                    aberto.atender();
+                    return aberto.getId();
+                }).orElse(null);
+        eventos.publishEvent(new EventoAtendimento(TipoEventoAtendimento.CONVERSA_ASSUMIDA, empresaId, clienteId,
+                chamadoId));
+    }
+
     /** Síncrono, na transação de quem publica: se falhar, o pedido também é desfeito (ADR 0005). */
     @EventListener
     @Transactional
