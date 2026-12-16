@@ -69,11 +69,6 @@ class Chamado {
         }
     }
 
-    /** O atendente assumiu a conversa: o chamado deixa de estar aberto. */
-    void atender() {
-        this.status = StatusChamado.ATENDIDO;
-    }
-
     UUID getId() {
         return id;
     }

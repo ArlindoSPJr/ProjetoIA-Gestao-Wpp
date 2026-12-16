@@ -72,25 +72,25 @@ public class ConversaService {
     }
 
     /**
-     * O atendente assume a conversa (RN07): o UPDATE condicional leva AGUARDANDO_HUMANO a HUMANO (de dois atendentes
-     * simultâneos só um vence; o outro recebe {@link ConversaNaoAguardaAtendenteException}), o chamado aberto passa a
-     * ATENDIDO e CONVERSA_ASSUMIDA é publicado, tudo na mesma transação. O {@code chamadoId} do evento é nulo se não
-     * havia chamado aberto.
+     * O atendente assume a conversa (RN07), em 2 comandos no caminho feliz: o UPDATE condicional leva AGUARDANDO_HUMANO
+     * a HUMANO e devolve o cliente (de dois atendentes simultâneos só um vence), o UPDATE do chamado leva o aberto a
+     * ATENDIDO, e CONVERSA_ASSUMIDA é publicado, tudo na mesma transação. O {@code chamadoId} do evento é nulo se não
+     * havia chamado aberto. Sem linha no primeiro UPDATE, uma consulta separa
+     * {@link ConversaNaoEncontradaException} (não existe na empresa) de {@link ConversaNaoAguardaAtendenteException}.
      */
     @Transactional
     public void assumir(UUID empresaId, UUID conversaId) {
-        Conversa conversa = conversas.findByEmpresaIdAndId(empresaId, conversaId)
-                .orElseThrow(ConversaNaoEncontradaException::new);
-        UUID clienteId = conversa.getClienteId();
-        if (conversas.assumir(empresaId, conversaId) == 0) {
-            throw new ConversaNaoAguardaAtendenteException();
-        }
-        Optional<Chamado> aberto = chamados.findByConversaIdAndEmpresaIdAndStatus(conversaId, empresaId,
-                StatusChamado.ABERTO);
-        aberto.ifPresent(Chamado::atender);
-        UUID chamadoId = aberto.map(Chamado::getId).orElse(null);
+        UUID clienteId = conversas.assumir(empresaId, conversaId)
+                .orElseThrow(() -> recusaDoAssumir(empresaId, conversaId));
+        UUID chamadoId = chamados.atenderAberto(empresaId, conversaId).orElse(null);
         eventos.publishEvent(new EventoAtendimento(TipoEventoAtendimento.CONVERSA_ASSUMIDA, empresaId, clienteId,
                 chamadoId));
+    }
+
+    private RuntimeException recusaDoAssumir(UUID empresaId, UUID conversaId) {
+        return conversas.existsByEmpresaIdAndId(empresaId, conversaId)
+                ? new ConversaNaoAguardaAtendenteException()
+                : new ConversaNaoEncontradaException();
     }
 
     /** Síncrono, na transação de quem publica: se falhar, o pedido também é desfeito (ADR 0005). */

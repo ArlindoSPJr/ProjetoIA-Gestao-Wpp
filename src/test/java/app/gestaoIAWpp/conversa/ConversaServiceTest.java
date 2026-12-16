@@ -562,25 +562,23 @@ class ConversaServiceTest {
 
     @Test
     @DisplayName("T17 assumir move para HUMANO, atende o chamado aberto e publica CONVERSA_ASSUMIDA com o chamado")
-    void deveMoverParaHumanoEPublicarConversaAssumida_quandoUpdateAfetaUmaLinha() {
-        when(conversas.findByEmpresaIdAndId(EMPRESA, CONVERSA)).thenReturn(Optional.of(conversaComId()));
-        when(conversas.assumir(EMPRESA, CONVERSA)).thenReturn(1);
-        Chamado chamado = chamadoAberto(null);
+    void deveMoverParaHumanoEPublicarConversaAssumida_quandoUpdateDevolveOCliente() {
+        when(conversas.assumir(EMPRESA, CONVERSA)).thenReturn(Optional.of(CLIENTE));
+        when(chamados.atenderAberto(EMPRESA, CONVERSA)).thenReturn(Optional.of(CHAMADO));
 
         service.assumir(EMPRESA, CONVERSA);
 
-        assertThat(chamado.getStatus()).isEqualTo(StatusChamado.ATENDIDO);
         verify(eventos).publishEvent(
                 new EventoAtendimento(TipoEventoAtendimento.CONVERSA_ASSUMIDA, EMPRESA, CLIENTE, CHAMADO));
+        verify(conversas, never()).findByEmpresaIdAndId(any(), any());
+        verify(conversas, never()).existsByEmpresaIdAndId(any(), any());
     }
 
     @Test
     @DisplayName("T17b assumir sem chamado aberto publica CONVERSA_ASSUMIDA com o chamado nulo")
     void deveAssumirSemChamadoNoEvento_quandoNaoHaChamadoAberto() {
-        when(conversas.findByEmpresaIdAndId(EMPRESA, CONVERSA)).thenReturn(Optional.of(conversaComId()));
-        when(conversas.assumir(EMPRESA, CONVERSA)).thenReturn(1);
-        when(chamados.findByConversaIdAndEmpresaIdAndStatus(CONVERSA, EMPRESA, StatusChamado.ABERTO))
-                .thenReturn(Optional.empty());
+        when(conversas.assumir(EMPRESA, CONVERSA)).thenReturn(Optional.of(CLIENTE));
+        when(chamados.atenderAberto(EMPRESA, CONVERSA)).thenReturn(Optional.empty());
 
         service.assumir(EMPRESA, CONVERSA);
 
@@ -589,27 +587,26 @@ class ConversaServiceTest {
     }
 
     @Test
-    @DisplayName("T18 assumir recusa quando o UPDATE condicional não afeta linha (conversa não está aguardando)")
-    void deveLancarNaoAguardaAtendente_quandoUpdateNaoAfetaLinha() {
-        when(conversas.findByEmpresaIdAndId(EMPRESA, CONVERSA)).thenReturn(Optional.of(conversaComId()));
-        when(conversas.assumir(EMPRESA, CONVERSA)).thenReturn(0);
+    @DisplayName("T18 assumir recusa com 409 quando o UPDATE não afeta linha e a conversa existe na empresa")
+    void deveLancarNaoAguardaAtendente_quandoUpdateSemLinhaEConversaExiste() {
+        when(conversas.assumir(EMPRESA, CONVERSA)).thenReturn(Optional.empty());
+        when(conversas.existsByEmpresaIdAndId(EMPRESA, CONVERSA)).thenReturn(true);
 
         assertThatThrownBy(() -> service.assumir(EMPRESA, CONVERSA))
                 .isInstanceOf(ConversaNaoAguardaAtendenteException.class)
                 .hasMessage("Esta conversa não está aguardando atendente");
-        verifyNoInteractions(eventos);
-        verifyNoInteractions(chamados);
+        verifyNoInteractions(eventos, chamados);
     }
 
     @Test
-    @DisplayName("T19 assumir recusa conversa que não existe na empresa, sem tentar o UPDATE")
-    void deveLancarNaoEncontrada_quandoConversaNaoExisteNaEmpresa() {
-        when(conversas.findByEmpresaIdAndId(EMPRESA, CONVERSA)).thenReturn(Optional.empty());
+    @DisplayName("T19 assumir recusa com 404 quando o UPDATE não afeta linha e a conversa não existe na empresa")
+    void deveLancarNaoEncontrada_quandoUpdateSemLinhaEConversaNaoExisteNaEmpresa() {
+        when(conversas.assumir(EMPRESA, CONVERSA)).thenReturn(Optional.empty());
+        when(conversas.existsByEmpresaIdAndId(EMPRESA, CONVERSA)).thenReturn(false);
 
         assertThatThrownBy(() -> service.assumir(EMPRESA, CONVERSA))
                 .isInstanceOf(ConversaNaoEncontradaException.class)
                 .hasMessage("Conversa não encontrada.");
-        verify(conversas, never()).assumir(any(), any());
         verifyNoInteractions(eventos, chamados);
     }
 
