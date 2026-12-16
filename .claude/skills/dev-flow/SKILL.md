@@ -243,6 +243,7 @@ Passos, na ordem:
    - link da spec
    - tabela RF/CA -> testes
    - alterações realizadas (classes e métodos)
+   - fluxograma Mermaid do fluxo como fica depois do merge (seção "Fluxo" da skill pr)
    - previsto x realizado, com a justificativa de cada desvio
    - resumo da review cega (rodadas, achados, correções)
    - linhas de lógica medidas

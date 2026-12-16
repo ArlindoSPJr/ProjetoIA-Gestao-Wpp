@@ -16,6 +16,10 @@ Use this template for writing the PR body:
 
 <diagram, diff-sketch, or tree>
 
+## Fluxo
+
+<Mermaid flowchart of the flow as it works after this PR>
+
 ## Evidence
 
 - **Before:** <screenshot/output/failing test run>
@@ -154,6 +158,38 @@ function expandSkill(command: string): string {
 Place each visual next to the short text it supports. Keep only the calls, files, props, states, and boundaries needed to answer the user's current question or the options to resolve the current discussion point.
 
 You may use one of these, you may use several, it is unlikely you will use all of them. Use your judgement and don't overwhelm the user.
+
+### Fluxo
+
+Required when the PR adds or changes a behaviour: an endpoint, a business rule, a state transition, a user action (e.g. "assumir atendimento"). Skip it only for changes with no runtime flow (docs, renames, config, test-only); then write `N/A: <motivo>`.
+
+Draw a Mermaid `flowchart TD` of the flow **as it works after the merge**, from the trigger (who acts: cliente, atendente, bot, scheduler) to every outcome:
+
+- Every decision is a diamond with both branches labelled.
+- Every error path the code handles ends in its own node with the observable result (HTTP status, message, state kept).
+- State changes show the old and new state (`AGUARDANDO_HUMANO → HUMANO`), and side effects show what is written or published (chamado `ATENDIDO`, evento `CONVERSA_ASSUMIDA`).
+- Mark what this PR added or changed with a `:::novo` class (`classDef novo fill:#d1fae5,stroke:#059669`), so the reviewer sees the delta inside the whole flow.
+- Use domain names from `GLOSSARY.md`, not class names, except where the name is the contract (endpoint, event, state).
+
+Example, for "assumir atendimento":
+
+```mermaid
+flowchart TD
+    A[Atendente clica em Assumir] --> B[POST /api/conversas/id/assumir]:::novo
+    B --> C{Conversa existe<br/>na empresa?}:::novo
+    C -- não --> E404[404 erro]:::novo
+    C -- sim --> D{Estado é<br/>AGUARDANDO_HUMANO?}:::novo
+    D -- não --> E409[409 Esta conversa não está<br/>aguardando atendente]:::novo
+    D -- sim --> F[Conversa AGUARDANDO_HUMANO → HUMANO<br/>chamado → ATENDIDO]:::novo
+    F --> G[Publica CONVERSA_ASSUMIDA<br/>quadro move o card]:::novo
+    G --> H[204]:::novo
+    H --> I[Cliente manda mensagem] --> J{Conversa em HUMANO?}
+    J -- sim --> K[Grava a mensagem<br/>bot não responde]:::novo
+    J -- não --> L[Fluxo do bot]
+    classDef novo fill:#d1fae5,stroke:#059669
+```
+
+If the change touches more than one flow (e.g. the atendente action and the cliente message), draw one flowchart per flow, each under a one-line title. The Summary shows the shape of the code; Fluxo shows what happens to the user.
 
 ### Evidence
 
