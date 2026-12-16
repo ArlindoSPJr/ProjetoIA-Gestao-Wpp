@@ -128,11 +128,10 @@ public class ConversaService {
                 ultimasMensagens(empresaId, doQuadro), resumosDosClientes(empresaId, doQuadro));
         Map<EstadoConversa, List<Conversa>> porEstado = doQuadro.stream()
                 .collect(Collectors.groupingBy(Conversa::getEstado));
-        return new Quadro(
-                coluna(porEstado, EstadoConversa.AGUARDANDO_HUMANO, porChamadoMaisAntigo(dados.chamadosPorConversa()),
-                        dados),
-                coluna(porEstado, EstadoConversa.HUMANO, porMensagemMaisRecente(dados.ultimas()), dados),
-                coluna(porEstado, EstadoConversa.BOT, porMensagemMaisRecente(dados.ultimas()), dados));
+        Comparator<Conversa> ordem = porMensagemMaisRecente(dados.ultimas());
+        return new Quadro(coluna(porEstado, EstadoConversa.AGUARDANDO_HUMANO, ordem, dados),
+                coluna(porEstado, EstadoConversa.HUMANO, ordem, dados),
+                coluna(porEstado, EstadoConversa.BOT, ordem, dados));
     }
 
     /**
@@ -228,19 +227,7 @@ public class ConversaService {
         return doQuadro.stream().map(Conversa::getId).toList();
     }
 
-    /** RN02, aguardando humano: o chamado mais recente (o aberto) mais antigo primeiro; sem chamado, por último. */
-    private static Comparator<Conversa> porChamadoMaisAntigo(Map<UUID, List<Chamado>> chamadosPorConversa) {
-        return Comparator.comparing(conversa -> criadoEmDoChamadoMaisRecente(chamadosPorConversa, conversa),
-                Comparator.nullsLast(Comparator.<OffsetDateTime>naturalOrder()));
-    }
-
-    private static OffsetDateTime criadoEmDoChamadoMaisRecente(Map<UUID, List<Chamado>> chamadosPorConversa,
-            Conversa conversa) {
-        List<Chamado> daConversa = chamadosPorConversa.getOrDefault(conversa.getId(), List.of());
-        return daConversa.isEmpty() ? null : daConversa.get(0).getCriadoEm();
-    }
-
-    /** RN02, humano e bot: a última mensagem (qualquer autor) mais recente primeiro; sem mensagem, por último. */
+    /** RN01, as três colunas: a última mensagem (qualquer autor) mais recente primeiro; sem mensagem, por último. */
     private static Comparator<Conversa> porMensagemMaisRecente(Map<UUID, UltimaMensagem> ultimas) {
         return Comparator.comparing(conversa -> criadoEmDaUltimaMensagem(ultimas, conversa),
                 Comparator.nullsLast(Comparator.<OffsetDateTime>reverseOrder()));

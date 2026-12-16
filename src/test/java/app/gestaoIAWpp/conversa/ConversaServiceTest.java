@@ -330,24 +330,36 @@ class ConversaServiceTest {
     }
 
     @Test
-    @DisplayName("T04 aguardando humano sai pelo chamado mais antigo primeiro, sem chamado por último")
-    void deveOrdenarAguardandoPeloChamadoMaisAntigo_quandoHaDoisChamadosAbertos() {
-        Conversa a = conversa(EstadoConversa.AGUARDANDO_HUMANO);
-        Conversa b = conversa(EstadoConversa.AGUARDANDO_HUMANO);
-        Conversa c = conversa(EstadoConversa.AGUARDANDO_HUMANO);
-        Conversa semChamado = conversa(EstadoConversa.AGUARDANDO_HUMANO);
+    @DisplayName("T01 aguardando humano sai pela mensagem mais recente, não pelo chamado mais antigo")
+    void deveOrdenarAguardandoPelaMensagemMaisRecente_quandoChamadoNovoTemMensagemNova() {
+        Conversa chamadoAntigoMensagemAntiga = conversa(EstadoConversa.AGUARDANDO_HUMANO);
+        Conversa chamadoNovoMensagemNova = conversa(EstadoConversa.AGUARDANDO_HUMANO);
         List<MensagemConversa> ultimas = List.of(
-                mensagem(a, AutorMensagem.CLIENTE, "a", "2026-12-16T11:00:00-03:00"),
-                mensagem(b, AutorMensagem.CLIENTE, "b", "2026-12-16T12:30:00-03:00"),
-                mensagem(c, AutorMensagem.CLIENTE, "c", "2026-12-16T12:00:00-03:00"));
-        List<Chamado> doChamados = List.of(chamadoDa(c, null, "2026-12-16T12:00:00-03:00"),
-                chamadoDa(b, null, "2026-12-16T11:00:00-03:00"), chamadoDa(a, null, "2026-12-16T10:00:00-03:00"));
-        stubQuadro(List.of(semChamado, c, a, b), ultimas, doChamados, resumos(a, b, c, semChamado));
+                mensagem(chamadoAntigoMensagemAntiga, AutorMensagem.CLIENTE, "a", "2026-12-16T11:00:00-03:00"),
+                mensagem(chamadoNovoMensagemNova, AutorMensagem.CLIENTE, "b", "2026-12-16T12:30:00-03:00"));
+        List<Chamado> doChamados = List.of(chamadoDa(chamadoNovoMensagemNova, null, "2026-12-16T12:00:00-03:00"),
+                chamadoDa(chamadoAntigoMensagemAntiga, null, "2026-12-16T10:00:00-03:00"));
+        stubQuadro(List.of(chamadoAntigoMensagemAntiga, chamadoNovoMensagemNova), ultimas, doChamados,
+                resumos(chamadoAntigoMensagemAntiga, chamadoNovoMensagemNova));
 
         Quadro quadro = service.quadro(EMPRESA, DESDE);
 
-        assertThat(ids(quadro.aguardandoHumano())).containsExactly(a.getId(), b.getId(), c.getId(),
-                semChamado.getId());
+        assertThat(ids(quadro.aguardandoHumano())).containsExactly(chamadoNovoMensagemNova.getId(),
+                chamadoAntigoMensagemAntiga.getId());
+    }
+
+    @Test
+    @DisplayName("T02 aguardando humano sem mensagem fica por último")
+    void deveColocarAguardandoSemMensagemPorUltimo_quandoOutraTemMensagem() {
+        Conversa semMensagem = conversa(EstadoConversa.AGUARDANDO_HUMANO);
+        Conversa comMensagem = conversa(EstadoConversa.AGUARDANDO_HUMANO);
+        List<MensagemConversa> ultimas = List.of(
+                mensagem(comMensagem, AutorMensagem.CLIENTE, "oi", "2026-12-16T11:00:00-03:00"));
+        stubQuadro(List.of(semMensagem, comMensagem), ultimas, List.of(), resumos(semMensagem, comMensagem));
+
+        Quadro quadro = service.quadro(EMPRESA, DESDE);
+
+        assertThat(ids(quadro.aguardandoHumano())).containsExactly(comMensagem.getId(), semMensagem.getId());
     }
 
     @Test
