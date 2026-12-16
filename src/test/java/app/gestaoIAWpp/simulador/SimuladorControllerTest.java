@@ -143,7 +143,7 @@ class SimuladorControllerTest {
         UUID empresa = UUID.randomUUID();
         UUID clienteId = UUID.randomUUID();
         UUID varianteId = UUID.randomUUID();
-        ClienteResumo cliente = new ClienteResumo(clienteId, "BR.SIM5511999990000", "5511999990000");
+        ClienteResumo cliente = new ClienteResumo(clienteId, "BR.SIM5511999990000", "5511999990000", null, null);
         when(numeros.empresaDoNumero("simulador-loja-demo")).thenReturn(empresa);
         when(clientes.buscar(empresa, "BR.SIM5511999990000")).thenReturn(Optional.of(cliente));
         var item = new ItemCarrinhoResumo(varianteId, "Camisa Básica (Preta / M)", new BigDecimal("49.90"), 2);

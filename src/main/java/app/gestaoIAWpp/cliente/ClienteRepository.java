@@ -1,5 +1,7 @@
 package app.gestaoIAWpp.cliente;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -19,5 +21,7 @@ interface ClienteRepository extends JpaRepository<Cliente, UUID> {
 			@Param("telefone") String telefone);
 
 	Optional<Cliente> findByEmpresaIdAndUserId(UUID empresaId, String userId);
+
+	List<Cliente> findByEmpresaIdAndIdIn(UUID empresaId, Collection<UUID> ids);
 
 }
