@@ -20,9 +20,9 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
  * O painel de atendimento: quadro e detalhe das conversas, assumir uma conversa que aguarda atendente, chamados
- * abertos e o stream de eventos. A empresa vem de
- * {@link EmpresaAtual}, nunca do cliente HTTP; conversa de outra empresa responde igual à inexistente (RN12, RN13).
- * Os records do módulo saem direto como corpo: não há DTO duplicado.
+ * abertos e o stream de eventos. A empresa vem de {@link EmpresaAtual}, nunca do cliente HTTP; conversa de outra
+ * empresa responde igual à inexistente (RN12, RN13). Os records do módulo saem direto como corpo: não há DTO
+ * duplicado.
  *
  * <p>O {@link Clock} é opcional ({@link ObjectProvider}): a aplicação não registra um relógio global e o módulo não é
  * dono dele. Em produção vale o relógio do sistema; o teste injeta um relógio fixo só para tornar determinística a

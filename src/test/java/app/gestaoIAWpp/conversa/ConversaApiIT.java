@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import app.gestaoIAWpp.TestcontainersConfiguration;
 import com.jayway.jsonpath.JsonPath;
+import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -62,6 +63,9 @@ class ConversaApiIT {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    EntityManager em;
 
     @Autowired
     ConversaService conversas;
@@ -345,6 +349,8 @@ class ConversaApiIT {
         mvc.perform(post("/api/conversas/{conversaId}/assumir", conversa))
                 .andExpect(status().isNoContent());
 
+        // Dentro da transação do teste nada é gravado sozinho: o chamado alterado só existe no contexto de persistência.
+        em.flush();
         assertThat(estadoDaConversa(conversa)).isEqualTo("HUMANO");
         assertThat(statusDoChamado(chamado)).isEqualTo("ATENDIDO");
         String corpo = quadro();
