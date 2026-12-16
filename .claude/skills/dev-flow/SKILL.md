@@ -43,8 +43,8 @@ flowchart TD
 ### Execução de um ticket (dentro do worker)
 ```mermaid
 flowchart TD
-    A[Coordenador cria a branch tipo/nº-slug da main atualizada<br/>commita a spec se ela ainda não está na main<br/>cria a worktree com o mesmo nome] --> B[Worker: writing-plans do ticket<br/>plano só na worktree, sem commit]
-    B --> C[subagent-driven-development + TDD<br/>review por tarefa mantida, review final pulada]
+    A[Coordenador cria a branch tipo/nº-slug da main atualizada<br/>commita a spec se ela ainda não está na main<br/>cria a worktree com o mesmo nome] --> B[Worker: plano curto do ticket<br/>só na worktree, sem commit]
+    B --> C[Worker implementa direto com TDD<br/>na própria sessão, sem subagentes por tarefa]
     C --> D{Linhas de lógica<br/>passam de ~700?}
     D -- sim --> E{Divisão só redistribui<br/>o escopo do ticket?}
     E -- sim --> F[Nova sub-issue bloqueada pelo ticket atual<br/>humano é avisado, sem aprovação] --> C
@@ -52,10 +52,10 @@ flowchart TD
     D -- não --> H[./mvnw test local<br/>verify e PIT ficam para o CI]
     H -- falhou e não resolve --> ESC
     H -- passou --> R[blind-reviewer novo:<br/>spec + ticket + diff]
-    R -- REPROVADO, rodada < 3 --> CO[Corrige com teste que falhava antes] --> R
-    R -- REPROVADO, rodada = 3 --> ESC
+    R -- REPROVADO, rodada 1 --> CO[Corrige com teste que falhava antes] --> R
+    R -- REPROVADO, rodada 2 --> ESC
     R -- APROVADO --> P[Push + gh pr create<br/>Closes #nº]
-    P --> CK{CI do PR}
+    P --> CK{CI do PR<br/>uma espera que avisa ao terminar}
     CK -- build, teste ou PIT falhou, tentativa < 3 --> CF[Corrige e faz push] --> CK
     CK -- build, teste ou PIT falhou na 3ª tentativa --> ESC
     CK -- verde, ou só o Quality Gate do Sonar reprovou --> DN[worker_done]
@@ -174,15 +174,20 @@ Todo ticket é executado por um **worker do Orca**, em sessão e worktree própr
 
 Você continua sendo o coordenador (a sessão do grill, da spec e dos tickets). O estado mora no GitHub: uma sessão nova consegue retomar a coordenação lendo só a issue pai e as sub-issues (`gh issue view <pai>`, labels, `blocked-by`, PRs abertos).
 
+### Um coordenador por feature
+Cada mensagem do coordenador relê a conversa inteira, então a sessão dele é curta e de uma feature só:
+- **Começa** no `/grill-with-docs` de uma feature, numa sessão nova (sem restos de outra feature).
+- **Termina** quando o último ticket da feature é mergeado e a worktree é removida. Atualize a memória do projeto (estado da feature, decisões pendentes do humano) e diga ao humano que a sessão pode ser fechada. A próxima feature começa em outra sessão.
+- **Sessão longa demais** (o contexto foi compactado ou está perto disso): grave o estado na memória e peça ao humano uma sessão nova. Ela retoma pela issue pai, pelas sub-issues, pelos PRs abertos e pela memória, sem reler o histórico.
+- **Leituras enxutas:** filtre a saída de `gh` e `orca` (`--jq`, `--json <campos>`) e leia logs só da parte que falhou; não traga ao contexto o que não vai decidir nada.
+
 ### Modelos
-Opus onde um erro custa caro (decisão e review final); volume de código no Sonnet ou no Haiku, poupando o limite da assinatura com até 3 workers.
+Opus onde um erro custa caro (decisão e review final); volume de código no Sonnet, poupando o limite da assinatura com até 3 workers.
 
 | Papel | Modelo | Como |
 |---|---|---|
 | Coordenador (grill, spec, tickets) | Opus, effort alto | modelo da sessão; se ela estiver em outro, avise o humano antes do grill |
-| Worker (plano do ticket + coordenação do subagent-driven) | Sonnet | `--model claude-sonnet-5-5 --effort high` ao lançar pelo Orca |
-| Implementadores do subagent-driven | o mais barato que dá conta: Haiku para tarefa mecânica, Sonnet para integração entre arquivos | regra de escolha de modelo da própria skill |
-| Reviews por tarefa | Sonnet | idem |
+| Worker (plano curto + implementação com TDD) | Sonnet | `--model claude-sonnet-5-5 --effort high` ao lançar pelo Orca |
 | `blind-reviewer` | Opus | fixado no frontmatter do agente (`model: opus`) |
 | `sonar-fix` (CI) | definido no `sonar-fix.yml` | fora desta skill |
 
@@ -204,7 +209,7 @@ Quando o worker avisa que o ticket passa de ~700 linhas de lógica:
 - **A divisão traz escopo novo:** é escalação (abaixo).
 
 ### Escalação
-O worker escala quando: a review cega reprova na 3ª rodada, `./mvnw test` não passa e ele não resolve, o CI do PR (build, teste ou PIT) continua falhando depois de 3 correções, a spec precisa mudar, ou a divisão traria escopo novo. Ao receber:
+O worker escala quando: a review cega reprova na 2ª rodada, `./mvnw test` não passa e ele não resolve, o CI do PR (build, teste ou PIT) continua falhando depois de 3 correções, a spec precisa mudar, ou a divisão traria escopo novo. Ao receber:
 1. Ponha o label `needs-human` na sub-issue (`gh issue edit <nº> --add-label needs-human`).
 2. Avise o humano com o motivo e o relatório do worker.
 3. Deixe seguir os tickets que não dependem do travado. Os dependentes esperam.
@@ -220,10 +225,12 @@ Escopo = o ticket: as alterações previstas, os RF/CA e as linhas da matriz atr
 Mudança de comportamento fora dele = pergunte ao coordenador pelo Orca, não decida sozinho.
 
 Passos, na ordem:
-1. superpowers:writing-plans para este ticket. O plano fica só na worktree: não commite.
-2. superpowers:subagent-driven-development com superpowers:test-driven-development em cada tarefa.
-   Mantenha as reviews por tarefa. NÃO rode a review final do subagent-driven-development
-   nem superpowers:finishing-a-development-branch.
+1. Plano curto do ticket: uma lista de tarefas (uma linha cada, com as linhas da matriz que
+   ela cobre e os arquivos que toca), sem código. Fica só na worktree: não commite.
+   Não use superpowers:writing-plans nem superpowers:subagent-driven-development.
+2. Implemente você mesmo, tarefa por tarefa, com superpowers:test-driven-development
+   (teste que falha, código mínimo, refatorar), sem subagentes por tarefa.
+   NÃO rode superpowers:finishing-a-development-branch.
    Testes a partir das linhas da matriz deste ticket, seguindo .claude/rules/testing.md.
 3. Depois de CADA tarefa, meça as linhas de lógica (some só a 1ª coluna, a de linhas adicionadas):
    git diff --numstat origin/main...HEAD -- src/main/java
@@ -237,7 +244,7 @@ Passos, na ordem:
 5. Chame um subagente blind-reviewer NOVO com a mensagem exata, e nada mais:
    Spec: docs/specs/<arquivo>.md. Ticket: #<nº>. Diff: git diff origin/main...HEAD.
    Corrija todo BLOQUEANTE e IMPORTANTE, cada correção com um teste que falhava antes,
-   e chame outro blind-reviewer novo. Limite de 3 rodadas; reprovado na 3ª = escale.
+   e chame outro blind-reviewer novo. Limite de 2 rodadas; reprovado na 2ª = escale.
 6. Com a review aprovada: push da branch e gh pr create na main, usando a skill pr. A descrição traz:
    - Closes #<nº>
    - link da spec
@@ -247,7 +254,10 @@ Passos, na ordem:
    - previsto x realizado, com a justificativa de cada desvio
    - resumo da review cega (rodadas, achados, correções)
    - linhas de lógica medidas
-7. Espere o CI do PR: gh pr checks <nº do PR> --watch, em segundo plano (o PIT leva minutos).
+7. Espere o CI do PR com UMA espera que te avisa quando os checks terminam (o PIT leva minutos):
+   gh pr checks <nº do PR> --watch --interval 60, rodado em segundo plano (run_in_background),
+   ou a ferramenta Monitor com um loop until sobre gh pr checks. NÃO consulte o CI turno a turno
+   (cada consulta relê o seu contexto inteiro). Se o aviso não chegar, diga isso no worker_done.
    - Build, teste, JaCoCo ou PIT falhou: leia o log (gh run view <run> --log-failed), corrija,
      rode de novo localmente só o que falhou (ex.: ./mvnw verify -Dit.test=<Classe>IT),
      git pull --rebase (o sonar-fix pode ter feito push) e push. Espere o CI de novo.
@@ -256,7 +266,7 @@ Passos, na ordem:
 8. Envie worker_done com o link do PR, o estado do CI, os arquivos modificados e as pendências.
 
 Escale ao coordenador (por ask pelo Orca, com o motivo; se não puder continuar, worker_done
-com status "escalado") quando: a review reprovar na 3ª rodada, ./mvnw test não passar,
+com status "escalado") quando: a review reprovar na 2ª rodada, ./mvnw test não passar,
 o CI do PR seguir falhando depois de 3 correções, a spec precisar mudar, ou a divisão
 trouxer escopo novo.
 
