@@ -1,12 +1,12 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import type { CartaoConversa } from '../hooks/useQuadro'
-import { conversa, pedido } from '../../test/fakes'
+import type { Conversa } from '../api/tipos'
+import { conversa } from '../../test/fakes'
 import { KanbanColumn } from './KanbanColumn'
 
 const AGORA = Date.parse('2026-12-15T12:04:00Z')
 
-function coluna(cartoes: CartaoConversa[]) {
+function coluna(cartoes: Conversa[]) {
   return (
     <KanbanColumn
       tom="espera"
@@ -43,16 +43,11 @@ describe('KanbanColumn', () => {
     expect(screen.queryByText('Nenhuma conversa aguardando')).not.toBeInTheDocument()
   })
 
-  it('deveMostrarSeloDoPedido_quandoCartaoTemPedido', () => {
-    render(coluna([{ ...conversa({ pedidoId: 'ped-1' }), pedido: pedido() }]))
+  it('deveMostrarSoAConversa_quandoCartaoTemPedidoId', () => {
+    render(coluna([conversa({ pedidoId: 'ped-1' })]))
 
-    expect(screen.getByText('PEDIDO #1042 · AGUARDANDO_VALIDACAO')).toBeInTheDocument()
-  })
-
-  it('deveOmitirSelo_quandoSemPedido', () => {
-    render(coluna([conversa()]))
-
-    expect(screen.queryByText(/PEDIDO #/)).not.toBeInTheDocument()
+    expect(screen.getByText('Mariana Souza')).toBeInTheDocument()
+    expect(screen.queryByText(/PEDIDO/i)).not.toBeInTheDocument()
   })
 
   it('devePrefixarBot_quandoUltimaMensagemEDoBot', () => {

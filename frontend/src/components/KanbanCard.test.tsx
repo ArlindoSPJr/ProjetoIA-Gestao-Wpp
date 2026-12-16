@@ -1,7 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { Avatar } from './Avatar'
-import { Badge } from './Badge'
 import { KanbanCard } from './KanbanCard'
 
 function cartao(sobrescritas: Partial<Parameters<typeof KanbanCard>[0]> = {}) {
@@ -41,11 +40,5 @@ describe('KanbanCard', () => {
 
     rerender(cartao())
     expect(container.firstElementChild).toHaveAttribute('data-selecionado', 'nao')
-  })
-
-  it('deveRenderizarBadge_quandoPassado', () => {
-    render(cartao({ badge: <Badge estado="espera" label="PEDIDO #1042 · AGUARDANDO_VALIDACAO" /> }))
-
-    expect(screen.getByText('PEDIDO #1042 · AGUARDANDO_VALIDACAO')).toBeInTheDocument()
   })
 })

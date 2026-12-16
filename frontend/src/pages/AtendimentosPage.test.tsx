@@ -4,7 +4,6 @@ import {
   conversa,
   fakeFetch,
   instalarEventSourceFalso,
-  pedido,
   quadro,
 } from '../../test/fakes'
 import { AtendimentosPage } from './AtendimentosPage'
@@ -26,7 +25,6 @@ function rotasDoQuadro() {
         bot: [conversa({ conversaId: 'c3', clienteId: 'cli-3', nome: 'Ana Prado', estado: 'BOT' })],
       }),
     },
-    'GET /api/pedidos': { corpo: [pedido({ id: 'ped-1', numero: 1042 })] },
   }
 }
 
@@ -65,16 +63,6 @@ describe('AtendimentosPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(TEXTO_ERRO)
     expect(screen.queryByText(/Nenhuma conversa/)).not.toBeInTheDocument()
-  })
-
-  it('deveMostrarMensagemDeErro_quandoPedidosFalha', async () => {
-    instalarEventSourceFalso()
-    const rotas = { ...rotasDoQuadro(), 'GET /api/pedidos': { status: 500 } }
-    fakeFetch(rotas)
-
-    render(<AtendimentosPage />)
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(TEXTO_ERRO)
   })
 
   it('deveManterQuadroAnterior_quandoRecargaFalha', async () => {
@@ -123,31 +111,19 @@ describe('AtendimentosPage', () => {
     await waitFor(() => expect(chamadas.filter((c) => c === '/api/conversas')).toHaveLength(2))
   })
 
-  it('deveMostrarPedidoSemCarrinhoNoCard_quandoCardTemPedido', async () => {
+  it('deveMostrarSoAConversaNoCard_quandoCardTemPedidoIdEOutroNao', async () => {
     instalarEventSourceFalso()
     const { chamadas } = fakeFetch(rotasDoQuadro())
 
     render(<AtendimentosPage />)
 
     const espera = await screen.findByRole('region', { name: 'AGUARDANDO_HUMANO' })
-    await within(espera).findByText('PEDIDO #1042 · AGUARDANDO_VALIDACAO')
+    expect(await within(espera).findByText('Mariana Souza')).toBeInTheDocument()
     await screen.findByText('Ana Prado')
+    expect(screen.queryByText(/pedido/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/carrinho/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/R\$/)).not.toBeInTheDocument()
-    expect(chamadas.some((url) => url.startsWith('/api/carrinhos'))).toBe(false)
-  })
-
-  it('deveNaoChamarPedidos_quandoNenhumCardTemPedido', async () => {
-    instalarEventSourceFalso()
-    const { chamadas } = fakeFetch({
-      'GET /api/conversas': { corpo: quadro({ bot: [conversa({ estado: 'BOT', pedidoId: null })] }) },
-    })
-
-    render(<AtendimentosPage />)
-
-    await screen.findByText('Mariana Souza')
     expect(chamadas).toEqual(['/api/conversas'])
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('deveAtualizarTempoRelativo_quandoPassaUmMinuto', async () => {

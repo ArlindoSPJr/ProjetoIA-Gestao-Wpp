@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fakeFetch, quadro, conversa, pedido } from '../../test/fakes'
-import { ErroApi, buscarConversas, buscarPedidos } from './api'
+import { fakeFetch, quadro, conversa } from '../../test/fakes'
+import { ErroApi, buscarConversas } from './api'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -14,16 +14,6 @@ describe('api', () => {
     const resultado = await buscarConversas()
 
     expect(chamadas).toEqual(['/api/conversas'])
-    expect(resultado).toEqual(corpo)
-  })
-
-  it('deveRepetirIdCodificado_quandoVariosPedidos', async () => {
-    const corpo = [pedido({ id: 'a&b' }), pedido({ id: 'c' })]
-    const { chamadas } = fakeFetch({ 'GET /api/pedidos': { corpo } })
-
-    const resultado = await buscarPedidos(['a&b', 'c'])
-
-    expect(chamadas).toEqual(['/api/pedidos?id=a%26b&id=c'])
     expect(resultado).toEqual(corpo)
   })
 

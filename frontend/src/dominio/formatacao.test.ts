@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type {
   MotivoChamado,
-  PedidoResumo,
-  StatusPedido,
   UltimaMensagem,
 } from '../api/tipos'
 import {
   iniciais,
   previaDaMensagem,
-  seloDoPedido,
   tempoRelativo,
   textoMotivo,
 } from './formatacao'
@@ -77,26 +74,5 @@ describe('textoMotivo', () => {
       'Cliente pediu atendente',
       'Falha técnica do bot',
     ])
-  })
-})
-
-describe('seloDoPedido', () => {
-  const pedido = (status: StatusPedido): PedidoResumo => ({
-    id: 'p1',
-    numero: 1042,
-    status,
-    formaEntrega: 'Retirada',
-    formaPagamento: 'Pix',
-  })
-
-  it.each([
-    ['AGUARDANDO_VALIDACAO', 'espera'],
-    ['CONCLUIDO', 'ok'],
-    ['CANCELADO', 'neutro'],
-  ] as const)('deveMontarSelo_quandoCadaStatusDoPedido (%s)', (status, estado) => {
-    expect(seloDoPedido(pedido(status))).toEqual({
-      estado,
-      label: `PEDIDO #1042 · ${status}`,
-    })
   })
 })

@@ -24,18 +24,4 @@ export type QuadroResposta = {
   bot: Conversa[]
 }
 
-export type StatusPedido =
-  | 'AGUARDANDO_VALIDACAO'
-  | 'AGUARDANDO_PAGAMENTO'
-  | 'CONCLUIDO'
-  | 'CANCELADO'
-
-export type PedidoResumo = {
-  id: string
-  numero: number
-  status: StatusPedido
-  formaEntrega: string
-  formaPagamento: string
-}
-
 export type MotivoChamado = 'PEDIDO_FINALIZADO' | 'CLIENTE_PEDIU' | 'FALHA_TECNICA'

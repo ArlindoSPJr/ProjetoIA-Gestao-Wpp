@@ -8,7 +8,6 @@ type Props = {
   tempo: string
   selecionado?: boolean
   avatar: ReactNode
-  badge?: ReactNode
 }
 
 export function KanbanCard({
@@ -18,7 +17,6 @@ export function KanbanCard({
   tempo,
   selecionado = false,
   avatar,
-  badge,
 }: Props) {
   return (
     <div className={styles.cartao} data-selecionado={selecionado ? 'sim' : 'nao'}>
@@ -29,7 +27,6 @@ export function KanbanCard({
           <div className={styles.telefone}>{telefone}</div>
         </div>
       </div>
-      {badge && <span className={styles.selo}>{badge}</span>}
       {preview !== '' && <p className={styles.previa}>{preview}</p>}
       {tempo !== '' && (
         <div className={styles.rodape}>

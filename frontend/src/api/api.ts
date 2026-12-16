@@ -1,4 +1,4 @@
-import type { PedidoResumo, QuadroResposta } from './tipos'
+import type { QuadroResposta } from './tipos'
 
 export class ErroApi extends Error {
   readonly status: number
@@ -18,14 +18,6 @@ async function obter<T>(url: string): Promise<T> {
   return (await resposta.json()) as T
 }
 
-function consulta(chave: string, valores: string[]): string {
-  return valores.map((valor) => `${chave}=${encodeURIComponent(valor)}`).join('&')
-}
-
 export function buscarConversas(): Promise<QuadroResposta> {
   return obter<QuadroResposta>('/api/conversas')
-}
-
-export function buscarPedidos(ids: string[]): Promise<PedidoResumo[]> {
-  return obter<PedidoResumo[]>(`/api/pedidos?${consulta('id', ids)}`)
 }

@@ -1,12 +1,6 @@
-import type { CartaoConversa } from '../hooks/useQuadro'
-import {
-  iniciais,
-  previaDaMensagem,
-  seloDoPedido,
-  tempoRelativo,
-} from '../dominio/formatacao'
+import type { Conversa } from '../api/tipos'
+import { iniciais, previaDaMensagem, tempoRelativo } from '../dominio/formatacao'
 import { Avatar } from './Avatar'
-import { Badge } from './Badge'
 import { KanbanCard } from './KanbanCard'
 import styles from './KanbanColumn.module.css'
 
@@ -15,11 +9,10 @@ type Props = {
   titulo: 'AGUARDANDO_HUMANO' | 'HUMANO' | 'BOT'
   textoVazio: string
   agora: number
-  cartoes: CartaoConversa[]
+  cartoes: Conversa[]
 }
 
-function Cartao({ cartao, agora }: { cartao: CartaoConversa; agora: number }) {
-  const selo = cartao.pedido ? seloDoPedido(cartao.pedido) : null
+function Cartao({ cartao, agora }: { cartao: Conversa; agora: number }) {
   return (
     <KanbanCard
       nome={cartao.nome}
@@ -27,7 +20,6 @@ function Cartao({ cartao, agora }: { cartao: CartaoConversa; agora: number }) {
       preview={previaDaMensagem(cartao.ultimaMensagem)}
       tempo={cartao.ultimaMensagem ? tempoRelativo(cartao.ultimaMensagem.criadoEm, agora) : ''}
       avatar={<Avatar tom="acento" iniciais={iniciais(cartao.nome)} />}
-      badge={selo && <Badge estado={selo.estado} label={selo.label} />}
     />
   )
 }

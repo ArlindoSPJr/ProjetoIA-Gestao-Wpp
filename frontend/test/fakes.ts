@@ -1,7 +1,6 @@
 import { vi } from 'vitest'
 import type {
   Conversa,
-  PedidoResumo,
   QuadroResposta,
 } from '../src/api/tipos'
 
@@ -51,17 +50,6 @@ export function conversa(sobrescritas: Partial<Conversa> = {}): Conversa {
       criadoEm: '2026-12-15T12:00:00Z',
     },
     pedidoId: null,
-    ...sobrescritas,
-  }
-}
-
-export function pedido(sobrescritas: Partial<PedidoResumo> = {}): PedidoResumo {
-  return {
-    id: 'ped-1',
-    numero: 1042,
-    status: 'AGUARDANDO_VALIDACAO',
-    formaEntrega: 'Entrega em domicílio',
-    formaPagamento: 'Pix',
     ...sobrescritas,
   }
 }

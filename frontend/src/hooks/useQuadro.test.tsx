@@ -1,73 +1,35 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { conversa, fakeFetch, pedido, quadro } from '../../test/fakes'
+import { conversa, fakeFetch, quadro } from '../../test/fakes'
 import type { Rota } from '../../test/fakes'
 import { useQuadro } from './useQuadro'
 
 describe('useQuadro', () => {
-  it('deveJuntarPedidoSemCarrinho_quandoConversaTemPedidoId', async () => {
+  it('deveTrazerSoAsConversas_quandoConversaTemPedidoId', async () => {
     const comPedido = conversa({ conversaId: 'c1', clienteId: 'cli-1', pedidoId: 'ped-1' })
     const semPedido = conversa({ conversaId: 'c2', clienteId: 'cli-2', pedidoId: null })
-    const { chamadas } = fakeFetch({
-      'GET /api/conversas': { corpo: quadro({ aguardandoHumano: [comPedido], humano: [semPedido] }) },
-      'GET /api/pedidos': { corpo: [pedido({ id: 'ped-1' })] },
-    })
+    const corpo = quadro({ aguardandoHumano: [comPedido], humano: [semPedido] })
+    const { chamadas } = fakeFetch({ 'GET /api/conversas': { corpo } })
 
     const { result } = renderHook(() => useQuadro())
 
     await waitFor(() => expect(result.current.quadro).not.toBeNull())
-    const { aguardandoHumano, humano, bot } = result.current.quadro!
-    expect(aguardandoHumano[0].pedido?.id).toBe('ped-1')
-    expect(humano[0].pedido).toBeUndefined()
-    expect(bot).toEqual([])
+    expect(result.current.quadro).toEqual(corpo)
     expect(result.current.erro).toBe(false)
-    // o quadro não busca carrinho: ele só vem no detalhe, de um cliente por vez
-    expect(chamadas).toEqual(['/api/conversas', '/api/pedidos?id=ped-1'])
-  })
-
-  it('deveDeduplicarPedidoIds_quandoDuasConversasTemOMesmoPedido', async () => {
-    const { chamadas } = fakeFetch({
-      'GET /api/conversas': {
-        corpo: quadro({
-          humano: [
-            conversa({ conversaId: 'c1', clienteId: 'cli-1', pedidoId: 'ped-1' }),
-            conversa({ conversaId: 'c2', clienteId: 'cli-2', pedidoId: 'ped-1' }),
-          ],
-        }),
-      },
-      'GET /api/pedidos': { corpo: [pedido({ id: 'ped-1' })] },
-    })
-
-    const { result } = renderHook(() => useQuadro())
-
-    await waitFor(() => expect(result.current.quadro).not.toBeNull())
-    expect(chamadas).toContain('/api/pedidos?id=ped-1')
-    expect(result.current.quadro!.humano.map((c) => c.pedido?.id)).toEqual(['ped-1', 'ped-1'])
-  })
-
-  it('deveNaoChamarPedidos_quandoNenhumaConversaTemPedidoId', async () => {
-    const { chamadas } = fakeFetch({
-      'GET /api/conversas': { corpo: quadro({ bot: [conversa({ pedidoId: null })] }) },
-    })
-
-    const { result } = renderHook(() => useQuadro())
-
-    await waitFor(() => expect(result.current.quadro).not.toBeNull())
-    // sem pedidoId não há o que buscar, e carrinho o quadro nunca busca
+    // pedido e carrinho só vêm no detalhe (#93): o quadro faz uma chamada só
     expect(chamadas).toEqual(['/api/conversas'])
-    expect(result.current.erro).toBe(false)
   })
 
-  it('deveMostrarErroEManterQuadro_quandoPedidosFalha', async () => {
-    let pedidosOk = true
+  it('deveMostrarErroEManterQuadro_quandoRecargaFalha', async () => {
+    let falhar = false
     fakeFetch({
-      'GET /api/conversas': { corpo: quadro({ humano: [conversa({ pedidoId: 'ped-1' })] }) },
-      'GET /api/pedidos': () => (pedidosOk ? { corpo: [pedido({ id: 'ped-1' })] } : { status: 500 }),
+      'GET /api/conversas': () =>
+        falhar ? { status: 500 } : { corpo: quadro({ humano: [conversa({ estado: 'HUMANO' })] }) },
     })
     const { result } = renderHook(() => useQuadro())
     await waitFor(() => expect(result.current.quadro).not.toBeNull())
     const anterior = result.current.quadro
-    pedidosOk = false
+    falhar = true
 
     await act(() => result.current.recarregar())
 

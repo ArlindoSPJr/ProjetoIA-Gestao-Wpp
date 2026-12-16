@@ -1,6 +1,5 @@
 import type {
   MotivoChamado,
-  PedidoResumo,
   UltimaMensagem,
 } from '../api/tipos'
 
@@ -40,14 +39,4 @@ export function previaDaMensagem(mensagem: UltimaMensagem | null): string {
 
 export function textoMotivo(motivo: MotivoChamado): string {
   return TEXTO_DO_MOTIVO[motivo]
-}
-
-export function seloDoPedido(pedido: PedidoResumo): {
-  estado: 'espera' | 'ok' | 'neutro'
-  label: string
-} {
-  const label = `PEDIDO #${pedido.numero} · ${pedido.status}`
-  if (pedido.status === 'CONCLUIDO') return { estado: 'ok', label }
-  if (pedido.status === 'CANCELADO') return { estado: 'neutro', label }
-  return { estado: 'espera', label }
 }
