@@ -14,14 +14,22 @@ import org.springframework.stereotype.Service;
 
 /**
  * Entrada agnóstica de canal: valida a mensagem, resolve número, empresa e cliente, grava a conversa e repassa ao
- * agente só enquanto a conversa está com o bot. Fica entre o canal (simulador/WhatsApp) e a IA.
+ * agente só enquanto a conversa está com o bot. Com a conversa aguardando um atendente, responde a mensagem fixa
+ * sem chamar o agente; com um atendente já atendendo (HUMANO), só grava a mensagem do cliente e o bot fica calado
+ * (RN09). Fica entre o canal (simulador/WhatsApp) e a IA.
  */
 @Service
 public class AtendimentoService {
 
-    /** Resposta fixa (RN10) enquanto a conversa não está com o bot: o bot fica calado e o agente não é chamado. */
+    /**
+     * Resposta fixa (RN10) enquanto a conversa aguarda um atendente (AGUARDANDO_HUMANO): o agente não é chamado.
+     * Não vale para HUMANO, em que o bot não responde nada.
+     */
     public static final String MENSAGEM_AGUARDANDO_ATENDENTE =
             "Seu atendimento está aguardando um atendente, que já foi avisado e vai responder por aqui.";
+
+    /** Retorno sem texto (RN09): conversa em HUMANO, o atendente é quem responde; nada é gravado como do bot. */
+    private static final AgenteResponse BOT_CALADO = new AgenteResponse(null, List.of(), false);
 
     private final NumeroWhatsappService numeros;
     private final ClienteService clientes;
@@ -45,6 +53,9 @@ public class AtendimentoService {
         ClienteResumo cliente = clientes.identificar(empresaId, userId, telefone);
         String textoSemEspacos = texto.strip();
         EstadoConversa estado = conversas.registrarMensagemDoCliente(empresaId, cliente.id(), textoSemEspacos);
+        if (estado == EstadoConversa.HUMANO) {
+            return BOT_CALADO;
+        }
         AgenteResponse resposta = estado == EstadoConversa.BOT
                 ? responderComAgente(empresaId, cliente.id(), textoSemEspacos)
                 : new AgenteResponse(MENSAGEM_AGUARDANDO_ATENDENTE, List.of(), false);

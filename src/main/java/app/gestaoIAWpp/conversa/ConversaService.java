@@ -61,10 +61,36 @@ public class ConversaService {
     @Transactional
     public void chamarAtendente(UUID empresaId, UUID clienteId, MotivoChamado motivo, UUID pedidoId) {
         Conversa conversa = conversaDoCliente(empresaId, clienteId);
+        // RN08: com o atendente já na conversa (HUMANO), chamar de novo não muda estado, chamado nem evento.
+        if (conversa.getEstado() == EstadoConversa.HUMANO) {
+            return;
+        }
         conversa.aguardarHumano();
         chamados.findByConversaIdAndEmpresaIdAndStatus(conversa.getId(), empresaId, StatusChamado.ABERTO)
                 .ifPresentOrElse(aberto -> atualizarChamado(aberto, motivo, pedidoId, empresaId, clienteId),
                         () -> abrirChamado(conversa, motivo, pedidoId));
+    }
+
+    /**
+     * O atendente assume a conversa (RN07): o UPDATE condicional leva AGUARDANDO_HUMANO a HUMANO (de dois atendentes
+     * simultâneos só um vence; o outro recebe {@link ConversaNaoAguardaAtendenteException}), o chamado aberto passa a
+     * ATENDIDO e CONVERSA_ASSUMIDA é publicado, tudo na mesma transação. O {@code chamadoId} do evento é nulo se não
+     * havia chamado aberto.
+     */
+    @Transactional
+    public void assumir(UUID empresaId, UUID conversaId) {
+        Conversa conversa = conversas.findByEmpresaIdAndId(empresaId, conversaId)
+                .orElseThrow(ConversaNaoEncontradaException::new);
+        UUID clienteId = conversa.getClienteId();
+        if (conversas.assumir(empresaId, conversaId) == 0) {
+            throw new ConversaNaoAguardaAtendenteException();
+        }
+        Optional<Chamado> aberto = chamados.findByConversaIdAndEmpresaIdAndStatus(conversaId, empresaId,
+                StatusChamado.ABERTO);
+        aberto.ifPresent(Chamado::atender);
+        UUID chamadoId = aberto.map(Chamado::getId).orElse(null);
+        eventos.publishEvent(new EventoAtendimento(TipoEventoAtendimento.CONVERSA_ASSUMIDA, empresaId, clienteId,
+                chamadoId));
     }
 
     /** Síncrono, na transação de quem publica: se falhar, o pedido também é desfeito (ADR 0005). */

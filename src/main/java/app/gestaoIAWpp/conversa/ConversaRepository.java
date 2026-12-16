@@ -1,10 +1,12 @@
 package app.gestaoIAWpp.conversa;
 
+import jakarta.persistence.LockModeType;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -21,6 +23,13 @@ interface ConversaRepository extends Repository<Conversa, UUID> {
             """)
     int inserirSeNaoExiste(@Param("empresaId") UUID empresaId, @Param("clienteId") UUID clienteId);
 
+    /**
+     * A conversa do cliente, lida com trava de escrita na linha ({@code SELECT ... FOR UPDATE}). Quem lê para alterar
+     * (mensagem do cliente, chamar atendente) segura a linha até o commit: o UPDATE condicional do {@link #assumir}
+     * espera por ela, e quem lê depois enxerga o estado novo (READ COMMITTED). Sem a trava, a escrita da entidade
+     * carregada antes do assumir devolveria o estado antigo à linha.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Conversa> findByEmpresaIdAndClienteIdAndEstadoNot(UUID empresaId, UUID clienteId, EstadoConversa estado);
 
     Optional<Conversa> findByEmpresaIdAndId(UUID empresaId, UUID id);
@@ -40,6 +49,18 @@ interface ConversaRepository extends Repository<Conversa, UUID> {
                        and c.ultimaMensagemClienteEm >= :desde))
             """)
     List<Conversa> doQuadro(@Param("empresaId") UUID empresaId, @Param("desde") OffsetDateTime desde);
+
+    /**
+     * Assume a conversa (RN07): o UPDATE é condicional ao estado AGUARDANDO_HUMANO e à empresa, então de dois
+     * atendentes simultâneos só um afeta a linha. Devolve 0 se a conversa não está aguardando (ou é de outra empresa).
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update Conversa c set c.estado = app.gestaoIAWpp.conversa.EstadoConversa.HUMANO
+            where c.id = :conversaId and c.empresaId = :empresaId
+              and c.estado = app.gestaoIAWpp.conversa.EstadoConversa.AGUARDANDO_HUMANO
+            """)
+    int assumir(@Param("empresaId") UUID empresaId, @Param("conversaId") UUID conversaId);
 
     /** Mensagens, chamados e motivos saem pelo {@code ON DELETE CASCADE} da V8: é um DELETE em massa. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)

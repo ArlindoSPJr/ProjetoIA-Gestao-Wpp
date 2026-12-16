@@ -246,7 +246,7 @@ async function enviar(evento) {
     if (!r.ok) {
       adicionarBolha(corpo.erro || ('Erro ' + r.status), 'erro-chat');
     } else {
-      adicionarBolha(corpo.texto, 'bot');
+      if (corpo.texto != null) adicionarBolha(corpo.texto, 'bot');
       mostrarIteracoes(corpo.iteracoes);
     }
   } catch (e) {
