@@ -22,11 +22,12 @@ function painel(
   detalhe: Detalhe | null,
   aviso: string | null = null,
   aoAssumir = () => {},
-  { carregando = false, aoFechar = () => {} } = {},
+  { selecionada = detalhe !== null, carregando = false, aoFechar = () => {} } = {},
 ) {
   return (
     <PainelLateral
       detalhe={detalhe}
+      selecionada={selecionada}
       carregando={carregando}
       agora={AGORA}
       aviso={aviso}
@@ -129,7 +130,7 @@ describe('PainelLateral', () => {
   })
 
   it('deveMostrarCarregando_quandoSemDetalheECarregando', () => {
-    render(painel(null, null, () => {}, { carregando: true }))
+    render(painel(null, null, () => {}, { selecionada: true, carregando: true }))
 
     expect(screen.getByText('Carregando…')).toBeInTheDocument()
     expect(screen.queryByText('Selecione um atendimento para ver os detalhes')).not.toBeInTheDocument()
@@ -142,6 +143,21 @@ describe('PainelLateral', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Fechar' }))
 
     expect(aoFechar).toHaveBeenCalledTimes(1)
+  })
+
+  it('deveManterBotaoFecharEMensagemDeFalha_quandoSelecionadaSemDetalheENaoCarregando', async () => {
+    const aoFechar = vi.fn()
+    render(painel(null, null, () => {}, { selecionada: true, aoFechar }))
+
+    expect(screen.getByText('Não foi possível carregar os atendimentos.')).toBeInTheDocument()
     expect(screen.queryByText('Selecione um atendimento para ver os detalhes')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Fechar' }))
+    expect(aoFechar).toHaveBeenCalledTimes(1)
+  })
+
+  it('deveMostrarBotaoFechar_quandoCarregando', () => {
+    render(painel(null, null, () => {}, { selecionada: true, carregando: true }))
+
+    expect(screen.getByRole('button', { name: 'Fechar' })).toBeInTheDocument()
   })
 })

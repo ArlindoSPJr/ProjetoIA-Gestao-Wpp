@@ -386,6 +386,8 @@ describe('AtendimentosPage com painel lateral', () => {
     expect(screen.getByText('Mariana Souza')).toBeInTheDocument()
     expect(within(painelAberto()).queryByText('Pedido #42')).not.toBeInTheDocument()
     expect(within(painelAberto()).queryByRole('button', { name: 'Assumir atendimento' })).not.toBeInTheDocument()
+    expect(within(painelAberto()).getByText(TEXTO_ERRO)).toBeInTheDocument()
+    expect(within(painelAberto()).getByRole('button', { name: 'Fechar' })).toBeInTheDocument()
   })
 
   it('deveRecarregarQuadroEDetalheAberto_quandoEventoSse', async () => {

@@ -1,4 +1,5 @@
 import type { CarrinhoResposta, MotivoChamado, PedidoResposta, UltimaMensagem } from '../api/tipos'
+import { MENSAGEM_FALHA_CARGA } from '../dominio/mensagens'
 import { formatarMoeda, tempoRelativo, textoMotivo, textoStatusPedido } from '../dominio/formatacao'
 import type { Detalhe } from '../hooks/useDetalhe'
 import { Button } from './Button'
@@ -7,6 +8,7 @@ import styles from './PainelLateral.module.css'
 
 type Props = {
   detalhe: Detalhe | null
+  selecionada: boolean
   carregando: boolean
   agora: number
   aviso: string | null
@@ -102,21 +104,36 @@ function Conteudo({ detalhe, agora, aviso }: Pick<Props, 'agora' | 'aviso'> & { 
   )
 }
 
-// Sempre montado: o quadro não muda de largura com a seleção.
-export function PainelLateral({ detalhe, carregando, agora, aviso, aoAssumir, aoFechar }: Props) {
+function textoSemDetalhe(selecionada: boolean, carregando: boolean) {
+  if (!selecionada) {
+    return 'Selecione um atendimento para ver os detalhes'
+  }
+  return carregando ? 'Carregando…' : MENSAGEM_FALHA_CARGA
+}
+
+// Sempre montado: o quadro não muda de largura com a seleção. O × existe com qualquer seleção.
+export function PainelLateral({
+  detalhe,
+  selecionada,
+  carregando,
+  agora,
+  aviso,
+  aoAssumir,
+  aoFechar,
+}: Props) {
   return (
     <aside className={styles.painel} aria-label="Detalhe da conversa">
+      {selecionada && (
+        <div className={styles.barra}>
+          <button type="button" className={styles.fechar} aria-label="Fechar" onClick={aoFechar}>
+            ×
+          </button>
+        </div>
+      )}
       {detalhe === null ? (
-        <p className={styles.vazio}>
-          {carregando ? 'Carregando…' : 'Selecione um atendimento para ver os detalhes'}
-        </p>
+        <p className={styles.vazio}>{textoSemDetalhe(selecionada, carregando)}</p>
       ) : (
         <>
-          <div className={styles.barra}>
-            <button type="button" className={styles.fechar} aria-label="Fechar" onClick={aoFechar}>
-              ×
-            </button>
-          </div>
           <Conteudo detalhe={detalhe} agora={agora} aviso={aviso} />
           {detalhe.conversa.estado === 'AGUARDANDO_HUMANO' && (
             <footer className={styles.rodape}>

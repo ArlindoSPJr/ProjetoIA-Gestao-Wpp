@@ -82,6 +82,7 @@ export function AtendimentosPage() {
           </div>
           <PainelLateral
             detalhe={detalhe}
+            selecionada={selecionadaId !== null}
             carregando={selecionadaId !== null && detalhe === null && !erroDetalhe}
             agora={agora}
             aviso={aviso}
