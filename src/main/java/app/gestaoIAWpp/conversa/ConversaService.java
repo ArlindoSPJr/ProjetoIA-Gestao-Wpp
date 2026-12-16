@@ -85,11 +85,10 @@ public class ConversaService {
         if (conversas.assumir(empresaId, conversaId) == 0) {
             throw new ConversaNaoAguardaAtendenteException();
         }
-        UUID chamadoId = chamados.findByConversaIdAndEmpresaIdAndStatus(conversaId, empresaId, StatusChamado.ABERTO)
-                .map(aberto -> {
-                    aberto.atender();
-                    return aberto.getId();
-                }).orElse(null);
+        Optional<Chamado> aberto = chamados.findByConversaIdAndEmpresaIdAndStatus(conversaId, empresaId,
+                StatusChamado.ABERTO);
+        aberto.ifPresent(Chamado::atender);
+        UUID chamadoId = aberto.map(Chamado::getId).orElse(null);
         eventos.publishEvent(new EventoAtendimento(TipoEventoAtendimento.CONVERSA_ASSUMIDA, empresaId, clienteId,
                 chamadoId));
     }

@@ -13,6 +13,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,9 +23,10 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Concorrência do "assumir" (T16, CA08): dois atendentes assumem a mesma conversa ao mesmo tempo, em transações
+ * Concorrência do "assumir" (T16, CA08, T16b): dois atendentes assumem a mesma conversa ao mesmo tempo, em transações
  * separadas e commitadas de verdade, por isso este IT não é {@code @Transactional}. O UPDATE condicional garante um
  * vencedor só. O {@link #limpar} apaga tudo o que o teste gravou, mesmo se uma asserção falhar.
  */
@@ -40,6 +42,12 @@ class ConversaAssumirConcorrenteIT {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    ConversaService conversas;
+
+    @Autowired
+    TransactionTemplate transacao;
 
     private final List<UUID> clientesCriados = new ArrayList<>();
 
@@ -85,5 +93,45 @@ class ConversaAssumirConcorrenteIT {
                 .isEqualTo("HUMANO");
         assertThat(jdbc.queryForObject("SELECT status FROM chamado WHERE id = ?", String.class, chamado))
                 .isEqualTo("ATENDIDO");
+    }
+
+    @Test
+    @DisplayName("T16b mensagem do cliente em andamento não desfaz o assumir: a conversa fica HUMANO e sem chamado aberto")
+    void deveManterHumano_quandoMensagemDoClienteEstaEmAndamentoQuandoAssumir() throws Exception {
+        var banco = new BancoDeConversa(jdbc);
+        UUID loja = banco.lojaDemo();
+        UUID cliente = banco.cliente(loja);
+        clientesCriados.add(cliente);
+        UUID conversa = banco.conversa(loja, cliente, "AGUARDANDO_HUMANO", null);
+        UUID chamado = banco.chamado(loja, conversa, null, "ABERTO");
+
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> assumir = transacao.execute(status -> {
+                // A mensagem lê a conversa e segura a trava da linha até o commit desta transação.
+                conversas.registrarMensagemDoCliente(loja, cliente, "oi");
+                Future<?> concorrente = executor.submit(() -> conversas.assumir(loja, conversa));
+                try {
+                    // Com a trava o assumir espera; sem ela termina na hora e a escrita velha o desfaria depois.
+                    concorrente.get(1, TimeUnit.SECONDS);
+                } catch (TimeoutException esperado) {
+                    // esperado: o assumir está bloqueado pela trava
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+                return concorrente;
+            });
+
+            assumir.get(TIMEOUT_SEGUNDOS, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(jdbc.queryForObject("SELECT estado FROM conversa WHERE id = ?", String.class, conversa))
+                .isEqualTo("HUMANO");
+        assertThat(jdbc.queryForObject("SELECT status FROM chamado WHERE id = ?", String.class, chamado))
+                .isEqualTo("ATENDIDO");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM chamado WHERE conversa_id = ? AND status = 'ABERTO'",
+                Integer.class, conversa)).isZero();
     }
 }
