@@ -29,7 +29,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,7 +51,6 @@ class ConversaApiIT {
     @TestConfiguration
     static class RelogioFixo {
         @Bean
-        @Primary
         Clock relogioFixo() {
             return Clock.fixed(INSTANTE_FIXO, ZoneOffset.UTC);
         }
@@ -83,11 +81,6 @@ class ConversaApiIT {
     private String quadro() throws Exception {
         return mvc.perform(get("/api/conversas")).andExpect(status().isOk()).andReturn().getResponse()
                 .getContentAsString(StandardCharsets.UTF_8);
-    }
-
-    private String detalhe(UUID conversaId) throws Exception {
-        return mvc.perform(get("/api/conversas/{conversaId}", conversaId)).andExpect(status().isOk()).andReturn()
-                .getResponse().getContentAsString(StandardCharsets.UTF_8);
     }
 
     private static List<String> idsDaColuna(String quadro, String coluna) {
@@ -260,7 +253,7 @@ class ConversaApiIT {
         banco.mensagem(conversa, "CLIENTE", "quero finalizar", AGORA.minusMinutes(40));
         banco.mensagem(conversa, "BOT", "pedido registrado", AGORA.minusMinutes(35));
 
-        mvc.perform(get("/api/conversas/{conversaId}", conversa))
+        String corpo = mvc.perform(get("/api/conversas/{conversaId}", conversa))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.conversaId").value(conversa.toString()))
                 .andExpect(jsonPath("$.estado").value("AGUARDANDO_HUMANO"))
@@ -271,8 +264,8 @@ class ConversaApiIT {
                 .andExpect(jsonPath("$.motivos").value(contains("PEDIDO_FINALIZADO", "CLIENTE_PEDIU")))
                 .andExpect(jsonPath("$.ultimaMensagem.autor").value("BOT"))
                 .andExpect(jsonPath("$.ultimaMensagemDoCliente.autor").value("CLIENTE"))
-                .andExpect(jsonPath("$.ultimaMensagemDoCliente.texto").value("quero finalizar"));
-        String corpo = detalhe(conversa);
+                .andExpect(jsonPath("$.ultimaMensagemDoCliente.texto").value("quero finalizar"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(OffsetDateTime.parse(JsonPath.<String>read(corpo, "$.chamadoCriadoEm")).toInstant())
                 .isEqualTo(AGORA.minusMinutes(30).toInstant());
     }

@@ -6,6 +6,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -20,6 +21,10 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * O painel de atendimento: quadro e detalhe das conversas, chamados abertos e o stream de eventos. A empresa vem de
  * {@link EmpresaAtual}, nunca do cliente HTTP; conversa de outra empresa responde igual à inexistente (RN12, RN13).
  * Os records do módulo saem direto como corpo: não há DTO duplicado.
+ *
+ * <p>O {@link Clock} é opcional ({@link ObjectProvider}): a aplicação não registra um relógio global e o módulo não é
+ * dono dele. Em produção vale o relógio do sistema; o teste injeta um relógio fixo só para tornar determinística a
+ * janela de 24 horas do quadro (RN01, T02).
  */
 @RestController
 @RequestMapping("/api")
@@ -33,11 +38,12 @@ class ConversaController {
     private final EmpresaAtual empresaAtual;
     private final Clock clock;
 
-    ConversaController(ConversaService conversas, CanalAtendimento canal, EmpresaAtual empresaAtual, Clock clock) {
+    ConversaController(ConversaService conversas, CanalAtendimento canal, EmpresaAtual empresaAtual,
+            ObjectProvider<Clock> relogio) {
         this.conversas = conversas;
         this.canal = canal;
         this.empresaAtual = empresaAtual;
-        this.clock = clock;
+        this.clock = relogio.getIfAvailable(Clock::systemDefaultZone);
     }
 
     @GetMapping("/conversas")
