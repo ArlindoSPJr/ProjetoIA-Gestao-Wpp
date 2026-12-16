@@ -1,6 +1,9 @@
 import { vi } from 'vitest'
 import type {
+  CarrinhoResposta,
   Conversa,
+  ConversaDetalhe,
+  PedidoResposta,
   QuadroResposta,
 } from '../src/api/tipos'
 
@@ -50,6 +53,56 @@ export function conversa(sobrescritas: Partial<Conversa> = {}): Conversa {
       criadoEm: '2026-12-15T12:00:00Z',
     },
     pedidoId: null,
+    ...sobrescritas,
+  }
+}
+
+export function detalheDaConversa(sobrescritas: Partial<ConversaDetalhe> = {}): ConversaDetalhe {
+  return {
+    ...conversa(),
+    motivos: ['PEDIDO_FINALIZADO'],
+    chamadoCriadoEm: '2026-12-15T11:56:00Z',
+    ultimaMensagemDoCliente: {
+      texto: 'Quero falar com um atendente',
+      autor: 'CLIENTE',
+      criadoEm: '2026-12-15T12:00:00Z',
+    },
+    ...sobrescritas,
+  }
+}
+
+export function pedidoResposta(sobrescritas: Partial<PedidoResposta> = {}): PedidoResposta {
+  return {
+    id: 'ped-1',
+    numero: 42,
+    status: 'AGUARDANDO_VALIDACAO',
+    formaEntrega: 'Entrega em casa',
+    formaPagamento: 'Pix',
+    ...sobrescritas,
+  }
+}
+
+export function carrinhoResposta(sobrescritas: Partial<CarrinhoResposta> = {}): CarrinhoResposta {
+  return {
+    clienteId: 'cli-1',
+    quantidadeItens: 3,
+    total: 159.7,
+    itens: [
+      {
+        varianteId: 'var-1',
+        nome: 'Camiseta Polo Azul M',
+        precoUnitario: 59.9,
+        quantidade: 2,
+        subtotal: 119.8,
+      },
+      {
+        varianteId: 'var-2',
+        nome: 'Boné Preto',
+        precoUnitario: 39.9,
+        quantidade: 1,
+        subtotal: 39.9,
+      },
+    ],
     ...sobrescritas,
   }
 }
