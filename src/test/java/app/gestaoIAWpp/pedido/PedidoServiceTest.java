@@ -15,7 +15,6 @@ import app.gestaoIAWpp.carrinho.ItemCarrinhoResumo;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -343,33 +342,28 @@ class PedidoServiceTest {
     }
 
     @Test
-    @DisplayName("resumos sem ids devolve vazio sem consultar nenhum repositório")
-    void deveDevolverVazioSemConsultar_quandoNenhumId() {
-        assertThat(service.resumos(EMPRESA, List.of())).isEmpty();
+    @DisplayName("resumo devolve vazio sem consultar as formas quando o pedido não é da empresa")
+    void deveDevolverVazioSemConsultarFormas_quandoPedidoNaoEhDaEmpresa() {
+        when(pedidos.findByIdAndEmpresaId(PEDIDO, EMPRESA)).thenReturn(Optional.empty());
 
-        verifyNoInteractions(pedidos, entregas, pagamentos);
+        assertThat(service.resumo(EMPRESA, PEDIDO)).isEmpty();
+
+        verifyNoInteractions(entregas, pagamentos);
     }
 
     @Test
-    @DisplayName("resumos monta numero, status e nomes das formas, com uma consulta por tipo de forma")
-    void deveMontarResumosComNomesDasFormas_quandoPedidosDaEmpresa() {
-        UUID entregaB = UUID.randomUUID();
-        UUID pagamentoB = UUID.randomUUID();
-        Pedido primeiro = pedidoNumerado(1, ENTREGA_ID, PAGAMENTO_ID);
-        Pedido segundo = pedidoNumerado(2, entregaB, pagamentoB);
-        List<UUID> ids = List.of(primeiro.getId(), segundo.getId());
-        when(pedidos.findByEmpresaIdAndIdInOrderByNumeroAsc(EMPRESA, ids)).thenReturn(List.of(primeiro, segundo));
-        when(entregas.findByEmpresaIdAndIdIn(EMPRESA, Set.of(ENTREGA_ID, entregaB)))
-                .thenReturn(List.of(entregaNomeada(ENTREGA_ID, "Entrega própria"), entregaNomeada(entregaB, "Retirada")));
-        when(pagamentos.findByEmpresaIdAndIdIn(EMPRESA, Set.of(PAGAMENTO_ID, pagamentoB)))
-                .thenReturn(List.of(pagamentoNomeado(PAGAMENTO_ID, "Pix"), pagamentoNomeado(pagamentoB, "Dinheiro")));
+    @DisplayName("resumo monta numero, status e nomes das formas do pedido da empresa, sem endereço")
+    void deveMontarResumoComNomesDasFormas_quandoPedidoDaEmpresa() {
+        Pedido pedido = pedidoNumerado(3, ENTREGA_ID, PAGAMENTO_ID);
+        when(pedidos.findByIdAndEmpresaId(pedido.getId(), EMPRESA)).thenReturn(Optional.of(pedido));
+        when(entregas.findByIdAndEmpresaId(ENTREGA_ID, EMPRESA))
+                .thenReturn(Optional.of(entregaNomeada(ENTREGA_ID, "Entrega própria")));
+        when(pagamentos.findByIdAndEmpresaId(PAGAMENTO_ID, EMPRESA))
+                .thenReturn(Optional.of(pagamentoNomeado(PAGAMENTO_ID, "Pix")));
 
-        List<PedidoResumo> resumos = service.resumos(EMPRESA, ids);
+        Optional<PedidoResumo> resumo = service.resumo(EMPRESA, pedido.getId());
 
-        assertThat(resumos).containsExactly(
-                new PedidoResumo(primeiro.getId(), 1, StatusPedido.AGUARDANDO_VALIDACAO, "Entrega própria", "Pix", null),
-                new PedidoResumo(segundo.getId(), 2, StatusPedido.AGUARDANDO_VALIDACAO, "Retirada", "Dinheiro", null));
-        verify(entregas).findByEmpresaIdAndIdIn(EMPRESA, Set.of(ENTREGA_ID, entregaB));
-        verify(pagamentos).findByEmpresaIdAndIdIn(EMPRESA, Set.of(PAGAMENTO_ID, pagamentoB));
+        assertThat(resumo).contains(
+                new PedidoResumo(pedido.getId(), 3, StatusPedido.AGUARDANDO_VALIDACAO, "Entrega própria", "Pix", null));
     }
 }

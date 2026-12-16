@@ -19,7 +19,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Contrato HTTP de {@code GET /api/pedidos} (RN04b, RN12, RN13, CA20): aplicação inteira, SQL real e PostgreSQL via
+ * Contrato HTTP de {@code GET /api/pedidos/{id}} (RN04b, RN12, RN13, CA20): aplicação inteira, SQL real e PostgreSQL via
  * Testcontainers. O MockMvc roda na thread do teste, então o JDBC do teste e o controller enxergam os mesmos dados e
  * tudo reverte no fim ({@code @Transactional}).
  */
@@ -69,65 +69,43 @@ class PedidoApiIT {
     }
 
     @Test
-    @DisplayName("T33 devolve só os pedidos da empresa atual quando os ids são de duas empresas")
-    void deveDevolverSoPedidosDaEmpresa_quandoIdsSaoDeDuasEmpresas() throws Exception {
+    @DisplayName("T33 devolve 200 com número, status e formas quando o pedido é da empresa atual")
+    void deveDevolverOPedido_quandoPedidoDaEmpresa() throws Exception {
         UUID daLoja = pedido(lojaDemo(), 7001, "Retirada IT", "Pix IT");
-        UUID deOutra = pedido(outraEmpresa(), 7001, "Entrega Outra", "Cartão Outra");
 
-        mvc.perform(get("/api/pedidos").param("id", daLoja.toString()).param("id", deOutra.toString()))
+        mvc.perform(get("/api/pedidos/{id}", daLoja))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].id").value(daLoja.toString()))
-                .andExpect(jsonPath("$[0].numero").value(7001))
-                .andExpect(jsonPath("$[0].status").value("AGUARDANDO_VALIDACAO"))
-                .andExpect(jsonPath("$[0].formaEntrega").value("Retirada IT"))
-                .andExpect(jsonPath("$[0].formaPagamento").value("Pix IT"))
-                .andExpect(jsonPath("$[0]", hasKey("endereco")))
-                .andExpect(jsonPath("$[0].endereco").value(nullValue()));
+                .andExpect(jsonPath("$.id").value(daLoja.toString()))
+                .andExpect(jsonPath("$.numero").value(7001))
+                .andExpect(jsonPath("$.status").value("AGUARDANDO_VALIDACAO"))
+                .andExpect(jsonPath("$.formaEntrega").value("Retirada IT"))
+                .andExpect(jsonPath("$.formaPagamento").value("Pix IT"))
+                .andExpect(jsonPath("$", hasKey("endereco")))
+                .andExpect(jsonPath("$.endereco").value(nullValue()));
     }
 
     @Test
-    @DisplayName("devolve lista vazia quando só há id de outra empresa")
-    void deveDevolverVazio_quandoSoHaIdDeOutraEmpresa() throws Exception {
+    @DisplayName("T33 responde 404 com erro fixo quando o pedido é de outra empresa")
+    void deveResponder404ComErro_quandoPedidoDeOutraEmpresa() throws Exception {
         UUID deOutra = pedido(outraEmpresa(), 7002, "Entrega Outra", "Cartão Outra");
 
-        mvc.perform(get("/api/pedidos").param("id", deOutra.toString()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/pedidos/{id}", deOutra))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.erro").value("Pedido não encontrado."));
     }
 
     @Test
-    @DisplayName("devolve lista vazia quando nenhum id é informado")
-    void deveDevolverVazio_quandoNenhumId() throws Exception {
-        mvc.perform(get("/api/pedidos"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(0));
+    @DisplayName("T33 responde 404 com o mesmo erro quando o id não existe")
+    void deveResponder404ComErro_quandoIdInexistente() throws Exception {
+        mvc.perform(get("/api/pedidos/{id}", UUID.randomUUID()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.erro").value("Pedido não encontrado."));
     }
 
     @Test
-    @DisplayName("devolve lista vazia quando os ids vêm sem valor")
-    void deveDevolverVazio_quandoIdsSemValor() throws Exception {
-        mvc.perform(get("/api/pedidos").param("id", ","))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(0));
-    }
-
-    @Test
-    @DisplayName("ignora id inexistente e devolve o id repetido uma vez só")
-    void deveIgnorarIdInexistenteERepetido_quandoIdsNaoBatemComPedidosDaEmpresa() throws Exception {
-        UUID daLoja = pedido(lojaDemo(), 7003, "Retirada IT", "Pix IT");
-
-        mvc.perform(get("/api/pedidos").param("id", daLoja.toString()).param("id", UUID.randomUUID().toString())
-                .param("id", daLoja.toString()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].id").value(daLoja.toString()));
-    }
-
-    @Test
-    @DisplayName("T33 responde 400 com erro fixo quando o id é malformado")
+    @DisplayName("T33 responde 400 com erro fixo, sem ecoar a entrada, quando o id é malformado")
     void deveResponder400ComErro_quandoIdMalformado() throws Exception {
-        mvc.perform(get("/api/pedidos").param("id", "abc"))
+        mvc.perform(get("/api/pedidos/abc"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.erro").value("Id inválido."));
     }

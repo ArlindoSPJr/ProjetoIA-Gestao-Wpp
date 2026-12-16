@@ -309,26 +309,19 @@ class PedidoServiceIT {
     }
 
     @Test
-    @DisplayName("resumos devolve só os pedidos da empresa, por número, com formas pelo nome, inclusive inativas")
-    void deveDevolverSoOsPedidosDaEmpresaOrdenadosPorNumero_quandoResumos() {
+    @DisplayName("resumo devolve o pedido da empresa com as formas pelo nome, inclusive inativas, e vazio para outra empresa")
+    void deveDevolverResumoSoDoPedidoDaEmpresa_quandoResumo() {
         UUID empresa = novaEmpresa("12345678000195");
         UUID outra = novaEmpresa("98765432000198");
-        UUID retirada = entrega(empresa, "Retirada", false, true);
         UUID correios = entrega(empresa, "Correios", false, false);
-        UUID pix = pagamento(empresa, "Pix", true);
         UUID boleto = pagamento(empresa, "Boleto", false);
-        UUID segundo = pedidoPorJdbc(empresa, retirada, pix, 2);
-        UUID primeiro = pedidoPorJdbc(empresa, correios, boleto, 1);
-        UUID daOutra = pedidoPorJdbc(outra, entrega(outra, "Drone", false, true),
-                pagamento(outra, "Cripto", true), 1);
+        UUID pedido = pedidoPorJdbc(empresa, correios, boleto, 1);
         em.flush();
         em.clear();
 
-        List<PedidoResumo> resumos = service.resumos(empresa,
-                List.of(segundo, daOutra, primeiro, UUID.randomUUID(), segundo));
-
-        assertThat(resumos).containsExactly(
-                new PedidoResumo(primeiro, 1, StatusPedido.AGUARDANDO_VALIDACAO, "Correios", "Boleto", null),
-                new PedidoResumo(segundo, 2, StatusPedido.AGUARDANDO_VALIDACAO, "Retirada", "Pix", null));
+        assertThat(service.resumo(empresa, pedido)).contains(
+                new PedidoResumo(pedido, 1, StatusPedido.AGUARDANDO_VALIDACAO, "Correios", "Boleto", null));
+        assertThat(service.resumo(outra, pedido)).isEmpty();
+        assertThat(service.resumo(empresa, UUID.randomUUID())).isEmpty();
     }
 }

@@ -1,6 +1,5 @@
 package app.gestaoIAWpp.pedido;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -12,7 +11,7 @@ interface FormaPagamentoRepository extends Repository<FormaPagamento, UUID> {
     Optional<FormaPagamento> findByIdAndEmpresaIdAndAtivoTrue(UUID id, UUID empresaId);
 
     /** Inclui as inativas: o pedido antigo continua mostrando a forma que escolheu. */
-    List<FormaPagamento> findByEmpresaIdAndIdIn(UUID empresaId, Collection<UUID> ids);
+    Optional<FormaPagamento> findByIdAndEmpresaId(UUID id, UUID empresaId);
 
     List<FormaPagamento> findByEmpresaIdAndAtivoTrueOrderByNomeAsc(UUID empresaId);
 }

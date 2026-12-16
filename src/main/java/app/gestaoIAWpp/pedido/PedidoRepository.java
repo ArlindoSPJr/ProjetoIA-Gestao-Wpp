@@ -1,7 +1,6 @@
 package app.gestaoIAWpp.pedido;
 
-import java.util.Collection;
-import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -13,8 +12,8 @@ interface PedidoRepository extends Repository<Pedido, UUID> {
 
     Pedido save(Pedido pedido);
 
-    /** Só os pedidos da empresa entre os ids recebidos (RN16a), do menor número para o maior. */
-    List<Pedido> findByEmpresaIdAndIdInOrderByNumeroAsc(UUID empresaId, Collection<UUID> ids);
+    /** O pedido só vem se é da empresa (RN12, RN16a): id de outra empresa é "não encontrado". */
+    Optional<Pedido> findByIdAndEmpresaId(UUID id, UUID empresaId);
 
     boolean existsByEmpresaIdAndClienteIdAndStatus(UUID empresaId, UUID clienteId, StatusPedido status);
 
