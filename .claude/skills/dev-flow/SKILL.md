@@ -51,7 +51,8 @@ flowchart TD
     E -- não --> ESC
     D -- não --> H[./mvnw test local<br/>verify e PIT ficam para o CI]
     H -- falhou e não resolve --> ESC
-    H -- passou --> R[blind-reviewer novo:<br/>spec + ticket + diff]
+    H -- passou --> RV[Review de implementação:<br/>subagente Sonnet novo, que não implementou<br/>uma rodada, corrige os achados]
+    RV --> R[blind-reviewer novo:<br/>spec + ticket + diff]
     R -- REPROVADO, rodada 1 --> CO[Corrige com teste que falhava antes] --> R
     R -- REPROVADO, rodada 2 --> ESC
     R -- APROVADO --> P[Push + gh pr create<br/>Closes #nº]
@@ -188,6 +189,7 @@ Opus onde um erro custa caro (decisão e review final); volume de código no Son
 |---|---|---|
 | Coordenador (grill, spec, tickets) | Opus, effort alto | modelo da sessão; se ela estiver em outro, avise o humano antes do grill |
 | Worker (plano curto + implementação com TDD) | Sonnet | `--model claude-sonnet-5-5 --effort high` ao lançar pelo Orca |
+| Review de implementação (uma por ticket) | Sonnet | subagente novo chamado pelo worker com `model: sonnet` |
 | `blind-reviewer` | Opus | fixado no frontmatter do agente (`model: opus`) |
 | `sonar-fix` (CI) | definido no `sonar-fix.yml` | fora desta skill |
 
@@ -241,6 +243,13 @@ Passos, na ordem:
    para a sub-issue nova): siga para o passo 4 com o que já foi escrito.
 4. Rode ./mvnw test. Não rode verify nem PIT aqui: os dois rodam no CI do PR (passo 7).
    Se falhar e você não resolver: escale.
+4b. Review de implementação: chame UM subagente NOVO (general-purpose, model: sonnet), que não
+   participou da implementação, com: o ticket, o plano curto, o caminho da spec e o comando
+   git diff origin/main...HEAD. Peça que aponte, com arquivo e linha: linha da matriz do ticket
+   sem teste ou com teste que não prova nada, desvio do ticket ou da spec, violação do CLAUDE.md
+   (camadas, módulos, Proibições) e de .claude/rules/testing.md, bug e código duplicado ou
+   complexo demais. Uma rodada só: corrija o que for procedente (bug com teste que falhava antes)
+   e rode ./mvnw test de novo. Não implemente nada sugerido fora do escopo do ticket.
 5. Chame um subagente blind-reviewer NOVO com a mensagem exata, e nada mais:
    Spec: docs/specs/<arquivo>.md. Ticket: #<nº>. Diff: git diff origin/main...HEAD.
    Corrija todo BLOQUEANTE e IMPORTANTE, cada correção com um teste que falhava antes,
@@ -252,7 +261,7 @@ Passos, na ordem:
    - alterações realizadas (classes e métodos)
    - fluxograma Mermaid do fluxo como fica depois do merge (seção "Fluxo" da skill pr)
    - previsto x realizado, com a justificativa de cada desvio
-   - resumo da review cega (rodadas, achados, correções)
+   - resumo da review de implementação e da review cega (rodadas, achados, correções)
    - linhas de lógica medidas
 7. Espere o CI do PR com UMA espera que te avisa quando os checks terminam (o PIT leva minutos):
    gh pr checks <nº do PR> --watch --interval 60, rodado em segundo plano (run_in_background),
