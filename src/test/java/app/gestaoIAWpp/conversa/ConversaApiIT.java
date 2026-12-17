@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import app.gestaoIAWpp.TestcontainersConfiguration;
 import com.jayway.jsonpath.JsonPath;
+import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -18,6 +19,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,7 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
  * o JDBC do teste e o controller enxergam os mesmos dados e tudo reverte no fim ({@code @Transactional}). O banco é
  * compartilhado, então cada teste localiza o seu cartão pelo id da conversa e não conta as linhas da coluna.
  */
-@SpringBootTest
+@SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 @Transactional
@@ -66,11 +69,16 @@ class ConversaApiIT {
     @Autowired
     ConversaService conversas;
 
+    @Autowired
+    EntityManager em;
+
     private BancoDeConversa banco;
     private UUID loja;
+    private Statistics estatisticas;
 
     @BeforeEach
     void prepararBanco() {
+        estatisticas = em.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
         banco = new BancoDeConversa(jdbc);
         loja = banco.lojaDemo();
     }
@@ -243,8 +251,8 @@ class ConversaApiIT {
     }
 
     @Test
-    @DisplayName("T10 detalhe em aguardando humano: motivos em ordem, data do chamado, mensagem do cliente e pedido")
-    void deveDetalharChamadoEPedido_quandoConversaAguardaHumano() throws Exception {
+    @DisplayName("T03 detalhe em aguardando humano: só os 5 campos, motivos em ordem, data e pedido do chamado")
+    void deveDetalharSoChamadoEPedido_quandoConversaAguardaHumano() throws Exception {
         UUID cliente = banco.cliente(loja, "Ana Souza", null, "5511999990004");
         UUID conversa = banco.conversa(loja, cliente, "AGUARDANDO_HUMANO", AGORA.minusMinutes(40));
         UUID pedido = banco.pedido(loja, cliente);
@@ -252,38 +260,62 @@ class ConversaApiIT {
         banco.motivo(chamado, 0, "PEDIDO_FINALIZADO");
         banco.motivo(chamado, 1, "CLIENTE_PEDIU");
         banco.mensagem(conversa, "CLIENTE", "quero finalizar", AGORA.minusMinutes(40));
-        banco.mensagem(conversa, "BOT", "pedido registrado", AGORA.minusMinutes(35));
 
         String corpo = mvc.perform(get("/api/conversas/{conversaId}", conversa))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.conversaId").value(conversa.toString()))
                 .andExpect(jsonPath("$.estado").value("AGUARDANDO_HUMANO"))
-                .andExpect(jsonPath("$.clienteId").value(cliente.toString()))
-                .andExpect(jsonPath("$.nome").value("Ana Souza"))
-                .andExpect(jsonPath("$.telefone").value("5511999990004"))
                 .andExpect(jsonPath("$.pedidoId").value(pedido.toString()))
                 .andExpect(jsonPath("$.motivos").value(contains("PEDIDO_FINALIZADO", "CLIENTE_PEDIU")))
-                .andExpect(jsonPath("$.ultimaMensagem.autor").value("BOT"))
-                .andExpect(jsonPath("$.ultimaMensagemDoCliente.autor").value("CLIENTE"))
-                .andExpect(jsonPath("$.ultimaMensagemDoCliente.texto").value("quero finalizar"))
+                .andExpect(jsonPath("$.length()").value(5))
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(OffsetDateTime.parse(JsonPath.<String>read(corpo, "$.chamadoCriadoEm")).toInstant())
                 .isEqualTo(AGORA.minusMinutes(30).toInstant());
     }
 
     @Test
-    @DisplayName("T11 detalhe em BOT: motivos vazios, data do chamado e pedido nulos")
+    @DisplayName("T04 detalhe em BOT sem chamado: motivos vazios, data do chamado e pedido nulos")
     void deveDetalharSemChamado_quandoConversaEstaEmBot() throws Exception {
         UUID conversa = conversa("BOT", AGORA.minusMinutes(5));
-        banco.mensagem(conversa, "CLIENTE", "oi", AGORA.minusMinutes(5));
 
         mvc.perform(get("/api/conversas/{conversaId}", conversa))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado").value("BOT"))
                 .andExpect(jsonPath("$.motivos").isEmpty())
                 .andExpect(jsonPath("$.chamadoCriadoEm").isEmpty())
-                .andExpect(jsonPath("$.pedidoId").isEmpty())
-                .andExpect(jsonPath("$.ultimaMensagemDoCliente.texto").value("oi"));
+                .andExpect(jsonPath("$.pedidoId").isEmpty());
+    }
+
+    @Test
+    @DisplayName("T04 detalhe com chamado atendido e outro aberto mais recente usa o mais recente")
+    void deveUsarChamadoMaisRecente_quandoHaAtendidoEAberto() throws Exception {
+        UUID cliente = banco.cliente(loja);
+        UUID conversa = banco.conversa(loja, cliente, "AGUARDANDO_HUMANO", AGORA.minusMinutes(40));
+        UUID antigo = banco.chamado(loja, conversa, null, "ATENDIDO", AGORA.minusDays(2));
+        banco.motivo(antigo, 0, "FALHA_TECNICA");
+        UUID recente = banco.chamado(loja, conversa, null, "ABERTO", AGORA.minusMinutes(30));
+        banco.motivo(recente, 0, "CLIENTE_PEDIU");
+
+        mvc.perform(get("/api/conversas/{conversaId}", conversa))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.motivos").value(contains("CLIENTE_PEDIU")));
+    }
+
+    @Test
+    @DisplayName("RN02 o detalhe faz no máximo 2 consultas: a conversa e o chamado mais recente com os motivos")
+    void deveFazerDuasConsultas_quandoDetalheTemChamadoComMotivos() {
+        UUID cliente = banco.cliente(loja);
+        UUID conversa = banco.conversa(loja, cliente, "AGUARDANDO_HUMANO", AGORA.minusMinutes(40));
+        UUID chamado = banco.chamado(loja, conversa, null, "ABERTO", AGORA.minusMinutes(30));
+        banco.motivo(chamado, 0, "PEDIDO_FINALIZADO");
+        banco.motivo(chamado, 1, "CLIENTE_PEDIU");
+        em.clear();
+        estatisticas.clear();
+
+        ConversaDetalhe detalhe = conversas.detalhe(loja, conversa).orElseThrow();
+
+        assertThat(detalhe.motivos()).containsExactly(MotivoChamado.PEDIDO_FINALIZADO, MotivoChamado.CLIENTE_PEDIU);
+        assertThat(estatisticas.getPrepareStatementCount()).isEqualTo(2);
     }
 
     @Test

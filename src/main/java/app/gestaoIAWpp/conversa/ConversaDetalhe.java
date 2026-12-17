@@ -5,12 +5,10 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Detalhe da conversa no painel. Os dados do chamado vêm do chamado mais recente da conversa (aberto ou atendido):
- * sem chamado, {@code motivos} é vazio e {@code chamadoCriadoEm} e {@code pedidoId} são nulos.
- * {@code ultimaMensagem} é a última de qualquer autor; {@code ultimaMensagemDoCliente}, a última escrita pelo cliente
- * (nula se ele ainda não escreveu).
+ * Detalhe da conversa no painel: só o que o card do quadro não tem. Os dados do chamado vêm do chamado mais recente da
+ * conversa (aberto ou atendido); sem chamado, {@code motivos} é vazio e {@code chamadoCriadoEm} e {@code pedidoId} são
+ * nulos.
  */
-public record ConversaDetalhe(UUID conversaId, EstadoConversa estado, UUID clienteId, String nome, String telefone,
-        UltimaMensagem ultimaMensagem, UUID pedidoId, List<MotivoChamado> motivos, OffsetDateTime chamadoCriadoEm,
-        UltimaMensagem ultimaMensagemDoCliente) {
+public record ConversaDetalhe(UUID conversaId, EstadoConversa estado, UUID pedidoId, List<MotivoChamado> motivos,
+        OffsetDateTime chamadoCriadoEm) {
 }
