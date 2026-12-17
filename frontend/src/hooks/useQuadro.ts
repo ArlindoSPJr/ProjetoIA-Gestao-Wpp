@@ -71,8 +71,8 @@ function pedirCarga(controle: Controle): Promise<void> {
  * única carga para depois dela, mesmo que seja chamado várias vezes.
  *
  * `assumirLocal` mostra a conversa em HUMANO, no topo, antes de o servidor responder (pode haver várias
- * ao mesmo tempo); `desfazerAssumir(id)` devolve só aquela. A mudança local sobrevive a uma carga que ainda traga a conversa aguardando e some quando
- * o servidor já a mostra em outra coluna.
+ * ao mesmo tempo); `desfazerAssumir(id)` devolve só aquela. A mudança local sobrevive a uma carga que
+ * ainda traga a conversa aguardando e some quando o servidor já a mostra em outra coluna.
  */
 export function useQuadro() {
   const [estado, definir] = useState<Estado>({ quadro: null, erro: false, otimistas: [] })

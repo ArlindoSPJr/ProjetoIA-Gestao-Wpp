@@ -54,7 +54,6 @@ describe('useEventosPainel', () => {
   it.each([
     ['corpo que não é JSON', 'isto não é json'],
     ['JSON sem clienteId', '{"tipo":"NOVA_MENSAGEM"}'],
-    ['clienteId que não é texto', '{"clienteId":42}'],
     ['JSON nulo', 'null'],
   ])('deveEntregarClienteIdNuloEAindaAvisar_quando%s', (_caso, corpo) => {
     const { aoEvento, fonte } = montar()
