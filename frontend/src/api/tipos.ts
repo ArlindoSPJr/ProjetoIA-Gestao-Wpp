@@ -41,20 +41,61 @@ export type ConversaDetalhe = {
   chamadoCriadoEm: string | null
 }
 
-export type PedidoResposta = {
-  id: string
-  numero: number
-  status: StatusPedido
-  formaEntrega: string
-  formaPagamento: string
-}
-
 export type ItemCarrinho = {
   varianteId: string
   nome: string
   precoUnitario: number
   quantidade: number
   subtotal: number
+}
+
+export type ItemPedido = ItemCarrinho
+
+// Mesmos campos do `Endereco` do backend; só o complemento é opcional.
+export type EnderecoPedido = {
+  cep: string
+  logradouro: string
+  numero: string
+  complemento: string | null
+  bairro: string
+  cidade: string
+  uf: string
+}
+
+// O detalhe do pedido (`PedidoDetalhe` do backend): o painel de Atendimentos usa só o começo, o da aba Pedidos usa tudo.
+// `frete` é nulo até o pedido ser validado; `total` é o gravado, senão a soma dos itens.
+export type PedidoResposta = {
+  id: string
+  numero: number
+  status: StatusPedido
+  formaEntrega: string
+  formaPagamento: string
+  exigeEndereco: boolean
+  endereco: EnderecoPedido | null
+  cliente: string
+  criadoEm: string
+  itens: ItemPedido[]
+  quantidadeItens: number
+  subtotalItens: number
+  frete: number | null
+  total: number
+}
+
+// Uma linha da tabela de pedidos.
+export type PedidoNaLista = {
+  id: string
+  numero: number
+  cliente: string
+  quantidadeItens: number
+  total: number
+  status: StatusPedido
+  criadoEm: string
+}
+
+export type PaginaPedidos = {
+  pedidos: PedidoNaLista[]
+  pagina: number
+  totalPedidos: number
 }
 
 export type CarrinhoResposta = {

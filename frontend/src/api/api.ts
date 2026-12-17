@@ -1,8 +1,10 @@
 import type {
   CarrinhoResposta,
   ConversaDetalhe,
+  PaginaPedidos,
   PedidoResposta,
   QuadroResposta,
+  StatusPedido,
 } from './tipos'
 
 export class ErroApi extends Error {
@@ -57,4 +59,9 @@ export function buscarCarrinho(clienteId: string): Promise<CarrinhoResposta> {
 export async function assumir(id: string): Promise<void> {
   const resposta = await fetch(`/api/conversas/${id}/assumir`, { method: 'POST' })
   await garantirOk(resposta)
+}
+
+export function buscarPedidos(status: StatusPedido | null, pagina: number): Promise<PaginaPedidos> {
+  const filtro = status === null ? '' : `&status=${status}`
+  return obter<PaginaPedidos>(`/api/pedidos?pagina=${pagina}${filtro}`)
 }

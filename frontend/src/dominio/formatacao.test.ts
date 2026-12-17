@@ -5,6 +5,8 @@ import type {
   UltimaMensagem,
 } from '../api/tipos'
 import {
+  dataDoPedido,
+  formatarEndereco,
   formatarMoeda,
   iniciais,
   previaDaMensagem,
@@ -94,5 +96,44 @@ describe('textoStatusPedido', () => {
     ['CANCELADO', 'Cancelado'],
   ])('deveTraduzirStatusDoPedido_quandoStatusConhecido (%s)', (status, esperado) => {
     expect(textoStatusPedido(status)).toBe(esperado)
+  })
+})
+
+describe('dataDoPedido', () => {
+  // datas locais: o texto é no fuso de quem olha o painel
+  const agora = new Date(2026, 11, 17, 15, 0).getTime()
+  const emLocal = (mes: number, dia: number, hora: number, minuto: number) =>
+    new Date(2026, mes, dia, hora, minuto).toISOString()
+
+  it('deveMostrarHojeComHora_quandoCriadoNoMesmoDia', () => {
+    expect(dataDoPedido(emLocal(11, 17, 10, 14), agora)).toBe('hoje 10:14')
+  })
+
+  it('deveMostrarDiaMesEHora_quandoCriadoEmOutroDia', () => {
+    expect(dataDoPedido(emLocal(11, 16, 18, 2), agora)).toBe('16/12 18:02')
+  })
+})
+
+describe('formatarEndereco', () => {
+  const endereco = {
+    cep: '30130010',
+    logradouro: 'Rua das Flores',
+    numero: '120',
+    complemento: 'Apto 4',
+    bairro: 'Centro',
+    cidade: 'Belo Horizonte',
+    uf: 'MG',
+  }
+
+  it('deveIncluirComplementoECepComHifen_quandoHaComplemento', () => {
+    expect(formatarEndereco(endereco)).toBe(
+      'Rua das Flores, 120 – Apto 4, Centro, Belo Horizonte/MG, CEP 30130-010',
+    )
+  })
+
+  it('deveOmitirComplemento_quandoNulo', () => {
+    expect(formatarEndereco({ ...endereco, complemento: null })).toBe(
+      'Rua das Flores, 120, Centro, Belo Horizonte/MG, CEP 30130-010',
+    )
   })
 })

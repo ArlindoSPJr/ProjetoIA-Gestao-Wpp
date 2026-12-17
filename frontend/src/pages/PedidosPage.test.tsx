@@ -1,0 +1,186 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import {
+  fakeFetch,
+  instalarEventSourceFalso,
+  paginaDePedidos,
+  pedidoNaLista,
+  pedidoResposta,
+} from '../../test/fakes'
+import type { Rota } from '../../test/fakes'
+import { PedidosPage } from './PedidosPage'
+
+const NOME_PAINEL = 'Detalhe do pedido'
+
+const parametro = (url: string, nome: string) => new URL(url, 'http://x').searchParams.get(nome)
+
+// Lista de 37 pedidos, 10 por página: a rota devolve a fatia da página pedida (e só do status pedido).
+function rotaDeTrintaESete(url: string): Rota {
+  const pagina = Number(parametro(url, 'pagina'))
+  const status = parametro(url, 'status')
+  const quantidade = Math.max(0, Math.min(10, 37 - pagina * 10))
+  return {
+    corpo: paginaDePedidos({
+      pagina,
+      totalPedidos: 37,
+      pedidos: Array.from({ length: quantidade }, (_, i) =>
+        pedidoNaLista({
+          id: `ped-${pagina}-${i}`,
+          numero: 37 - pagina * 10 - i,
+          status: (status as 'CANCELADO' | null) ?? 'AGUARDANDO_VALIDACAO',
+        }),
+      ),
+    }),
+  }
+}
+
+describe('PedidosPage', () => {
+  it('deveMostrarCadaPedidoNaTabela_quandoListaCarregada', async () => {
+    fakeFetch({
+      'GET /api/pedidos': {
+        corpo: paginaDePedidos({
+          totalPedidos: 2,
+          pedidos: [
+            pedidoNaLista({ id: 'a', numero: 42, cliente: 'Mariana Souza', quantidadeItens: 3, total: 159.7 }),
+            pedidoNaLista({
+              id: 'b',
+              numero: 41,
+              cliente: 'Carlos Lima',
+              quantidadeItens: 1,
+              total: 39.9,
+              status: 'CONCLUIDO',
+            }),
+          ],
+        }),
+      },
+    })
+
+    render(<PedidosPage />)
+
+    const linhaA = (await screen.findByText('#42')).closest('tr') as HTMLElement
+    expect(within(linhaA).getByText('Mariana Souza')).toBeInTheDocument()
+    expect(within(linhaA).getByText('MS')).toBeInTheDocument()
+    expect(within(linhaA).getByText('3')).toBeInTheDocument()
+    expect(within(linhaA).getByText(/R\$\s159,70/)).toBeInTheDocument()
+    expect(within(linhaA).getByText('Aguardando validação')).toBeInTheDocument()
+    expect(within(linhaA).getByText(/^(hoje|\d\d\/\d\d) \d\d:\d\d$/)).toBeInTheDocument()
+    const linhaB = screen.getByText('#41').closest('tr') as HTMLElement
+    expect(within(linhaB).getByText('Concluído')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Pedidos')
+  })
+
+  it('deveMostrarNenhumPedido_quandoPaginaVazia', async () => {
+    fakeFetch({ 'GET /api/pedidos': { corpo: paginaDePedidos({ pedidos: [], totalPedidos: 0 }) } })
+
+    render(<PedidosPage />)
+
+    expect(await screen.findByText('Nenhum pedido')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Próxima' })).toBeDisabled()
+  })
+
+  it('deveMostrarAlertaDeFalha_quandoCargaDaListaFalha', async () => {
+    fakeFetch({ 'GET /api/pedidos': { status: 500 } })
+
+    render(<PedidosPage />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar os pedidos.')
+  })
+
+  it('devePaginarComRodapeEBotoesDesabilitadosNasPontas_quandoTrintaESeteNaLista', async () => {
+    fakeFetch({ 'GET /api/pedidos': rotaDeTrintaESete })
+
+    render(<PedidosPage />)
+
+    expect(await screen.findByText('1–10 de 37')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Próxima' })).toBeEnabled()
+    for (const texto of ['11–20 de 37', '21–30 de 37', '31–37 de 37']) {
+      await userEvent.click(screen.getByRole('button', { name: 'Próxima' }))
+      expect(await screen.findByText(texto)).toBeInTheDocument()
+    }
+    expect(screen.getByRole('button', { name: 'Próxima' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Anterior' })).toBeEnabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Anterior' }))
+    expect(await screen.findByText('21–30 de 37')).toBeInTheDocument()
+  })
+
+  it('deveTerAsCincoAbas_eMarcarTodosNoComeco', async () => {
+    fakeFetch({ 'GET /api/pedidos': rotaDeTrintaESete })
+
+    render(<PedidosPage />)
+    await screen.findByText('1–10 de 37')
+
+    const abas = within(screen.getByRole('tablist')).getAllByRole('tab')
+    expect(abas.map((aba) => aba.textContent)).toEqual([
+      'Todos',
+      'A validar',
+      'A pagar',
+      'Concluídos',
+      'Cancelados',
+    ])
+    expect(screen.getByRole('tab', { name: 'Todos' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('deveVoltarParaPrimeiraPaginaEManterPainel_quandoTrocarDeAba', async () => {
+    const { chamadas } = fakeFetch({
+      'GET /api/pedidos': rotaDeTrintaESete,
+      'GET /api/pedidos/ped-0-0': { corpo: pedidoResposta({ id: 'ped-0-0', numero: 37 }) },
+    })
+    render(<PedidosPage />)
+    await userEvent.click(await screen.findByText('#37'))
+    expect(await screen.findByText('Pedido #37')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Próxima' }))
+    await screen.findByText('11–20 de 37')
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Cancelados' }))
+
+    await screen.findByText('1–10 de 37')
+    expect(chamadas.at(-1)).toBe('/api/pedidos?pagina=0&status=CANCELADO')
+    expect(screen.getByRole('tab', { name: 'Cancelados' })).toHaveAttribute('aria-selected', 'true')
+    expect(within(screen.getByRole('complementary', { name: NOME_PAINEL })).getByText('Pedido #37')).toBeInTheDocument()
+  })
+
+  it('deveMostrarConviteEDepoisODetalhe_quandoClicarNaLinha', async () => {
+    const { chamadas } = fakeFetch({
+      'GET /api/pedidos': { corpo: paginaDePedidos({ pedidos: [pedidoNaLista({ id: 'ped-1', numero: 42 })] }) },
+      'GET /api/pedidos/ped-1': { corpo: pedidoResposta() },
+    })
+    render(<PedidosPage />)
+    const painel = screen.getByRole('complementary', { name: NOME_PAINEL })
+    expect(within(painel).getByText('Selecione um pedido para ver os detalhes')).toBeInTheDocument()
+
+    await userEvent.click(await screen.findByText('#42'))
+
+    expect(await within(painel).findByText('Pedido #42')).toBeInTheDocument()
+    expect(within(painel).getByText('Camiseta Polo Azul M')).toBeInTheDocument()
+    expect(chamadas).toContain('/api/pedidos/ped-1')
+    await userEvent.click(within(painel).getByRole('button', { name: 'Fechar' }))
+    expect(within(painel).getByText('Selecione um pedido para ver os detalhes')).toBeInTheDocument()
+  })
+
+  it('deveFecharOPainelERecarregarALista_quandoDetalheDevolve404', async () => {
+    const { chamadas } = fakeFetch({
+      'GET /api/pedidos': { corpo: paginaDePedidos({ pedidos: [pedidoNaLista({ id: 'ped-1', numero: 42 })] }) },
+      'GET /api/pedidos/ped-1': { status: 404, corpo: { erro: 'Pedido não encontrado.' } },
+    })
+    render(<PedidosPage />)
+
+    await userEvent.click(await screen.findByText('#42'))
+
+    await waitFor(() => expect(chamadas.filter((url) => url.startsWith('/api/pedidos?'))).toHaveLength(2))
+    const painel = screen.getByRole('complementary', { name: NOME_PAINEL })
+    expect(within(painel).getByText('Selecione um pedido para ver os detalhes')).toBeInTheDocument()
+  })
+
+  it('deveNaoAbrirConexaoSse_quandoMontarAPagina', async () => {
+    const fonte = instalarEventSourceFalso()
+    fakeFetch({ 'GET /api/pedidos': { corpo: paginaDePedidos() } })
+
+    render(<PedidosPage />)
+    await screen.findByText('#42')
+
+    expect(fonte.instancias).toHaveLength(0)
+  })
+})

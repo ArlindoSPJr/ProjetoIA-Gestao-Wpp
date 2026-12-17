@@ -1,15 +1,40 @@
+import type { ReactNode } from 'react'
 import styles from './NavItem.module.css'
 
-type Props = { ativo?: boolean; icone: 'atendimentos'; label: string }
+type Icone = 'atendimentos' | 'pedidos'
 
-// Só o ícone da página Atendimentos (as três barras do Doop) existe nesta fatia.
-export function NavItem({ ativo = false, icone, label }: Props) {
+type Props = { ativo?: boolean; icone: Icone; label: string; aoClicar?: () => void }
+
+// Atendimentos: as três barras do quadro; Pedidos: a sacola do Doop.
+const DESENHO: Record<Icone, ReactNode> = {
+  atendimentos: (
+    <>
+      <rect x="3" y="3" width="5" height="18" rx="1.5" />
+      <rect x="10" y="3" width="5" height="12" rx="1.5" />
+      <rect x="17" y="3" width="4" height="8" rx="1.5" />
+    </>
+  ),
+  pedidos: (
+    <>
+      <path d="M6 7h12l1 13H5z" />
+      <path d="M9 7a3 3 0 0 1 6 0" />
+    </>
+  ),
+}
+
+export function NavItem({ ativo = false, icone, label, aoClicar }: Props) {
   return (
     <a
       className={styles.item}
+      href="#"
       data-ativo={ativo ? 'sim' : 'nao'}
       data-icone={icone}
       aria-current={ativo ? 'page' : undefined}
+      onClick={(evento) => {
+        // troca de tela sem recarregar a página
+        evento.preventDefault()
+        aoClicar?.()
+      }}
     >
       <svg
         className={styles.icone}
@@ -23,9 +48,7 @@ export function NavItem({ ativo = false, icone, label }: Props) {
         strokeLinejoin="round"
         aria-hidden="true"
       >
-        <rect x="3" y="3" width="5" height="18" rx="1.5" />
-        <rect x="10" y="3" width="5" height="12" rx="1.5" />
-        <rect x="17" y="3" width="4" height="8" rx="1.5" />
+        {DESENHO[icone]}
       </svg>
       <span className={styles.label}>{label}</span>
     </a>

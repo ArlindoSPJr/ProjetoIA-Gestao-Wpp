@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
 import { NavItem } from './NavItem'
 
 describe('NavItem', () => {
@@ -17,5 +18,16 @@ describe('NavItem', () => {
     const item = screen.getByText('Atendimentos').closest('a')
     expect(item).not.toHaveAttribute('aria-current')
     expect(item).toHaveAttribute('data-ativo', 'nao')
+  })
+
+  it('deveChamarAoClicarSemNavegar_quandoItemClicado', async () => {
+    const aoClicar = vi.fn()
+    render(<NavItem icone="pedidos" label="Pedidos" aoClicar={aoClicar} />)
+
+    const item = screen.getByRole('link', { name: 'Pedidos' })
+    await userEvent.click(item)
+
+    expect(aoClicar).toHaveBeenCalledTimes(1)
+    expect(item).toHaveAttribute('data-icone', 'pedidos')
   })
 })
