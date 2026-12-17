@@ -49,7 +49,7 @@ _Evitar_: chunk
 ## Pedido e atendimento
 
 **Carrinho**:
-Os itens que o cliente está juntando para comprar. Continua aberto até o pedido ser pago; só então é dado como convertido.
+Os itens que o cliente está juntando para comprar. Fica convertido quando o cliente finaliza o pedido; a partir daí o bot não o mostra mais e uma nova compra começa num carrinho novo.
 _Evitar_: cesta, sacola
 
 **Pedido**:
@@ -77,7 +77,7 @@ O atendimento de um cliente pelo WhatsApp, com um estado que diz quem responde: 
 _Evitar_: chat, sessão, ticket
 
 **Chamado**:
-O registro de que uma conversa precisa de um atendente, com o motivo (pedido finalizado, cliente pediu, falha técnica). Uma conversa tem no máximo um chamado aberto. Fica atendido quando um atendente assume a conversa.
+O registro de que uma conversa precisa de um atendente, com o motivo (pedido finalizado, cliente pediu, falha técnica). Uma conversa tem no máximo um chamado aberto. Fica atendido quando um atendente assume a conversa e encerrado quando o pedido dele é concluído ou cancelado, e a conversa volta ao bot.
 _Evitar_: handoff, transbordo, ticket
 
 **Assumir**:
@@ -87,6 +87,26 @@ _Evitar_: pegar, aceitar, transferir
 **Painel do atendente**:
 Onde a loja acompanha as conversas por estado (aguardando atendente, com atendente, com o bot) e vê o carrinho e o pedido de cada cliente.
 _Evitar_: inbox, dashboard, kanban (kanban é o formato da tela, não o conceito)
+
+**Frete**:
+O valor que a loja cobra para entregar o pedido no endereço do cliente, informado pelo atendente antes de validar. Pode ser zero; não existe na retirada na loja.
+_Evitar_: taxa de entrega, envio (forma de entrega é o jeito de receber, não o valor)
+
+**Total do pedido**:
+A soma dos itens com o frete, fixada quando o atendente valida o pedido. Antes da validação o pedido ainda não tem total, só a soma dos itens.
+_Evitar_: valor final, preço final
+
+**Validar**:
+O atendente confere o pedido, informa o frete quando há entrega, e o libera para pagamento: o pedido passa a aguardar pagamento.
+_Evitar_: aprovar, confirmar (confirmar é o que o cliente faz com o resumo)
+
+**Cancelar pedido**:
+O atendente desiste de um pedido que ainda aguarda validação: os itens voltam ao estoque e a conversa volta ao bot. Pedido que já aguarda pagamento não pode ser cancelado.
+_Evitar_: recusar, excluir
+
+**Concluir pedido**:
+O atendente dá por encerrado um pedido que aguardava pagamento, depois de receber o pagamento; a conversa volta ao bot.
+_Evitar_: finalizar (finalizar é o cliente fechando o pedido com o bot), fechar
 
 **Forma de entrega**:
 Um jeito de o cliente receber o pedido que a empresa oferece (ex.: entrega própria, retirada na loja). Cada empresa cadastra as suas.
