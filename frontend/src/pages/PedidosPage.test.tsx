@@ -79,7 +79,39 @@ describe('PedidosPage', () => {
     render(<PedidosPage />)
 
     expect(await screen.findByText('Nenhum pedido')).toBeInTheDocument()
+    expect(screen.getByText('0 de 0')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Próxima' })).toBeDisabled()
+  })
+
+  it('deveMostrarZeroDeTotalEPermitirVoltar_quandoPaginaAlemDoFim', async () => {
+    fakeFetch({
+      'GET /api/pedidos': (url) =>
+        parametro(url, 'pagina') === '0'
+          ? rotaDeTrintaESete(url)
+          : { corpo: paginaDePedidos({ pagina: 1, totalPedidos: 12, pedidos: [] }) },
+    })
+    render(<PedidosPage />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Próxima' }))
+
+    expect(await screen.findByText('0 de 12')).toBeInTheDocument()
+    expect(screen.getByText('Nenhum pedido')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Anterior' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Próxima' })).toBeDisabled()
+  })
+
+  it('deveDesabilitarProxima_quandoTotalEMultiploDoTamanhoDaPagina', async () => {
+    fakeFetch({
+      'GET /api/pedidos': {
+        corpo: paginaDePedidos({
+          totalPedidos: 10,
+          pedidos: Array.from({ length: 10 }, (_, i) => pedidoNaLista({ id: `p${i}`, numero: i + 1 })),
+        }),
+      },
+    })
+    render(<PedidosPage />)
+
+    expect(await screen.findByText('1–10 de 10')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Próxima' })).toBeDisabled()
   })
 
@@ -145,7 +177,7 @@ describe('PedidosPage', () => {
     expect(within(screen.getByRole('complementary', { name: NOME_PAINEL })).getByText('Pedido #37')).toBeInTheDocument()
   })
 
-  it('deveSelecionarOPedido_quandoTeclarEnterNaLinha', async () => {
+  it.each([['{Enter}'], [' ']])('deveSelecionarOPedido_quandoTeclar%sNaLinha', async (tecla) => {
     fakeFetch({
       'GET /api/pedidos': { corpo: paginaDePedidos({ pedidos: [pedidoNaLista({ id: 'ped-1', numero: 42 })] }) },
       'GET /api/pedidos/ped-1': { corpo: pedidoResposta() },
@@ -154,11 +186,25 @@ describe('PedidosPage', () => {
     const linha = (await screen.findByText('#42')).closest('tr') as HTMLElement
 
     linha.focus()
-    await userEvent.keyboard('{Enter}')
+    await userEvent.keyboard(tecla)
 
     const painel = screen.getByRole('complementary', { name: NOME_PAINEL })
     expect(await within(painel).findByText('Pedido #42')).toBeInTheDocument()
     expect(linha).toHaveAttribute('aria-current', 'true')
+  })
+
+  it('deveNaoSelecionarOPedido_quandoTeclarOutraTecla', async () => {
+    const { chamadas } = fakeFetch({
+      'GET /api/pedidos': { corpo: paginaDePedidos({ pedidos: [pedidoNaLista({ id: 'ped-1', numero: 42 })] }) },
+    })
+    render(<PedidosPage />)
+    const linha = (await screen.findByText('#42')).closest('tr') as HTMLElement
+
+    linha.focus()
+    await userEvent.keyboard('a')
+
+    expect(linha).not.toHaveAttribute('aria-current')
+    expect(chamadas).not.toContain('/api/pedidos/ped-1')
   })
 
   it('deveMostrarConviteEDepoisODetalhe_quandoClicarNaLinha', async () => {
