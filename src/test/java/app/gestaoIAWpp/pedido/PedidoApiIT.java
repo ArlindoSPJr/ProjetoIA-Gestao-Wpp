@@ -1,6 +1,7 @@
 package app.gestaoIAWpp.pedido;
 
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
@@ -306,6 +307,12 @@ class PedidoApiIT {
                 INSERT INTO pedido_endereco (pedido_id, cep, logradouro, numero, bairro, cidade, uf)
                 VALUES (?, '01310100', 'Avenida Paulista', '1000', 'Bela Vista', 'São Paulo', 'SP')
                 """, pedido);
+        // Segundo item no mesmo carrinho: a leitura em lote junta as duas linhas num carrinho só.
+        jdbc.update("""
+                INSERT INTO item_carrinho (carrinho_id, variante_id, quantidade)
+                SELECT p.carrinho_id, v.id, 1 FROM pedido p, variante v JOIN produto pr ON pr.id = v.produto_id
+                WHERE p.id = ? AND pr.nome = 'Camisa Básica' AND v.quantidade_estoque = 8
+                """, pedido);
 
         mvc.perform(get("/api/pedidos/{id}", pedido))
                 .andExpect(status().isOk())
@@ -319,15 +326,16 @@ class PedidoApiIT {
                 .andExpect(jsonPath("$.endereco.uf").value("SP"))
                 .andExpect(jsonPath("$.cliente").value("Ana"))
                 .andExpect(jsonPath("$.criadoEm").exists())
-                .andExpect(jsonPath("$.itens", hasSize(1)))
-                .andExpect(jsonPath("$.itens[0].nome").value("Camisa Básica (Preta / M)"))
-                .andExpect(jsonPath("$.itens[0].precoUnitario").value(49.90))
-                .andExpect(jsonPath("$.itens[0].quantidade").value(2))
-                .andExpect(jsonPath("$.itens[0].subtotal").value(99.80))
-                .andExpect(jsonPath("$.quantidadeItens").value(2))
-                .andExpect(jsonPath("$.subtotalItens").value(99.80))
+                .andExpect(jsonPath("$.itens", hasSize(2)))
+                .andExpect(jsonPath("$.itens[*].nome",
+                        containsInAnyOrder("Camisa Básica (Preta / M)", "Camisa Básica (Branca / M)")))
+                .andExpect(jsonPath("$.itens[?(@.nome == 'Camisa Básica (Preta / M)')].quantidade", contains(2)))
+                .andExpect(jsonPath("$.itens[?(@.nome == 'Camisa Básica (Preta / M)')].precoUnitario", contains(49.90)))
+                .andExpect(jsonPath("$.itens[?(@.nome == 'Camisa Básica (Preta / M)')].subtotal", contains(99.80)))
+                .andExpect(jsonPath("$.quantidadeItens").value(3))
+                .andExpect(jsonPath("$.subtotalItens").value(149.70))
                 .andExpect(jsonPath("$.frete").value(nullValue()))
-                .andExpect(jsonPath("$.total").value(99.80));
+                .andExpect(jsonPath("$.total").value(149.70));
     }
 
     @Test

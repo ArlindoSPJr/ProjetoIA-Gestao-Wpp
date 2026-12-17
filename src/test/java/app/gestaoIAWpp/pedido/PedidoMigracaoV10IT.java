@@ -147,5 +147,7 @@ class PedidoMigracaoV10IT {
 
         assertThatThrownBy(() -> gravarFrete("-0.01")).isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> gravarFrete("100000.00")).isInstanceOf(DataIntegrityViolationException.class);
+        // O pedido é compartilhado entre os testes: volta ao estado da migration para não depender da ordem.
+        jdbc.update("UPDATE pedido SET frete = NULL WHERE id = ?", pedido);
     }
 }
