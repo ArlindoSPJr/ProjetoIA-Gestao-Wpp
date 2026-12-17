@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase.Replace.NONE;
 
 import app.gestaoIAWpp.TestcontainersConfiguration;
+import java.math.BigDecimal;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -95,5 +96,25 @@ class PedidoRepositoryIT {
                 .isTrue();
         assertThat(pedidos.existsByEmpresaIdAndClienteIdAndStatus(empresa, semPedido, StatusPedido.AGUARDANDO_VALIDACAO))
                 .isFalse();
+    }
+
+    @Test
+    @DisplayName("validar só afeta o pedido da empresa que aguarda validação: outra empresa e outro status dão 0 linhas")
+    void deveAfetarUmaLinhaSoParaPedidoDaEmpresaAguardandoValidacao() {
+        UUID empresa = lojaDemo();
+        UUID cliente = novoCliente(empresa);
+        Pedido salvo = pedidos.save(pedidoDe(empresa, cliente, novoCarrinho(empresa, cliente)));
+        em.flush();
+        UUID id = salvo.getId();
+        UUID outraEmpresa = UUID.randomUUID();
+
+        assertThat(pedidos.validar(outraEmpresa, id, new BigDecimal("15.00"), new BigDecimal("115.00"))).isZero();
+        assertThat(pedidos.validar(empresa, id, new BigDecimal("15.00"), new BigDecimal("115.00"))).isEqualTo(1);
+        assertThat(pedidos.validar(empresa, id, new BigDecimal("20.00"), new BigDecimal("120.00"))).isZero();
+
+        Pedido relido = pedidos.findByIdAndEmpresaId(id, empresa).orElseThrow();
+        assertThat(relido.getStatus()).isEqualTo(StatusPedido.AGUARDANDO_PAGAMENTO);
+        assertThat(relido.getFrete()).isEqualByComparingTo("15.00");
+        assertThat(relido.getValorTotal()).isEqualByComparingTo("115.00");
     }
 }
