@@ -1,5 +1,4 @@
-import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { NavItem } from './NavItem'
 
@@ -25,9 +24,11 @@ describe('NavItem', () => {
     render(<NavItem icone="pedidos" label="Pedidos" aoClicar={aoClicar} />)
 
     const item = screen.getByRole('link', { name: 'Pedidos' })
-    await userEvent.click(item)
+    const naoCancelado = fireEvent.click(item)
 
     expect(aoClicar).toHaveBeenCalledTimes(1)
+    // preventDefault: o link não navega nem recarrega a página
+    expect(naoCancelado).toBe(false)
     expect(item).toHaveAttribute('data-icone', 'pedidos')
   })
 })

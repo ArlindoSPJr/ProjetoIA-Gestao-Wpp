@@ -115,12 +115,25 @@ describe('PedidosPage', () => {
     expect(screen.getByRole('button', { name: 'Próxima' })).toBeDisabled()
   })
 
+  it('deveMostrarCarregandoSemNenhumPedido_quandoListaAindaNaoChegou', async () => {
+    fakeFetch({ 'GET /api/pedidos': () => new Promise<Rota>(() => {}) })
+
+    render(<PedidosPage />)
+
+    expect(await screen.findByText('Carregando…')).toBeInTheDocument()
+    expect(screen.queryByText('Nenhum pedido')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('deveMostrarAlertaDeFalha_quandoCargaDaListaFalha', async () => {
     fakeFetch({ 'GET /api/pedidos': { status: 500 } })
 
     render(<PedidosPage />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar os pedidos.')
+    // falha de carga não é lista vazia nem carga em andamento
+    expect(screen.queryByText('Nenhum pedido')).not.toBeInTheDocument()
+    expect(screen.queryByText('Carregando…')).not.toBeInTheDocument()
   })
 
   it('devePaginarComRodapeEBotoesDesabilitadosNasPontas_quandoTrintaESeteNaLista', async () => {

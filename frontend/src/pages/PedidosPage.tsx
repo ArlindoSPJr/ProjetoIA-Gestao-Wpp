@@ -98,7 +98,7 @@ export function PedidosPage() {
               <Button
                 tone="ghost"
                 label="Próxima"
-                disabled={lista.dados === null || naUltima}
+                disabled={naUltima}
                 onClick={() => setPagina(pagina + 1)}
               />
             </div>
