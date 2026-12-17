@@ -1,5 +1,6 @@
 package app.gestaoIAWpp.pedido;
 
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.repository.Repository;
 
@@ -7,4 +8,6 @@ import org.springframework.data.repository.Repository;
 interface PedidoEnderecoRepository extends Repository<PedidoEndereco, UUID> {
 
     PedidoEndereco save(PedidoEndereco endereco);
+
+    Optional<PedidoEndereco> findByPedidoId(UUID pedidoId);
 }

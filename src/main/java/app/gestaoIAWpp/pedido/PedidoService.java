@@ -1,11 +1,18 @@
 package app.gestaoIAWpp.pedido;
 
+import app.gestaoIAWpp.carrinho.CarrinhoResumo;
 import app.gestaoIAWpp.carrinho.CarrinhoService;
+import app.gestaoIAWpp.carrinho.ItemCarrinhoResumo;
+import app.gestaoIAWpp.cliente.ClienteResumo;
+import app.gestaoIAWpp.cliente.ClienteService;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,20 +23,26 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PedidoService {
 
+    /** RN01: tamanho fixo da página da lista. */
+    static final int TAMANHO_DA_PAGINA = 10;
+
     private final FormaEntregaRepository entregas;
     private final FormaPagamentoRepository pagamentos;
     private final PedidoRepository pedidos;
     private final PedidoEnderecoRepository enderecos;
     private final CarrinhoService carrinho;
+    private final ClienteService clientes;
     private final ApplicationEventPublisher eventos;
 
     PedidoService(FormaEntregaRepository entregas, FormaPagamentoRepository pagamentos, PedidoRepository pedidos,
-            PedidoEnderecoRepository enderecos, CarrinhoService carrinho, ApplicationEventPublisher eventos) {
+            PedidoEnderecoRepository enderecos, CarrinhoService carrinho, ClienteService clientes,
+            ApplicationEventPublisher eventos) {
         this.entregas = entregas;
         this.pagamentos = pagamentos;
         this.pedidos = pedidos;
         this.enderecos = enderecos;
         this.carrinho = carrinho;
+        this.clientes = clientes;
         this.eventos = eventos;
     }
 
@@ -48,8 +61,8 @@ public class PedidoService {
     /**
      * Finaliza o pedido do cliente: só grava se estiver completo (RN01/RN02) e se o cliente não tiver outro
      * aguardando validação (RN04). As formas são buscadas na empresa (RN16d): id de outra empresa vira pendência
-     * e não revela nada. O carrinho continua {@code ABERTO}; o evento {@link PedidoFinalizado} avisa quem
-     * depende do pedido.
+     * e não revela nada. O carrinho passa de {@code ABERTO} a {@code CONVERTIDO} na mesma transação (RN10): o
+     * próximo item do cliente cria um carrinho novo. O evento {@link PedidoFinalizado} avisa quem depende do pedido.
      */
     @Transactional
     public PedidoResumo finalizar(UUID empresaId, UUID clienteId, NovoPedido novo) {
@@ -124,6 +137,7 @@ public class PedidoService {
             enderecos.save(new PedidoEndereco(pedido.getId(), endereco));
             gravado = endereco;
         }
+        carrinho.converter(empresaId, carrinhoId);
         eventos.publishEvent(new PedidoFinalizado(pedido.getId(), empresaId, clienteId));
         return new PedidoResumo(pedido.getId(), pedido.getNumero(), pedido.getStatus(), entrega.getNome(),
                 pagamento.getNome(), gravado);
@@ -139,6 +153,82 @@ public class PedidoService {
         return pedidos.findByIdAndEmpresaId(id, empresaId).map(p -> new PedidoResumo(p.getId(), p.getNumero(),
                 p.getStatus(), entregas.findByIdAndEmpresaId(p.getFormaEntregaId(), empresaId).orElseThrow().getNome(),
                 pagamentos.findByIdAndEmpresaId(p.getFormaPagamentoId(), empresaId).orElseThrow().getNome(), null));
+    }
+
+    /**
+     * A página da lista de pedidos da empresa (RN01, RN02), com o total do filtro; {@code status} nulo traz todos.
+     * Carrinhos e clientes da página vêm em lote, uma consulta cada. Página além do fim é lista vazia com o total
+     * (D10). Quem chama garante {@code pagina >= 0}.
+     */
+    @Transactional(readOnly = true)
+    public PaginaPedidos listar(UUID empresaId, StatusPedido status, int pagina) {
+        List<Pedido> daPagina = pedidos.pagina(empresaId, status, PageRequest.of(pagina, TAMANHO_DA_PAGINA));
+        long total = pedidos.contar(empresaId, status);
+        if (daPagina.isEmpty()) {
+            return new PaginaPedidos(List.of(), pagina, total);
+        }
+        Map<UUID, CarrinhoResumo> itens = carrinho.resumos(empresaId,
+                daPagina.stream().map(Pedido::getCarrinhoId).toList());
+        Map<UUID, ClienteResumo> doClientes = clientes.resumos(empresaId,
+                daPagina.stream().map(Pedido::getClienteId).distinct().toList());
+        List<PedidoNaLista> linhas = daPagina.stream()
+                .map(p -> linha(p, daConsulta(itens, p.getCarrinhoId()), daConsulta(doClientes, p.getClienteId())))
+                .toList();
+        return new PaginaPedidos(linhas, pagina, total);
+    }
+
+    private static PedidoNaLista linha(Pedido pedido, CarrinhoResumo itens, ClienteResumo cliente) {
+        return new PedidoNaLista(pedido.getId(), pedido.getNumero(), cliente.nomeExibido(), quantidade(itens),
+                totalDe(pedido, itens), pedido.getStatus(), pedido.getCriadoEm());
+    }
+
+    /**
+     * O pedido da empresa para o painel (RN03), com itens a preço atual (D03). Pedido de outra empresa ou
+     * inexistente é vazio, sem distinguir os dois. As formas incluem as inativas, que o pedido antigo continua
+     * mostrando.
+     */
+    @Transactional(readOnly = true)
+    public Optional<PedidoDetalhe> detalhe(UUID empresaId, UUID id) {
+        return pedidos.findByIdAndEmpresaId(id, empresaId).map(p -> detalhar(empresaId, p));
+    }
+
+    private PedidoDetalhe detalhar(UUID empresaId, Pedido pedido) {
+        FormaEntrega entrega = entregas.findByIdAndEmpresaId(pedido.getFormaEntregaId(), empresaId).orElseThrow();
+        FormaPagamento pagamento = pagamentos.findByIdAndEmpresaId(pedido.getFormaPagamentoId(), empresaId)
+                .orElseThrow();
+        CarrinhoResumo itens = daConsulta(
+                carrinho.resumos(empresaId, List.of(pedido.getCarrinhoId())), pedido.getCarrinhoId());
+        ClienteResumo cliente = daConsulta(
+                clientes.resumos(empresaId, List.of(pedido.getClienteId())), pedido.getClienteId());
+        Endereco endereco = entrega.isExigeEndereco()
+                ? enderecos.findByPedidoId(pedido.getId()).map(PedidoEndereco::paraEndereco).orElse(null)
+                : null;
+        return new PedidoDetalhe(pedido.getId(), pedido.getNumero(), pedido.getStatus(), entrega.getNome(),
+                pagamento.getNome(), entrega.isExigeEndereco(), endereco, cliente.nomeExibido(),
+                pedido.getCriadoEm(), itens.itens().stream().map(PedidoService::item).toList(), quantidade(itens),
+                itens.total(), pedido.getFrete(), totalDe(pedido, itens));
+    }
+
+    private static ItemPedido item(ItemCarrinhoResumo item) {
+        return new ItemPedido(item.varianteId(), item.nome(), item.precoUnitario(), item.quantidade(), item.subtotal());
+    }
+
+    private static int quantidade(CarrinhoResumo itens) {
+        return itens.itens().stream().mapToInt(ItemCarrinhoResumo::quantidade).sum();
+    }
+
+    /** RN02/RN03: o total gravado na validação; antes dela, a soma dos itens a preço atual. */
+    private static BigDecimal totalDe(Pedido pedido, CarrinhoResumo itens) {
+        return pedido.getValorTotal() != null ? pedido.getValorTotal() : itens.total();
+    }
+
+    /** O pedido referencia carrinho e cliente por chave estrangeira: se a consulta em lote não os trouxe, é inconsistência. */
+    private static <T> T daConsulta(Map<UUID, T> consulta, UUID id) {
+        T valor = consulta.get(id);
+        if (valor == null) {
+            throw new IllegalStateException("Dado do pedido não encontrado: " + id);
+        }
+        return valor;
     }
 
     /**
