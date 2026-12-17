@@ -1,17 +1,21 @@
 package app.gestaoIAWpp.pedido;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import app.gestaoIAWpp.TestcontainersConfiguration;
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,8 +23,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -351,5 +357,104 @@ class PedidoApiIT {
                 .andExpect(jsonPath("$.frete").value(15.00))
                 .andExpect(jsonPath("$.subtotalItens").value(99.80))
                 .andExpect(jsonPath("$.total").value(100.00));
+    }
+
+    private ResultActions validar(UUID pedido, String corpo) throws Exception {
+        return mvc.perform(post("/api/pedidos/{id}/validar", pedido).contentType(MediaType.APPLICATION_JSON)
+                .content(corpo));
+    }
+
+    private Map<String, Object> gravado(UUID pedido) {
+        return jdbc.queryForMap("SELECT status, frete, valor_total FROM pedido WHERE id = ?", pedido);
+    }
+
+    @Test
+    @DisplayName("T38 validar entrega com frete 15,00 responde 200 com AGUARDANDO_PAGAMENTO e grava frete e total")
+    void deveValidarEGravarFreteETotal_quandoEntregaComFrete() throws Exception {
+        UUID loja = lojaDemo();
+        UUID pedido = pedidoEm(loja, formas(loja, true), 10, BASE, "AGUARDANDO_VALIDACAO",
+                novoCliente(loja, "Ana", null, "5511999990000"), pretaM(), 2);
+
+        validar(pedido, "{\"frete\": 15.00}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(pedido.toString()))
+                .andExpect(jsonPath("$.status").value("AGUARDANDO_PAGAMENTO"))
+                .andExpect(jsonPath("$.subtotalItens").value(99.80))
+                .andExpect(jsonPath("$.frete").value(15.00))
+                .andExpect(jsonPath("$.total").value(114.80));
+
+        assertThat(gravado(pedido)).containsEntry("status", "AGUARDANDO_PAGAMENTO")
+                .containsEntry("frete", new BigDecimal("15.00"))
+                .containsEntry("valor_total", new BigDecimal("114.80"));
+    }
+
+    @Test
+    @DisplayName("validar retirada sem frete grava frete nulo e total igual aos itens")
+    void deveValidarComFreteNulo_quandoRetiradaSemFrete() throws Exception {
+        UUID loja = lojaDemo();
+        UUID pedido = pedidoEm(loja, formas(loja, false), 11, BASE, "AGUARDANDO_VALIDACAO",
+                novoCliente(loja, "Ana", null, "5511999990000"), pretaM(), 2);
+
+        validar(pedido, "{}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("AGUARDANDO_PAGAMENTO"))
+                .andExpect(jsonPath("$.frete").value(nullValue()))
+                .andExpect(jsonPath("$.total").value(99.80));
+
+        assertThat(gravado(pedido)).containsEntry("frete", null).containsEntry("valor_total", new BigDecimal("99.80"));
+    }
+
+    @Test
+    @DisplayName("T39 validar com frete negativo responde 400 com erro e não muda o pedido")
+    void deveResponder400ENaoMudarOPedido_quandoFreteInvalido() throws Exception {
+        UUID loja = lojaDemo();
+        UUID pedido = pedidoEm(loja, formas(loja, true), 12, BASE, "AGUARDANDO_VALIDACAO",
+                novoCliente(loja, "Ana", null, "5511999990000"), pretaM(), 1);
+
+        validar(pedido, "{\"frete\": -1}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erro").value("O frete deve estar entre 0,00 e 99.999,99."));
+
+        assertThat(gravado(pedido)).containsEntry("status", "AGUARDANDO_VALIDACAO").containsEntry("frete", null);
+    }
+
+    @Test
+    @DisplayName("T39 validar com corpo malformado ou frete não numérico responde 400 com erro fixo")
+    void deveResponder400ComErroFixo_quandoCorpoMalformado() throws Exception {
+        UUID loja = lojaDemo();
+        UUID pedido = pedidoEm(loja, formas(loja, true), 13, BASE, "AGUARDANDO_VALIDACAO",
+                novoCliente(loja, "Ana", null, "5511999990000"), pretaM(), 1);
+
+        validar(pedido, "{\"frete\": \"abc\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erro").value("Corpo inválido."));
+        validar(pedido, "")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erro").value("Corpo inválido."));
+    }
+
+    @Test
+    @DisplayName("validar pedido que não aguarda validação responde 409 com a mensagem")
+    void deveResponder409_quandoPedidoJaAguardaPagamento() throws Exception {
+        UUID loja = lojaDemo();
+        UUID pedido = pedidoEm(loja, formas(loja, true), 14, BASE, "AGUARDANDO_PAGAMENTO",
+                novoCliente(loja, "Ana", null, "5511999990000"), pretaM(), 1);
+
+        validar(pedido, "{\"frete\": 15.00}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.erro").value("Este pedido não está aguardando validação."));
+    }
+
+    @Test
+    @DisplayName("T36 validar pedido de outra empresa ou inexistente responde 404, nunca 409")
+    void deveResponder404_quandoValidarPedidoDeOutraEmpresaOuInexistente() throws Exception {
+        UUID deOutra = pedido(outraEmpresa(), 7003, "Entrega Outra", "Cartão Outra");
+
+        validar(deOutra, "{\"frete\": 15.00}")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.erro").value("Pedido não encontrado."));
+        validar(UUID.randomUUID(), "{\"frete\": 15.00}")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.erro").value("Pedido não encontrado."));
     }
 }

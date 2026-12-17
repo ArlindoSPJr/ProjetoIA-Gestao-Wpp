@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -28,6 +29,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -567,5 +570,165 @@ class PedidoServiceTest {
         assertThat(detalhe.subtotalItens()).isEqualTo(new BigDecimal("99.80"));
         assertThat(detalhe.total()).isEqualTo(new BigDecimal("99.80"));
         verifyNoInteractions(enderecos);
+    }
+
+    private static Pedido pedidoComStatus(StatusPedido status, BigDecimal frete, BigDecimal valorTotal) {
+        Pedido pedido = pedidoDaLista(PEDIDO, 7, CLIENTE, CARRINHO, valorTotal);
+        ReflectionTestUtils.setField(pedido, "status", status);
+        ReflectionTestUtils.setField(pedido, "frete", frete);
+        return pedido;
+    }
+
+    private void pedidoParaValidar(boolean exigeEndereco) {
+        when(pedidos.findByIdAndEmpresaId(PEDIDO, EMPRESA))
+                .thenReturn(Optional.of(pedidoComStatus(StatusPedido.AGUARDANDO_VALIDACAO, null, null)));
+        when(entregas.findByIdAndEmpresaId(ENTREGA_ID, EMPRESA)).thenReturn(Optional.of(formaDeEntrega(exigeEndereco)));
+    }
+
+    /** Depois do UPDATE o serviço lê o pedido de novo: o segundo retorno é o pedido já gravado. */
+    private void pedidoValidadoNaReleitura(boolean exigeEndereco, BigDecimal frete, BigDecimal total) {
+        when(pedidos.findByIdAndEmpresaId(PEDIDO, EMPRESA))
+                .thenReturn(Optional.of(pedidoComStatus(StatusPedido.AGUARDANDO_VALIDACAO, null, null)),
+                        Optional.of(pedidoComStatus(StatusPedido.AGUARDANDO_PAGAMENTO, frete, total)));
+        when(entregas.findByIdAndEmpresaId(ENTREGA_ID, EMPRESA)).thenReturn(Optional.of(formaDeEntrega(exigeEndereco)));
+        when(carrinho.resumos(eq(EMPRESA), anyCollection())).thenReturn(Map.of(CARRINHO, carrinhoDe("50.00", 2)));
+        when(pagamentos.findByIdAndEmpresaId(PAGAMENTO_ID, EMPRESA)).thenReturn(Optional.of(formaDePagamento()));
+        when(clientes.resumos(eq(EMPRESA), anyCollection())).thenReturn(Map.of(CLIENTE, clienteComPerfil(CLIENTE)));
+    }
+
+    @Test
+    @DisplayName("T01 validar entrega com frete 15,00 e itens 100,00 grava frete e total 115,00 e devolve AGUARDANDO_PAGAMENTO")
+    void deveGravarFreteETotalEDevolverAguardandoPagamento_quandoEntregaComFreteValido() {
+        pedidoValidadoNaReleitura(true, new BigDecimal("15.00"), new BigDecimal("115.00"));
+        when(pedidos.validar(EMPRESA, PEDIDO, new BigDecimal("15.00"), new BigDecimal("115.00")))
+                .thenReturn(1);
+        when(enderecos.findByPedidoId(PEDIDO)).thenReturn(Optional.of(new PedidoEndereco(PEDIDO, enderecoNormalizado())));
+
+        PedidoDetalhe detalhe = service.validar(EMPRESA, PEDIDO, new BigDecimal("15.00"));
+
+        verify(pedidos).validar(EMPRESA, PEDIDO, new BigDecimal("15.00"), new BigDecimal("115.00"));
+        assertThat(detalhe.status()).isEqualTo(StatusPedido.AGUARDANDO_PAGAMENTO);
+        assertThat(detalhe.frete()).isEqualTo(new BigDecimal("15.00"));
+        assertThat(detalhe.total()).isEqualTo(new BigDecimal("115.00"));
+    }
+
+    @Test
+    @DisplayName("T02 validar retirada sem frete grava frete nulo e total igual à soma dos itens")
+    void deveGravarFreteNuloETotalDosItens_quandoRetiradaSemFrete() {
+        pedidoValidadoNaReleitura(false, null, new BigDecimal("100.00"));
+        when(pedidos.validar(eq(EMPRESA), eq(PEDIDO), isNull(), eq(new BigDecimal("100.00"))))
+                .thenReturn(1);
+
+        PedidoDetalhe detalhe = service.validar(EMPRESA, PEDIDO, null);
+
+        verify(pedidos).validar(eq(EMPRESA), eq(PEDIDO), isNull(), eq(new BigDecimal("100.00")));
+        assertThat(detalhe.status()).isEqualTo(StatusPedido.AGUARDANDO_PAGAMENTO);
+        assertThat(detalhe.frete()).isNull();
+        assertThat(detalhe.total()).isEqualTo(new BigDecimal("100.00"));
+    }
+
+    @Test
+    @DisplayName("T05 frete 0,00 na entrega é aceito: total igual à soma dos itens")
+    void deveAceitarFreteZero_quandoEntrega() {
+        pedidoValidadoNaReleitura(true, new BigDecimal("0.00"), new BigDecimal("100.00"));
+        when(pedidos.validar(EMPRESA, PEDIDO, new BigDecimal("0.00"), new BigDecimal("100.00")))
+                .thenReturn(1);
+
+        service.validar(EMPRESA, PEDIDO, new BigDecimal("0.00"));
+
+        verify(pedidos).validar(EMPRESA, PEDIDO, new BigDecimal("0.00"), new BigDecimal("100.00"));
+    }
+
+    @Test
+    @DisplayName("T07 frete 99999,99 na entrega é aceito")
+    void deveAceitarFreteNoLimiteSuperior_quandoEntrega() {
+        pedidoValidadoNaReleitura(true, new BigDecimal("99999.99"), new BigDecimal("100099.99"));
+        when(pedidos.validar(EMPRESA, PEDIDO, new BigDecimal("99999.99"), new BigDecimal("100099.99")))
+                .thenReturn(1);
+
+        service.validar(EMPRESA, PEDIDO, new BigDecimal("99999.99"));
+
+        verify(pedidos).validar(EMPRESA, PEDIDO, new BigDecimal("99999.99"), new BigDecimal("100099.99"));
+    }
+
+    @Test
+    @DisplayName("T03 entrega sem frete é recusada com FreteInvalidoException, sem UPDATE")
+    void deveRecusarComFreteInvalido_quandoEntregaSemFrete() {
+        pedidoParaValidar(true);
+
+        assertThatThrownBy(() -> service.validar(EMPRESA, PEDIDO, null))
+                .isInstanceOf(FreteInvalidoException.class)
+                .hasMessage("Informe o frete da entrega.");
+
+        verify(pedidos, never()).validar(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("T04 retirada com frete (mesmo 0,00) é recusada com FreteInvalidoException, sem UPDATE")
+    void deveRecusarComFreteInvalido_quandoRetiradaComFrete() {
+        pedidoParaValidar(false);
+
+        assertThatThrownBy(() -> service.validar(EMPRESA, PEDIDO, new BigDecimal("0.00")))
+                .isInstanceOf(FreteInvalidoException.class)
+                .hasMessage("Esta forma de entrega não tem frete.");
+
+        verify(pedidos, never()).validar(any(), any(), any(), any());
+    }
+
+    @ParameterizedTest(name = "frete {0}: {1}")
+    @CsvSource(delimiter = '|', value = {
+            "-0.01|O frete deve estar entre 0,00 e 99.999,99.",
+            "100000.00|O frete deve estar entre 0,00 e 99.999,99.",
+            "10.001|O frete deve ter no máximo 2 casas decimais."})
+    @DisplayName("T06/T08/T09 frete fora da faixa ou com mais de 2 casas é recusado, sem UPDATE")
+    void deveRecusarComFreteInvalido_quandoFreteForaDaFaixaOuComCasasDemais(String frete, String mensagem) {
+        pedidoParaValidar(true);
+
+        assertThatThrownBy(() -> service.validar(EMPRESA, PEDIDO, new BigDecimal(frete)))
+                .isInstanceOf(FreteInvalidoException.class)
+                .hasMessage(mensagem);
+
+        verify(pedidos, never()).validar(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("T10 validar pedido inexistente ou de outra empresa lança PedidoNaoEncontradoException")
+    void deveLancarNaoEncontrado_quandoPedidoNaoEhDaEmpresa() {
+        when(pedidos.findByIdAndEmpresaId(PEDIDO, EMPRESA)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.validar(EMPRESA, PEDIDO, new BigDecimal("15.00")))
+                .isInstanceOf(PedidoNaoEncontradoException.class);
+
+        verifyNoInteractions(entregas, carrinho);
+        verify(pedidos, never()).validar(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("T11 validar fora de AGUARDANDO_VALIDACAO dá 409 mesmo com frete inválido: o 409 vem antes do 400")
+    void deveLancarStatusNaoPermite_quandoPedidoNaoAguardaValidacaoEFreteInvalido() {
+        when(pedidos.findByIdAndEmpresaId(PEDIDO, EMPRESA))
+                .thenReturn(Optional.of(pedidoComStatus(StatusPedido.AGUARDANDO_PAGAMENTO, null, null)));
+
+        assertThatThrownBy(() -> service.validar(EMPRESA, PEDIDO, new BigDecimal("-1")))
+                .isInstanceOf(StatusPedidoNaoPermiteException.class)
+                .hasMessage("Este pedido não está aguardando validação.");
+
+        verifyNoInteractions(entregas, carrinho);
+        verify(pedidos, never()).validar(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("T12 corrida: o UPDATE condicional sem linha vira StatusPedidoNaoPermiteException e nada é relido")
+    void deveLancarStatusNaoPermite_quandoUpdateCondicionalNaoAfetaLinha() {
+        pedidoParaValidar(true);
+        when(carrinho.resumos(eq(EMPRESA), anyCollection())).thenReturn(Map.of(CARRINHO, carrinhoDe("50.00", 2)));
+        when(pedidos.validar(EMPRESA, PEDIDO, new BigDecimal("15.00"), new BigDecimal("115.00")))
+                .thenReturn(0);
+
+        assertThatThrownBy(() -> service.validar(EMPRESA, PEDIDO, new BigDecimal("15.00")))
+                .isInstanceOf(StatusPedidoNaoPermiteException.class)
+                .hasMessage("Este pedido não está aguardando validação.");
+
+        verify(pedidos, times(1)).findByIdAndEmpresaId(PEDIDO, EMPRESA);
     }
 }

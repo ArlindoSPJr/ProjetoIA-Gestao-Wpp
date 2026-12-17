@@ -26,6 +26,9 @@ public class PedidoService {
     /** RN01: tamanho fixo da página da lista. */
     static final int TAMANHO_DA_PAGINA = 10;
 
+    /** RN05: o maior frete aceito, o limite da coluna {@code numeric(12,2)} com o CHECK da V10. */
+    private static final BigDecimal FRETE_MAXIMO = new BigDecimal("99999.99");
+
     private final FormaEntregaRepository entregas;
     private final FormaPagamentoRepository pagamentos;
     private final PedidoRepository pedidos;
@@ -236,6 +239,52 @@ public class PedidoService {
             throw new IllegalStateException("Dado do pedido não encontrado: " + id);
         }
         return valor;
+    }
+
+    /**
+     * Valida o pedido (RN04): de {@code AGUARDANDO_VALIDACAO} a {@code AGUARDANDO_PAGAMENTO}, gravando o frete e o
+     * total (soma dos itens a preço atual mais o frete; frete nulo conta 0). A ordem das checagens é 404, 409 (status
+     * lido), 400 (frete) e o {@code UPDATE} condicional, que dá 409 se outro atendente mudou o pedido no meio. Não
+     * mexe na conversa nem no chamado e não publica evento (RN12).
+     */
+    @Transactional
+    public PedidoDetalhe validar(UUID empresaId, UUID id, BigDecimal frete) {
+        Pedido pedido = pedidos.findByIdAndEmpresaId(id, empresaId).orElseThrow(PedidoNaoEncontradoException::new);
+        if (pedido.getStatus() != StatusPedido.AGUARDANDO_VALIDACAO) {
+            throw naoAguardaValidacao();
+        }
+        FormaEntrega entrega = entregas.findByIdAndEmpresaId(pedido.getFormaEntregaId(), empresaId).orElseThrow();
+        validarFrete(entrega, frete);
+        CarrinhoResumo itens = daConsulta(
+                carrinho.resumos(empresaId, List.of(pedido.getCarrinhoId())), pedido.getCarrinhoId());
+        BigDecimal total = frete == null ? itens.total() : itens.total().add(frete);
+        if (pedidos.validar(empresaId, id, frete, total) == 0) {
+            throw naoAguardaValidacao();
+        }
+        return detalhe(empresaId, id).orElseThrow();
+    }
+
+    private static StatusPedidoNaoPermiteException naoAguardaValidacao() {
+        return new StatusPedidoNaoPermiteException("Este pedido não está aguardando validação.");
+    }
+
+    /** RN05: obrigatório se a entrega exige endereço, proibido se não exige; de 0,00 a 99.999,99, até 2 casas. */
+    private static void validarFrete(FormaEntrega entrega, BigDecimal frete) {
+        if (!entrega.isExigeEndereco()) {
+            if (frete != null) {
+                throw new FreteInvalidoException("Esta forma de entrega não tem frete.");
+            }
+            return;
+        }
+        if (frete == null) {
+            throw new FreteInvalidoException("Informe o frete da entrega.");
+        }
+        if (frete.compareTo(BigDecimal.ZERO) < 0 || frete.compareTo(FRETE_MAXIMO) > 0) {
+            throw new FreteInvalidoException("O frete deve estar entre 0,00 e 99.999,99.");
+        }
+        if (frete.stripTrailingZeros().scale() > 2) {
+            throw new FreteInvalidoException("O frete deve ter no máximo 2 casas decimais.");
+        }
     }
 
     /**

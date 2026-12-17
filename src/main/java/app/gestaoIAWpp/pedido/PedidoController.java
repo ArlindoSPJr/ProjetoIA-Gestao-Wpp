@@ -4,9 +4,12 @@ import app.gestaoIAWpp.empresa.EmpresaAtual;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -46,6 +49,33 @@ class PedidoController {
         return pedidos.detalhe(empresaAtual.id(), id)
                 .<ResponseEntity<?>>map(ResponseEntity::ok)
                 .orElseGet(() -> erro(404, "Pedido não encontrado."));
+    }
+
+    /** RN04: valida o pedido com o frete do corpo e devolve o pedido atualizado; os erros saem pelos handlers abaixo. */
+    @PostMapping("/{id}/validar")
+    PedidoDetalhe validar(@PathVariable UUID id, @RequestBody ValidarPedidoRequest corpo) {
+        return pedidos.validar(empresaAtual.id(), id, corpo.frete());
+    }
+
+    @ExceptionHandler(PedidoNaoEncontradoException.class)
+    ResponseEntity<Map<String, String>> pedidoNaoEncontrado(PedidoNaoEncontradoException e) {
+        return erro(404, e.getMessage());
+    }
+
+    @ExceptionHandler(StatusPedidoNaoPermiteException.class)
+    ResponseEntity<Map<String, String>> statusNaoPermite(StatusPedidoNaoPermiteException e) {
+        return erro(409, e.getMessage());
+    }
+
+    @ExceptionHandler(FreteInvalidoException.class)
+    ResponseEntity<Map<String, String>> freteInvalido(FreteInvalidoException e) {
+        return erro(400, e.getMessage());
+    }
+
+    /** Corpo ausente ou que não é JSON com {@code frete} numérico. Mensagem fixa: não devolve o que o cliente mandou. */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ResponseEntity<Map<String, String>> corpoInvalido() {
+        return erro(400, "Corpo inválido.");
     }
 
     /** Mensagem fixa por parâmetro: não devolve o valor que o cliente mandou. */
