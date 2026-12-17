@@ -415,6 +415,32 @@ describe('AtendimentosPage com painel lateral', () => {
     expect(within(screen.getByRole('region', { name: 'AGUARDANDO_HUMANO' })).getByText('Mariana Souza')).toBeInTheDocument()
   })
 
+  it('deveManterPainelDaOutraConversa_quandoAssumirRetorna404DepoisDeTrocarDeCard', async () => {
+    instalarEventSourceFalso()
+    let liberar404: () => void = () => {}
+    const { chamadas } = fakeFetch(
+      rotasComDetalhe({
+        'POST /api/conversas/c1/assumir': () =>
+          new Promise<Rota>((resolver) => {
+            liberar404 = () => resolver({ status: 404, corpo: { erro: 'Conversa não encontrada' } })
+          }),
+      }),
+    )
+    render(<AtendimentosPage />)
+    await userEvent.click(await screen.findByRole('button', { name: /Mariana Souza/ }))
+    await userEvent.click(await within(painelAberto()).findByRole('button', { name: 'Assumir atendimento' }))
+    await userEvent.click(screen.getByRole('button', { name: /Carlos Lima/ }))
+    await within(painelAberto()).findByText('Camiseta Polo Azul M')
+
+    await act(async () => {
+      liberar404()
+    })
+
+    await waitFor(() => expect(contar(chamadas, '/api/conversas')).toBe(2))
+    expect(within(painelAberto()).getByText('Carlos Lima')).toBeInTheDocument()
+    expect(within(painelAberto()).getByText('Camiseta Polo Azul M')).toBeInTheDocument()
+  })
+
   it('deveDesfazerEMostrarMensagemGenericaSemRecarregar_quandoAssumirFalhaPorRede', async () => {
     instalarEventSourceFalso()
     const { chamadas } = fakeFetch(
@@ -505,6 +531,7 @@ describe('AtendimentosPage com painel lateral', () => {
 
     await waitFor(() => expect(contar(chamadas, '/api/conversas')).toBe(2))
     await waitFor(() => expect(contar(chamadas, '/api/conversas/c1')).toBe(2))
+    await waitFor(() => expect(contar(chamadas, '/api/pedidos/ped-1')).toBe(2))
   })
 
   it('deveFecharPainel_quandoDetalheRetorna404', async () => {

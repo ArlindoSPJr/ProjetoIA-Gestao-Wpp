@@ -5,9 +5,9 @@ import { MENSAGEM_FALHA_CARGA } from '../dominio/mensagens'
 type Opcoes = {
   conversaId: string | null
   aplicar: (conversaId: string) => void
-  desfazer: () => void
+  desfazer: (conversaId: string) => void
   aposConflito: () => void
-  aoNaoEncontrada: () => void
+  aoNaoEncontrada: (conversaId: string) => void
 }
 
 // O aviso guarda a conversa que o gerou: com outra conversa selecionada, ele não vale.
@@ -57,9 +57,9 @@ export function useAssumir({ conversaId, aplicar, desfazer, aposConflito, aoNaoE
       if (resultado === 'assumida') {
         return
       }
-      callbacks.current.desfazer()
+      callbacks.current.desfazer(conversaId)
       if (resultado === 'naoEncontrada') {
-        callbacks.current.aoNaoEncontrada()
+        callbacks.current.aoNaoEncontrada(conversaId)
         return
       }
       definirAviso({ conversaId, texto: resultado.aviso })

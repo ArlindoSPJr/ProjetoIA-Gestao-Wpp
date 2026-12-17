@@ -3,8 +3,8 @@ import type { Dispatch, SetStateAction } from 'react'
 import { buscarConversas } from '../api/api'
 import type { QuadroResposta } from '../api/tipos'
 
-// `otimista`: conversa que a tela já mostra em HUMANO enquanto o servidor ainda não confirmou.
-type Estado = { quadro: QuadroResposta | null; erro: boolean; otimista: string | null }
+// `otimistas`: conversas que a tela já mostra em HUMANO enquanto o servidor ainda não confirmou.
+type Estado = { quadro: QuadroResposta | null; erro: boolean; otimistas: string[] }
 
 type Controle = {
   // a carga em andamento (com a pendente, se houver); nula quando nada está carregando
@@ -13,8 +13,8 @@ type Controle = {
   definir: Dispatch<SetStateAction<Estado>>
 }
 
-function aindaAguarda(quadro: QuadroResposta, conversaId: string | null): boolean {
-  return quadro.aguardandoHumano.some((cartao) => cartao.conversaId === conversaId)
+function aindaAguardam(quadro: QuadroResposta, conversaIds: string[]): string[] {
+  return conversaIds.filter((id) => quadro.aguardandoHumano.some((cartao) => cartao.conversaId === id))
 }
 
 function moverParaHumano(quadro: QuadroResposta, conversaId: string): QuadroResposta {
@@ -37,7 +37,7 @@ async function carregar(definir: Controle['definir']): Promise<void> {
     definir((anterior) => ({
       quadro,
       erro: false,
-      otimista: aindaAguarda(quadro, anterior.otimista) ? anterior.otimista : null,
+      otimistas: aindaAguardam(quadro, anterior.otimistas),
     }))
   } catch {
     definir((anterior) => ({ ...anterior, erro: true }))
@@ -70,12 +70,12 @@ function pedirCarga(controle: Controle): Promise<void> {
  * último quadro. Nunca há duas cargas ao mesmo tempo: `recarregar` durante uma carga agenda uma
  * única carga para depois dela, mesmo que seja chamado várias vezes.
  *
- * `assumirLocal` mostra a conversa em HUMANO, no topo, antes de o servidor responder; `desfazerAssumir`
- * a devolve. A mudança local sobrevive a uma carga que ainda traga a conversa aguardando e some quando
+ * `assumirLocal` mostra a conversa em HUMANO, no topo, antes de o servidor responder (pode haver várias
+ * ao mesmo tempo); `desfazerAssumir(id)` devolve só aquela. A mudança local sobrevive a uma carga que ainda traga a conversa aguardando e some quando
  * o servidor já a mostra em outra coluna.
  */
 export function useQuadro() {
-  const [estado, definir] = useState<Estado>({ quadro: null, erro: false, otimista: null })
+  const [estado, definir] = useState<Estado>({ quadro: null, erro: false, otimistas: [] })
   const emAndamento = useRef<Promise<void> | null>(null)
   const pendente = useRef(false)
 
@@ -86,17 +86,22 @@ export function useQuadro() {
   }, [])
 
   const assumirLocal = useCallback(
-    (conversaId: string) => definir((anterior) => ({ ...anterior, otimista: conversaId })),
+    (conversaId: string) =>
+      definir((anterior) => ({ ...anterior, otimistas: [...anterior.otimistas, conversaId] })),
     [],
   )
-  const desfazerAssumir = useCallback(() => definir((anterior) => ({ ...anterior, otimista: null })), [])
+  const desfazerAssumir = useCallback(
+    (conversaId: string) =>
+      definir((anterior) => ({ ...anterior, otimistas: anterior.otimistas.filter((id) => id !== conversaId) })),
+    [],
+  )
 
   const quadro = useMemo(
     () =>
-      estado.quadro !== null && estado.otimista !== null
-        ? moverParaHumano(estado.quadro, estado.otimista)
-        : estado.quadro,
-    [estado.quadro, estado.otimista],
+      estado.quadro === null
+        ? null
+        : estado.otimistas.reduce(moverParaHumano, estado.quadro),
+    [estado.quadro, estado.otimistas],
   )
 
   return { quadro, erro: estado.erro, recarregar, assumirLocal, desfazerAssumir }

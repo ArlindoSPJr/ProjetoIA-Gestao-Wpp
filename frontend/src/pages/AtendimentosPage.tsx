@@ -42,7 +42,11 @@ export function AtendimentosPage() {
     aplicar: assumirLocal,
     desfazer: desfazerAssumir,
     aposConflito: () => void recarregarQuadro(),
-    aoNaoEncontrada: fecharERecarregar,
+    // o POST pode voltar depois de o atendente abrir outra conversa: só fecha o painel se ainda é a dela
+    aoNaoEncontrada: (conversaId) => {
+      setSelecionadaId((atual) => (atual === conversaId ? null : atual))
+      void recarregarQuadro()
+    },
   })
   // todo evento recarrega o quadro; o painel só quando é do cliente da conversa aberta e não é o assumir
   // (assumir não muda chamado, pedido nem carrinho, e o painel já mostra HUMANO)

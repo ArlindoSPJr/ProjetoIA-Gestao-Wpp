@@ -145,9 +145,22 @@ describe('useQuadro', () => {
       const { result } = await montarComQuadro()
       act(() => result.current.assumirLocal('c1'))
 
-      act(() => result.current.desfazerAssumir())
+      act(() => result.current.desfazerAssumir('c1'))
 
       expect(result.current.quadro).toEqual(doServidor)
+    })
+
+    it('deveManterAsDuasConversasEmHumano_quandoSegundaAssumidaAntesDoServidorConfirmarAPrimeira', async () => {
+      const { result } = await montarComQuadro()
+
+      act(() => result.current.assumirLocal('c1'))
+      act(() => result.current.assumirLocal('c2'))
+      expect(result.current.quadro?.aguardandoHumano).toEqual([])
+      expect(result.current.quadro?.humano.map((c) => c.conversaId)).toEqual(['c2', 'c1', 'h1'])
+
+      act(() => result.current.desfazerAssumir('c2'))
+      expect(result.current.quadro?.aguardandoHumano.map((c) => c.conversaId)).toEqual(['c2'])
+      expect(result.current.quadro?.humano.map((c) => c.conversaId)).toEqual(['c1', 'h1'])
     })
 
     it('deveNaoMudarOQuadro_quandoAssumirLocalDeConversaForaDeAguardando', async () => {

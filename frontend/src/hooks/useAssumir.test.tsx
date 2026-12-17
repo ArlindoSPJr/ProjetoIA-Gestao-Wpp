@@ -57,7 +57,7 @@ describe('useAssumir', () => {
 
     await act(() => result.current.assumir())
 
-    expect(o.desfazer).toHaveBeenCalledTimes(1)
+    expect(o.desfazer).toHaveBeenCalledWith('conv-1')
     expect(o.aposConflito).toHaveBeenCalledTimes(1)
     expect(o.aoNaoEncontrada).not.toHaveBeenCalled()
     expect(result.current.aviso).toBe('Esta conversa não está aguardando atendente')
@@ -81,8 +81,8 @@ describe('useAssumir', () => {
 
     await act(() => result.current.assumir())
 
-    expect(o.desfazer).toHaveBeenCalledTimes(1)
-    expect(o.aoNaoEncontrada).toHaveBeenCalledTimes(1)
+    expect(o.desfazer).toHaveBeenCalledWith('conv-1')
+    expect(o.aoNaoEncontrada).toHaveBeenCalledWith('conv-1')
     expect(o.aposConflito).not.toHaveBeenCalled()
     expect(result.current.aviso).toBeNull()
   })
