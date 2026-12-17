@@ -1,9 +1,11 @@
 package app.gestaoIAWpp.carrinho;
 
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -48,8 +50,29 @@ interface CarrinhoRepository extends JpaRepository<Carrinho, UUID> {
     @Query("select c from Carrinho c where c.clienteId = :clienteId and c.status = :status")
     Optional<Carrinho> travarDoCliente(@Param("clienteId") UUID clienteId, @Param("status") StatusCarrinho status);
 
-    /** RN14: os carrinhos da empresa no status dado, travados até o fim da transação (ver {@link #travarDoCliente}). */
+    /** RN14: os carrinhos da empresa num dos status dados, travados até o fim da transação (ver {@link #travarDoCliente}). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select c from Carrinho c where c.empresaId = :empresaId and c.status = :status")
-    List<Carrinho> travarDaEmpresa(@Param("empresaId") UUID empresaId, @Param("status") StatusCarrinho status);
+    @Query("select c from Carrinho c where c.empresaId = :empresaId and c.status in :statuses")
+    List<Carrinho> travarDaEmpresa(@Param("empresaId") UUID empresaId,
+            @Param("statuses") Collection<StatusCarrinho> statuses);
+
+    /** RN14: apaga todos os carrinhos da empresa, de qualquer status; os itens saem pelo {@code ON DELETE CASCADE}. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("delete from Carrinho c where c.empresaId = :empresaId")
+    void apagarDaEmpresa(@Param("empresaId") UUID empresaId);
+
+    /**
+     * RN10: passa o carrinho de ABERTO a CONVERTIDO. O {@code UPDATE} condicional devolve 0 linhas se o carrinho não
+     * existe na empresa ou não está ABERTO. Limpa o contexto de persistência: leia de novo o que precisar depois.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(nativeQuery = true, value = """
+            UPDATE carrinho SET status = 'CONVERTIDO', atualizado_em = now()
+            WHERE id = :carrinhoId AND empresa_id = :empresaId AND status = 'ABERTO'
+            """)
+    int converter(@Param("empresaId") UUID empresaId, @Param("carrinhoId") UUID carrinhoId);
+
+    /** Leitura em lote: só os carrinhos da empresa, com os itens (uma consulta, sem N+1). */
+    @EntityGraph(attributePaths = "itens")
+    List<Carrinho> findByEmpresaIdAndIdIn(UUID empresaId, Collection<UUID> ids);
 }
