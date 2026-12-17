@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
@@ -172,7 +171,7 @@ public class ConversaService {
         ClienteResumo cliente = resumoDoCliente(dados.resumos(), conversa);
         List<Chamado> doChamados = dados.chamadosPorConversa().getOrDefault(conversa.getId(), List.of());
         return new ConversaNoQuadro(conversa.getId(), conversa.getEstado(), conversa.getClienteId(),
-                nomeExibido(cliente), cliente.telefone(), dados.ultimas().get(conversa.getId()),
+                cliente.nomeExibido(), cliente.telefone(), dados.ultimas().get(conversa.getId()),
                 pedidoDoChamadoMaisRecente(doChamados));
     }
 
@@ -187,12 +186,6 @@ public class ConversaService {
             throw new IllegalStateException("Cliente da conversa não encontrado: " + conversa.getClienteId());
         }
         return cliente;
-    }
-
-    /** RN03: nome, depois nome do perfil, depois telefone; texto em branco conta como ausente. */
-    private static String nomeExibido(ClienteResumo cliente) {
-        return Stream.of(cliente.nome(), cliente.nomePerfil()).filter(texto -> texto != null && !texto.isBlank())
-                .findFirst().orElse(cliente.telefone());
     }
 
     /** RN05: o pedido é o do chamado mais recente (o primeiro da lista), aberto ou atendido; sem chamado, nulo. */

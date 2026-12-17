@@ -3,10 +3,12 @@ package app.gestaoIAWpp.carrinho;
 import app.gestaoIAWpp.produto.ProdutoService;
 import app.gestaoIAWpp.produto.VarianteResumo;
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -86,22 +88,50 @@ public class CarrinhoService {
     }
 
     /**
-     * RN14: devolve ao estoque os itens dos carrinhos ABERTO da empresa e apaga esses carrinhos (os
-     * itens vão junto pelo ON DELETE CASCADE). Os carrinhos são travados antes de ler os itens: um
-     * {@code adicionar} em andamento termina antes, e o reset devolve a quantidade já somada. As
-     * devoluções são lidas antes do primeiro UPDATE, que destaca as entidades e impediria carregar os
-     * itens ainda não lidos.
+     * RN10: passa o carrinho do pedido de ABERTO a CONVERTIDO, na transação de quem finaliza o pedido. Carrinho que
+     * não está ABERTO na empresa (ou não existe) é estado inconsistente: falha técnica, que desfaz o finalizar.
+     */
+    @Transactional
+    public void converter(UUID empresaId, UUID carrinhoId) {
+        if (carrinhos.converter(empresaId, carrinhoId) == 0) {
+            throw new IllegalStateException("Carrinho " + carrinhoId + " não está ABERTO na empresa " + empresaId + ".");
+        }
+    }
+
+    /**
+     * Resumos em lote por id de carrinho, de qualquer status, só da empresa informada (id de outra empresa ou
+     * inexistente fica fora do mapa). Lê os carrinhos com os itens e as variantes numa consulta cada, com o preço
+     * atual (RN08).
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, CarrinhoResumo> resumos(UUID empresaId, Collection<UUID> carrinhoIds) {
+        List<Carrinho> doLote = carrinhos.findByEmpresaIdAndIdIn(empresaId, carrinhoIds);
+        List<UUID> varianteIds = doLote.stream()
+                .flatMap(c -> c.getItens().stream())
+                .map(ItemCarrinho::getVarianteId)
+                .distinct()
+                .toList();
+        Map<UUID, VarianteResumo> variantes = produtos.resumirVariantes(varianteIds);
+        return doLote.stream().collect(Collectors.toMap(Carrinho::getId, c -> resumir(c, variantes)));
+    }
+
+    /**
+     * RN14: devolve ao estoque os itens dos carrinhos ABERTO e CONVERTIDO da empresa (o estoque de um pedido não
+     * cancelado fica preso no carrinho convertido) e apaga todos os carrinhos dela, inclusive os ABANDONADO (os itens
+     * vão junto pelo ON DELETE CASCADE). Os carrinhos são travados antes de ler os itens: um {@code adicionar} em
+     * andamento termina antes, e o reset devolve a quantidade já somada. As devoluções são lidas antes do primeiro
+     * UPDATE, que destaca as entidades e impediria carregar os itens ainda não lidos.
      */
     @Transactional
     public void reiniciarDemo(UUID empresaId) {
-        List<Carrinho> abertos = carrinhos.travarDaEmpresa(empresaId, StatusCarrinho.ABERTO);
-        List<Devolucao> devolucoes = abertos.stream()
+        List<Carrinho> comEstoque = carrinhos.travarDaEmpresa(empresaId,
+                List.of(StatusCarrinho.ABERTO, StatusCarrinho.CONVERTIDO));
+        List<Devolucao> devolucoes = comEstoque.stream()
                 .flatMap(c -> c.getItens().stream())
                 .map(i -> new Devolucao(i.getVarianteId(), i.getQuantidade()))
                 .toList();
-        List<UUID> ids = abertos.stream().map(Carrinho::getId).toList();
         devolucoes.forEach(d -> produtos.devolverEstoque(d.varianteId(), d.quantidade()));
-        carrinhos.deleteAllByIdInBatch(ids);
+        carrinhos.apagarDaEmpresa(empresaId);
     }
 
     /** O carrinho ABERTO do cliente, só se for da empresa informada. */
@@ -129,16 +159,19 @@ public class CarrinhoService {
     }
 
     private CarrinhoResumo resumoDoAberto(UUID empresaId, UUID clienteId) {
-        return carrinhoAberto(empresaId, clienteId).map(this::resumir).orElse(VAZIO);
+        return carrinhoAberto(empresaId, clienteId).map(this::resumirComVariantes).orElse(VAZIO);
     }
 
     /**
      * RN08: preço atual da variante, lido agora no {@code produto}; o item não guarda preço. RN09: item
      * cuja variante não volta do resumo é estado inconsistente.
      */
-    private CarrinhoResumo resumir(Carrinho carrinho) {
+    private CarrinhoResumo resumirComVariantes(Carrinho carrinho) {
         List<UUID> ids = carrinho.getItens().stream().map(ItemCarrinho::getVarianteId).toList();
-        Map<UUID, VarianteResumo> variantes = produtos.resumirVariantes(ids);
+        return resumir(carrinho, produtos.resumirVariantes(ids));
+    }
+
+    private static CarrinhoResumo resumir(Carrinho carrinho, Map<UUID, VarianteResumo> variantes) {
         List<ItemCarrinhoResumo> itens = carrinho.getItens().stream()
                 .map(i -> {
                     VarianteResumo v = variantes.get(i.getVarianteId());

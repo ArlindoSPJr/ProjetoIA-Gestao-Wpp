@@ -8,16 +8,20 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /**
- * Pedido por id para o painel (RN04b, RN12, RN13). A empresa vem de {@link EmpresaAtual}, nunca do cliente HTTP;
- * pedido de outra empresa responde igual ao inexistente, sem revelar que existe.
+ * Lista e detalhe de pedidos para o painel (RN04b, RN12, RN13; aba Pedidos RN01-RN03). A empresa vem de
+ * {@link EmpresaAtual}, nunca do cliente HTTP; pedido de outra empresa responde igual ao inexistente, sem revelar
+ * que existe.
  */
 @RestController
 @RequestMapping("/api/pedidos")
 class PedidoController {
+
+    private static final String MENSAGEM_PAGINA_INVALIDA = "Página inválida.";
 
     private final PedidoService pedidos;
     private final EmpresaAtual empresaAtual;
@@ -27,16 +31,35 @@ class PedidoController {
         this.empresaAtual = empresaAtual;
     }
 
-    @GetMapping("/{id}")
-    ResponseEntity<?> resumo(@PathVariable UUID id) {
-        return pedidos.resumo(empresaAtual.id(), id)
-                .<ResponseEntity<?>>map(ResponseEntity::ok)
-                .orElseGet(() -> ResponseEntity.status(404).body(Map.of("erro", "Pedido não encontrado.")));
+    /** RN01: {@code status} ausente ou vazio traz todos; {@code status} inválido ou {@code pagina} negativa ou não numérica é 400. */
+    @GetMapping
+    ResponseEntity<?> listar(@RequestParam(required = false) StatusPedido status,
+            @RequestParam(defaultValue = "0") int pagina) {
+        if (pagina < 0) {
+            return erro(400, MENSAGEM_PAGINA_INVALIDA);
+        }
+        return ResponseEntity.ok(pedidos.listar(empresaAtual.id(), status, pagina));
     }
 
-    /** Mensagem fixa: não devolve o valor que o cliente mandou. */
+    @GetMapping("/{id}")
+    ResponseEntity<?> detalhe(@PathVariable UUID id) {
+        return pedidos.detalhe(empresaAtual.id(), id)
+                .<ResponseEntity<?>>map(ResponseEntity::ok)
+                .orElseGet(() -> erro(404, "Pedido não encontrado."));
+    }
+
+    /** Mensagem fixa por parâmetro: não devolve o valor que o cliente mandou. */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    ResponseEntity<Map<String, String>> idMalformado() {
-        return ResponseEntity.badRequest().body(Map.of("erro", "Id inválido."));
+    ResponseEntity<Map<String, String>> parametroMalformado(MethodArgumentTypeMismatchException e) {
+        String mensagem = switch (e.getName()) {
+            case "status" -> "Status inválido.";
+            case "pagina" -> MENSAGEM_PAGINA_INVALIDA;
+            default -> "Id inválido.";
+        };
+        return erro(400, mensagem);
+    }
+
+    private static ResponseEntity<Map<String, String>> erro(int status, String mensagem) {
+        return ResponseEntity.status(status).body(Map.of("erro", mensagem));
     }
 }

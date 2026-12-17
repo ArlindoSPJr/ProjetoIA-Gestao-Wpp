@@ -185,6 +185,53 @@ class CarrinhoServiceIT {
 	}
 
 	@Test
+	@DisplayName("T24 reset devolve o estoque do ABERTO e do CONVERTIDO e apaga também o ABANDONADO")
+	void deveDevolverEstoqueDeAbertoEConvertidoEApagarTodos_quandoReiniciaDemoComTresStatus() {
+		UUID empresa = lojaDemo();
+		Map<UUID, Integer> doSeed = estoques();
+		UUID pretaM = camisaBasica(12);
+		UUID brancaM = camisaBasica(8);
+		UUID ana = novoCliente(empresa);
+		UUID bia = novoCliente(empresa);
+		UUID cris = novoCliente(empresa);
+		service.adicionar(empresa, ana, pretaM, 2);
+		service.adicionar(empresa, bia, brancaM, 3);
+		service.adicionar(empresa, cris, pretaM, 1);
+		service.converter(empresa, service.idDoAberto(empresa, bia).orElseThrow());
+		// ABANDONADO: o estoque dele já voltou ao cancelar, então o reset não pode devolver de novo.
+		jdbc.update("UPDATE carrinho SET status = 'ABANDONADO' WHERE cliente_id = ?", cris);
+		jdbc.update("UPDATE variante SET quantidade_estoque = quantidade_estoque + 1 WHERE id = ?", pretaM);
+
+		service.reiniciarDemo(empresa);
+
+		assertThat(estoques()).isEqualTo(doSeed);
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM carrinho WHERE empresa_id = ?", Integer.class, empresa))
+				.isZero();
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM item_carrinho", Integer.class)).isZero();
+	}
+
+	@Test
+	@DisplayName("T21 converter muda só o ABERTO da empresa, e o próximo item cria um carrinho ABERTO novo")
+	void deveConverterSoOAbertoDaEmpresa_quandoConverte() {
+		UUID empresa = lojaDemo();
+		UUID cliente = novoCliente(empresa);
+		UUID pretaM = camisaBasica(12);
+		service.adicionar(empresa, cliente, pretaM, 2);
+		UUID aberto = service.idDoAberto(empresa, cliente).orElseThrow();
+
+		assertThatThrownBy(() -> service.converter(UUID.randomUUID(), aberto)).isInstanceOf(IllegalStateException.class);
+		service.converter(empresa, aberto);
+		assertThatThrownBy(() -> service.converter(empresa, aberto)).isInstanceOf(IllegalStateException.class);
+		service.adicionar(empresa, cliente, pretaM, 1);
+
+		assertThat(jdbc.queryForObject("SELECT status FROM carrinho WHERE id = ?", String.class, aberto))
+				.isEqualTo("CONVERTIDO");
+		assertThat(service.idDoAberto(empresa, cliente)).isPresent().get().isNotEqualTo(aberto);
+		assertThat(service.resumos(empresa, List.of(aberto)).get(aberto).itens()).singleElement()
+				.satisfies(i -> assertThat(i.quantidade()).isEqualTo(2));
+	}
+
+	@Test
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	@DisplayName("T21 RN14 reset espera o adicionar em andamento no mesmo carrinho e devolve tudo")
 	void deveDevolverTodoEstoque_quandoResetConcorreComAdicionar() throws Exception {

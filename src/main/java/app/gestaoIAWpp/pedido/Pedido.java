@@ -7,6 +7,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -48,6 +49,13 @@ class Pedido {
     @Column(name = "criado_em", insertable = false, updatable = false)
     private OffsetDateTime criadoEm;
 
+    /** Frete e total gravados na validação (D02); nulos até lá. Só o {@code UPDATE} da validação os escreve. */
+    @Column(insertable = false, updatable = false)
+    private BigDecimal frete;
+
+    @Column(name = "valor_total", insertable = false, updatable = false)
+    private BigDecimal valorTotal;
+
     protected Pedido() {
     }
 
@@ -68,6 +76,26 @@ class Pedido {
 
     StatusPedido getStatus() {
         return status;
+    }
+
+    UUID getClienteId() {
+        return clienteId;
+    }
+
+    UUID getCarrinhoId() {
+        return carrinhoId;
+    }
+
+    OffsetDateTime getCriadoEm() {
+        return criadoEm;
+    }
+
+    BigDecimal getFrete() {
+        return frete;
+    }
+
+    BigDecimal getValorTotal() {
+        return valorTotal;
     }
 
     UUID getFormaEntregaId() {
