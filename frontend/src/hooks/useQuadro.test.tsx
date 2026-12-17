@@ -61,56 +61,124 @@ describe('useQuadro', () => {
     expect(result.current.quadro).toBeNull()
   })
 
-  it('deveIgnorarRespostaAntiga_quandoDuasRecargasSeCruzam', async () => {
-    const antigo = quadro({ bot: [conversa({ conversaId: 'antiga', clienteId: 'a' })] })
-    const novo = quadro({ bot: [conversa({ conversaId: 'nova', clienteId: 'n' })] })
-    const liberar: Array<() => void> = []
-    const respostas = [antigo, novo]
-    let chamada = 0
-    fakeFetch({
-      'GET /api/conversas': () => {
-        const corpo = respostas[chamada]
-        const ordem = chamada
-        chamada += 1
-        // a primeira chamada (a do mount) só resolve depois da segunda
-        return ordem === 0
-          ? new Promise((resolver) => liberar.push(() => resolver({ corpo })))
-          : { corpo }
-      },
+  it('deveFazerSoUmaCargaDepois_quandoVariosPedidosChegamDuranteUmaCarga', async () => {
+    let liberar: () => void = () => {}
+    const { chamadas } = fakeFetch({
+      'GET /api/conversas': () =>
+        chamadas.length === 1
+          ? new Promise<Rota>((resolver) => {
+              liberar = () => resolver({ corpo: quadro() })
+            })
+          : { corpo: quadro() },
     })
     const { result } = renderHook(() => useQuadro())
+    expect(chamadas).toHaveLength(1)
 
-    await act(() => result.current.recarregar())
-    expect(result.current.quadro?.bot[0].conversaId).toBe('nova')
+    let ultimo: Promise<void> = Promise.resolve()
+    act(() => {
+      void result.current.recarregar()
+      void result.current.recarregar()
+      ultimo = result.current.recarregar()
+    })
+    expect(chamadas).toHaveLength(1)
     await act(async () => {
-      liberar[0]()
+      liberar()
+      await ultimo
+    })
+
+    expect(chamadas).toEqual(['/api/conversas', '/api/conversas'])
+  })
+
+  it('deveMostrarOQuadroDaCargaPendente_quandoAPrimeiraCargaTrazDadoAntigo', async () => {
+    const antigo = quadro({ bot: [conversa({ conversaId: 'antiga', clienteId: 'a' })] })
+    const novo = quadro({ bot: [conversa({ conversaId: 'nova', clienteId: 'n' })] })
+    let liberar: () => void = () => {}
+    const { chamadas } = fakeFetch({
+      'GET /api/conversas': () =>
+        chamadas.length === 1
+          ? new Promise<Rota>((resolver) => {
+              liberar = () => resolver({ corpo: antigo })
+            })
+          : { corpo: novo },
+    })
+    const { result } = renderHook(() => useQuadro())
+    let pendente: Promise<void> = Promise.resolve()
+    act(() => {
+      pendente = result.current.recarregar()
+    })
+
+    await act(async () => {
+      liberar()
+      await pendente
     })
 
     expect(result.current.quadro?.bot[0].conversaId).toBe('nova')
   })
 
-  it('deveIgnorarFalhaAntiga_quandoRecargaNovaJaChegou', async () => {
-    const novo = quadro({ bot: [conversa({ conversaId: 'nova', clienteId: 'n' })] })
-    const rejeitar: Array<() => void> = []
-    let chamada = 0
-    fakeFetch({
-      'GET /api/conversas': () => {
-        const ordem = chamada
-        chamada += 1
-        // a primeira chamada (a do mount) só falha depois que a segunda deu certo
-        return ordem === 0
-          ? new Promise<Rota>((_, falha) => rejeitar.push(() => falha(new Error('rede fora'))))
-          : { corpo: novo }
-      },
-    })
-    const { result } = renderHook(() => useQuadro())
+  describe('assumirLocal', () => {
+    const c1 = conversa({ conversaId: 'c1', clienteId: 'cli-1' })
+    const c2 = conversa({ conversaId: 'c2', clienteId: 'cli-2' })
+    const h1 = conversa({ conversaId: 'h1', clienteId: 'cli-h', estado: 'HUMANO' })
+    const doServidor = quadro({ aguardandoHumano: [c1, c2], humano: [h1] })
 
-    await act(() => result.current.recarregar())
-    await act(async () => {
-      rejeitar[0]()
+    async function montarComQuadro(respostas: Array<ReturnType<typeof quadro>> = [doServidor]) {
+      let chamada = 0
+      fakeFetch({
+        'GET /api/conversas': () => ({ corpo: respostas[Math.min(chamada++, respostas.length - 1)] }),
+      })
+      const hook = renderHook(() => useQuadro())
+      await waitFor(() => expect(hook.result.current.quadro).not.toBeNull())
+      return hook
+    }
+
+    it('deveMoverCardParaOTopoDeHumano_quandoAssumirLocal', async () => {
+      const { result } = await montarComQuadro()
+
+      act(() => result.current.assumirLocal('c1'))
+
+      expect(result.current.quadro?.aguardandoHumano).toEqual([c2])
+      expect(result.current.quadro?.humano).toEqual([{ ...c1, estado: 'HUMANO' }, h1])
+      expect(result.current.quadro?.bot).toEqual([])
     })
 
-    expect(result.current.erro).toBe(false)
-    expect(result.current.quadro?.bot[0].conversaId).toBe('nova')
+    it('deveVoltarOCardParaAColunaOriginal_quandoDesfazerAssumir', async () => {
+      const { result } = await montarComQuadro()
+      act(() => result.current.assumirLocal('c1'))
+
+      act(() => result.current.desfazerAssumir())
+
+      expect(result.current.quadro).toEqual(doServidor)
+    })
+
+    it('deveNaoMudarOQuadro_quandoAssumirLocalDeConversaForaDeAguardando', async () => {
+      const { result } = await montarComQuadro()
+
+      act(() => result.current.assumirLocal('h1'))
+
+      expect(result.current.quadro).toEqual(doServidor)
+    })
+
+    it('deveManterOCardEmHumano_quandoCargaAntigaAindaTrazAConversaAguardando', async () => {
+      const { result } = await montarComQuadro()
+      act(() => result.current.assumirLocal('c1'))
+
+      await act(() => result.current.recarregar())
+
+      expect(result.current.quadro?.humano.map((c) => c.conversaId)).toEqual(['c1', 'h1'])
+      expect(result.current.quadro?.aguardandoHumano.map((c) => c.conversaId)).toEqual(['c2'])
+    })
+
+    it('deveUsarOQuadroDoServidor_quandoCargaJaTrazAConversaEmHumano', async () => {
+      const assumido = quadro({ aguardandoHumano: [c2], humano: [{ ...c1, estado: 'HUMANO' }, h1] })
+      const { result } = await montarComQuadro([doServidor, assumido, doServidor])
+      act(() => result.current.assumirLocal('c1'))
+
+      await act(() => result.current.recarregar())
+      expect(result.current.quadro).toEqual(assumido)
+
+      // a mudança local foi solta: se a conversa voltar a aguardar no servidor, o quadro mostra isso
+      await act(() => result.current.recarregar())
+      expect(result.current.quadro).toEqual(doServidor)
+    })
   })
 })

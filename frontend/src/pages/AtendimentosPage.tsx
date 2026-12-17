@@ -10,6 +10,7 @@ import { useAgora } from '../hooks/useAgora'
 import { useAssumir } from '../hooks/useAssumir'
 import { useDetalhe } from '../hooks/useDetalhe'
 import { useEventosPainel } from '../hooks/useEventosPainel'
+import type { EventoPainel } from '../hooks/useEventosPainel'
 import { useQuadro } from '../hooks/useQuadro'
 import styles from './AtendimentosPage.module.css'
 
@@ -22,7 +23,7 @@ function encontrarCartao(quadro: QuadroResposta | null, conversaId: string | nul
 }
 
 export function AtendimentosPage() {
-  const { quadro, erro: erroQuadro, recarregar: recarregarQuadro } = useQuadro()
+  const { quadro, erro: erroQuadro, recarregar: recarregarQuadro, assumirLocal, desfazerAssumir } = useQuadro()
   const agora = useAgora()
   const [selecionadaId, setSelecionadaId] = useState<string | null>(null)
   // a conversa sumiu (404): fecha o painel e o quadro mostra o que existe agora
@@ -36,16 +37,27 @@ export function AtendimentosPage() {
     setSelecionadaId(null)
   }
   const { chamado, complemento, recarregar: recarregarDetalhe } = useDetalhe(cartao, fecharERecarregar)
-  const recarregarTudo = () => {
+  const { assumir, aviso } = useAssumir({
+    conversaId: selecionadaId,
+    aplicar: assumirLocal,
+    desfazer: desfazerAssumir,
+    aposConflito: () => void recarregarQuadro(),
+    aoNaoEncontrada: fecharERecarregar,
+  })
+  // todo evento recarrega o quadro; o painel só quando é do cliente da conversa aberta e não é o assumir
+  // (assumir não muda chamado, pedido nem carrinho, e o painel já mostra HUMANO)
+  const aoEvento = ({ tipo, clienteId }: EventoPainel) => {
+    void recarregarQuadro()
+    if (cartao !== null && clienteId === cartao.clienteId && tipo !== 'CONVERSA_ASSUMIDA') {
+      void recarregarDetalhe()
+    }
+  }
+  // eventos perdidos na queda só voltam pela recarga: quadro e painel aberto
+  const aoReconectar = () => {
     void recarregarQuadro()
     void recarregarDetalhe()
   }
-  const { assumir, aviso } = useAssumir({
-    conversaId: selecionadaId,
-    aposAssumir: recarregarTudo,
-    aoNaoEncontrada: fecharERecarregar,
-  })
-  useEventosPainel({ aoEvento: recarregarTudo, aoReconectar: recarregarTudo })
+  useEventosPainel({ aoEvento, aoReconectar })
   // coluna que ainda não carregou não está "vazia": sem texto até o primeiro quadro chegar
   const vazio = (texto: string) => (quadro ? texto : '')
 

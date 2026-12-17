@@ -302,9 +302,10 @@ describe('AtendimentosPage com painel lateral', () => {
     expect(await within(await screen.findByRole('complementary', { name: NOME_PAINEL })).findByText('Carrinho vazio')).toBeInTheDocument()
   })
 
-  it('deveAssumirERecarregarQuadroEDetalhe_quandoClicaEmAssumir', async () => {
-    instalarEventSourceFalso()
+  it('deveMostrarCardEmHumanoAntesDoPostESoRecarregarOQuadroPeloSse_quandoClicaEmAssumir', async () => {
+    const FonteFalsa = instalarEventSourceFalso()
     let assumida = false
+    let liberarPost: () => void = () => {}
     const { chamadas } = fakeFetch(
       rotasComDetalhe({
         'GET /api/conversas': () => ({
@@ -312,44 +313,64 @@ describe('AtendimentosPage com painel lateral', () => {
             aguardandoHumano: assumida
               ? []
               : [conversa({ conversaId: 'c1', clienteId: 'cli-1', nome: 'Mariana Souza', pedidoId: 'ped-1' })],
-            humano: assumida
-              ? [
-                  conversa({
-                    conversaId: 'c1',
-                    clienteId: 'cli-1',
-                    nome: 'Mariana Souza',
-                    pedidoId: 'ped-1',
-                    estado: 'HUMANO',
-                  }),
-                ]
-              : [],
+            humano: [
+              ...(assumida
+                ? [
+                    conversa({
+                      conversaId: 'c1',
+                      clienteId: 'cli-1',
+                      nome: 'Mariana Souza',
+                      pedidoId: 'ped-1',
+                      estado: 'HUMANO',
+                    }),
+                  ]
+                : []),
+              conversa({ conversaId: 'c2', clienteId: 'cli-2', nome: 'Carlos Lima', estado: 'HUMANO' }),
+            ],
           }),
         }),
-        'POST /api/conversas/c1/assumir': () => {
-          assumida = true
-          return { status: 204 }
-        },
+        'POST /api/conversas/c1/assumir': () =>
+          new Promise<Rota>((resolver) => {
+            liberarPost = () => {
+              assumida = true
+              resolver({ status: 204 })
+            }
+          }),
       }),
     )
     render(<AtendimentosPage />)
     await userEvent.click(await screen.findByRole('button', { name: /Mariana Souza/ }))
-    const botao = await within(await screen.findByRole('complementary', { name: NOME_PAINEL })).findByRole('button', {
-      name: 'Assumir atendimento',
-    })
+    await within(painelAberto()).findByText('Pedido #42')
 
-    await userEvent.click(botao)
+    await userEvent.click(within(painelAberto()).getByRole('button', { name: 'Assumir atendimento' }))
 
-    await waitFor(() =>
-      expect(
-        within(painelAberto()).queryByRole('button', { name: 'Assumir atendimento' }),
-      ).not.toBeInTheDocument(),
-    )
+    // antes do 204: o card já está no topo de HUMANO e o painel mostra HUMANO
+    const humano = screen.getByRole('region', { name: 'HUMANO' })
+    expect(within(humano).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      expect.stringContaining('Mariana Souza'),
+      expect.stringContaining('Carlos Lima'),
+    ])
+    expect(within(screen.getByRole('region', { name: 'AGUARDANDO_HUMANO' })).queryByText('Mariana Souza')).not.toBeInTheDocument()
     expect(within(painelAberto()).getByText('HUMANO')).toBeInTheDocument()
-    expect(contar(chamadas, '/api/conversas')).toBe(2)
-    expect(contar(chamadas, '/api/conversas/c1')).toBe(2)
+    expect(within(painelAberto()).queryByRole('button', { name: 'Assumir atendimento' })).not.toBeInTheDocument()
+    // depois do 204: nenhuma requisição por causa dele
+    const antes = chamadas.length
+    await act(async () => {
+      liberarPost()
+    })
+    expect(chamadas).toHaveLength(antes)
+    expect(contar(chamadas, '/api/conversas')).toBe(1)
+    // o SSE da própria conversa recarrega só o quadro: o painel não busca nada
+    act(() =>
+      FonteFalsa.instancias[0].emitir('CONVERSA_ASSUMIDA', { tipo: 'CONVERSA_ASSUMIDA', clienteId: 'cli-1' }),
+    )
+    await waitFor(() => expect(contar(chamadas, '/api/conversas')).toBe(2))
+    expect(contar(chamadas, '/api/conversas/c1')).toBe(1)
+    expect(contar(chamadas, '/api/pedidos/ped-1')).toBe(1)
+    expect(within(painelAberto()).getByText('HUMANO')).toBeInTheDocument()
   })
 
-  it('deveMostrarMensagemDoErroERecarregar_quandoAssumirRetorna409', async () => {
+  it('deveDesfazerMostrarMensagemDoErroERecarregarSoOQuadro_quandoAssumirRetorna409', async () => {
     instalarEventSourceFalso()
     const { chamadas } = fakeFetch(
       rotasComDetalhe({
@@ -362,15 +383,19 @@ describe('AtendimentosPage com painel lateral', () => {
     render(<AtendimentosPage />)
     await userEvent.click(await screen.findByRole('button', { name: /Mariana Souza/ }))
     const painel = within(await screen.findByRole('complementary', { name: NOME_PAINEL }))
+    await painel.findByText('Pedido #42')
 
     await userEvent.click(await painel.findByRole('button', { name: 'Assumir atendimento' }))
 
     expect(await painel.findByText('Esta conversa não está aguardando atendente')).toBeInTheDocument()
     await waitFor(() => expect(contar(chamadas, '/api/conversas')).toBe(2))
-    await waitFor(() => expect(contar(chamadas, '/api/conversas/c1')).toBe(2))
+    // desfeito: o card voltou para a coluna de espera e o painel mostra o Assumir de novo
+    expect(within(screen.getByRole('region', { name: 'AGUARDANDO_HUMANO' })).getByText('Mariana Souza')).toBeInTheDocument()
+    expect(painel.getByRole('button', { name: 'Assumir atendimento' })).toBeInTheDocument()
+    expect(contar(chamadas, '/api/conversas/c1')).toBe(1)
   })
 
-  it('deveFecharPainelERecarregarQuadro_quandoAssumirRetorna404', async () => {
+  it('deveDesfazerFecharPainelERecarregarQuadro_quandoAssumirRetorna404', async () => {
     instalarEventSourceFalso()
     const { chamadas } = fakeFetch(
       rotasComDetalhe({
@@ -387,6 +412,26 @@ describe('AtendimentosPage com painel lateral', () => {
       expect(within(painelAberto()).getByText('Selecione um atendimento para ver os detalhes')).toBeInTheDocument(),
     )
     await waitFor(() => expect(contar(chamadas, '/api/conversas')).toBe(2))
+    expect(within(screen.getByRole('region', { name: 'AGUARDANDO_HUMANO' })).getByText('Mariana Souza')).toBeInTheDocument()
+  })
+
+  it('deveDesfazerEMostrarMensagemGenericaSemRecarregar_quandoAssumirFalhaPorRede', async () => {
+    instalarEventSourceFalso()
+    const { chamadas } = fakeFetch(
+      rotasComDetalhe({ 'POST /api/conversas/c1/assumir': { erro: new Error('rede fora') } }),
+    )
+    render(<AtendimentosPage />)
+    await userEvent.click(await screen.findByRole('button', { name: /Mariana Souza/ }))
+    const painel = within(await screen.findByRole('complementary', { name: NOME_PAINEL }))
+    await painel.findByText('Pedido #42')
+    const antes = chamadas.length
+
+    await userEvent.click(await painel.findByRole('button', { name: 'Assumir atendimento' }))
+
+    expect(await painel.findByText(TEXTO_ERRO)).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'AGUARDANDO_HUMANO' })).getByText('Mariana Souza')).toBeInTheDocument()
+    expect(painel.getByRole('button', { name: 'Assumir atendimento' })).toBeInTheDocument()
+    expect(chamadas.slice(antes)).toEqual(['/api/conversas/c1/assumir'])
   })
 
   it('deveMostrarMensagemDeErro_quandoPedidoDoDetalheRetorna500', async () => {
@@ -407,18 +452,43 @@ describe('AtendimentosPage com painel lateral', () => {
     expect(await within(painelAberto()).findByText('Pedido finalizado')).toBeInTheDocument()
   })
 
-  it('deveRecarregarQuadroEDetalheAberto_quandoEventoSse', async () => {
+  async function abrirMariana() {
     const FonteFalsa = instalarEventSourceFalso()
     const { chamadas } = fakeFetch(rotasComDetalhe())
     render(<AtendimentosPage />)
     await userEvent.click(await screen.findByRole('button', { name: /Mariana Souza/ }))
     await within(await screen.findByRole('complementary', { name: NOME_PAINEL })).findByText('Pedido #42')
+    return { fonte: FonteFalsa.instancias[0], chamadas }
+  }
 
-    act(() => FonteFalsa.instancias[0].emitir('NOVA_MENSAGEM'))
+  it('deveRecarregarQuadroEPainel_quandoNovaMensagemDoClienteDaConversaAberta', async () => {
+    const { fonte, chamadas } = await abrirMariana()
+
+    act(() => fonte.emitir('NOVA_MENSAGEM', { tipo: 'NOVA_MENSAGEM', clienteId: 'cli-1' }))
 
     await waitFor(() => expect(contar(chamadas, '/api/conversas')).toBe(2))
     await waitFor(() => expect(contar(chamadas, '/api/conversas/c1')).toBe(2))
     await waitFor(() => expect(contar(chamadas, '/api/pedidos/ped-1')).toBe(2))
+  })
+
+  it('deveRecarregarSoOQuadro_quandoEventoDeOutroCliente', async () => {
+    const { fonte, chamadas } = await abrirMariana()
+
+    act(() => fonte.emitir('NOVA_MENSAGEM', { tipo: 'NOVA_MENSAGEM', clienteId: 'cli-2' }))
+
+    await waitFor(() => expect(contar(chamadas, '/api/conversas')).toBe(2))
+    expect(contar(chamadas, '/api/conversas/c1')).toBe(1)
+    expect(contar(chamadas, '/api/pedidos/ped-1')).toBe(1)
+  })
+
+  it('deveRecarregarSoOQuadro_quandoConversaAssumidaDoClienteDaConversaAberta', async () => {
+    const { fonte, chamadas } = await abrirMariana()
+
+    act(() => fonte.emitir('CONVERSA_ASSUMIDA', { tipo: 'CONVERSA_ASSUMIDA', clienteId: 'cli-1' }))
+
+    await waitFor(() => expect(contar(chamadas, '/api/conversas')).toBe(2))
+    expect(contar(chamadas, '/api/conversas/c1')).toBe(1)
+    expect(contar(chamadas, '/api/pedidos/ped-1')).toBe(1)
   })
 
   it('deveRecarregarQuadroEDetalheAberto_quandoConexaoReabre', async () => {

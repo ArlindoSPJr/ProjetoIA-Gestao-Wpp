@@ -7,104 +7,20 @@ import { useAssumir } from './useAssumir'
 
 const ROTA = 'POST /api/conversas/conv-1/assumir'
 
+function opcoes(sobrescritas: Partial<Parameters<typeof useAssumir>[0]> = {}) {
+  return {
+    conversaId: 'conv-1' as string | null,
+    aplicar: vi.fn(),
+    desfazer: vi.fn(),
+    aposConflito: vi.fn(),
+    aoNaoEncontrada: vi.fn(),
+    ...sobrescritas,
+  }
+}
+
 describe('useAssumir', () => {
-  it('deveChamarAposAssumir_quandoPostRetorna204', async () => {
-    const aposAssumir = vi.fn()
-    const aoNaoEncontrada = vi.fn()
-    const { chamadas } = fakeFetch({ [ROTA]: { status: 204 } })
-    const { result } = renderHook(() => useAssumir({ conversaId: 'conv-1', aposAssumir, aoNaoEncontrada }))
-
-    await act(() => result.current.assumir())
-
-    expect(chamadas).toEqual(['/api/conversas/conv-1/assumir'])
-    expect(aposAssumir).toHaveBeenCalledTimes(1)
-    expect(aoNaoEncontrada).not.toHaveBeenCalled()
-    expect(result.current.aviso).toBeNull()
-  })
-
-  it('deveMostrarErroDoCorpoEChamarAposAssumir_quandoPostRetorna409', async () => {
-    const aposAssumir = vi.fn()
-    const aoNaoEncontrada = vi.fn()
-    fakeFetch({
-      [ROTA]: { status: 409, corpo: { erro: 'Esta conversa não está aguardando atendente' } },
-    })
-    const { result } = renderHook(() => useAssumir({ conversaId: 'conv-1', aposAssumir, aoNaoEncontrada }))
-
-    await act(() => result.current.assumir())
-
-    expect(result.current.aviso).toBe('Esta conversa não está aguardando atendente')
-    expect(aposAssumir).toHaveBeenCalledTimes(1)
-    expect(aoNaoEncontrada).not.toHaveBeenCalled()
-  })
-
-  it('deveMostrarMensagemGenerica_quandoPostRetorna409SemCorpo', async () => {
-    const aposAssumir = vi.fn()
-    fakeFetch({ [ROTA]: { status: 409 } })
-    const { result } = renderHook(() =>
-      useAssumir({ conversaId: 'conv-1', aposAssumir, aoNaoEncontrada: vi.fn() }),
-    )
-
-    await act(() => result.current.assumir())
-
-    expect(result.current.aviso).toBe(MENSAGEM_FALHA_CARGA)
-    expect(aposAssumir).toHaveBeenCalledTimes(1)
-  })
-
-  it('deveChamarAoNaoEncontrada_quandoPostRetorna404', async () => {
-    const aposAssumir = vi.fn()
-    const aoNaoEncontrada = vi.fn()
-    fakeFetch({ [ROTA]: { status: 404, corpo: { erro: 'Conversa não encontrada' } } })
-    const { result } = renderHook(() => useAssumir({ conversaId: 'conv-1', aposAssumir, aoNaoEncontrada }))
-
-    await act(() => result.current.assumir())
-
-    expect(aoNaoEncontrada).toHaveBeenCalledTimes(1)
-    expect(aposAssumir).not.toHaveBeenCalled()
-    expect(result.current.aviso).toBeNull()
-  })
-
-  it('deveMostrarMensagemGenerica_quandoPostFalhaComOutroErro', async () => {
-    const aposAssumir = vi.fn()
-    const aoNaoEncontrada = vi.fn()
-    fakeFetch({ [ROTA]: { status: 500 } })
-    const { result } = renderHook(() => useAssumir({ conversaId: 'conv-1', aposAssumir, aoNaoEncontrada }))
-
-    await act(() => result.current.assumir())
-
-    expect(result.current.aviso).toBe(MENSAGEM_FALHA_CARGA)
-    expect(aposAssumir).not.toHaveBeenCalled()
-    expect(aoNaoEncontrada).not.toHaveBeenCalled()
-  })
-
-  it('deveMostrarMensagemGenerica_quandoPostFalhaPorRede', async () => {
-    const aposAssumir = vi.fn()
-    fakeFetch({ [ROTA]: { erro: new Error('rede fora') } })
-    const { result } = renderHook(() =>
-      useAssumir({ conversaId: 'conv-1', aposAssumir, aoNaoEncontrada: vi.fn() }),
-    )
-
-    await act(() => result.current.assumir())
-
-    expect(result.current.aviso).toBe(MENSAGEM_FALHA_CARGA)
-    expect(aposAssumir).not.toHaveBeenCalled()
-  })
-
-  it('deveNaoFazerNada_quandoConversaIdNulo', async () => {
-    const aposAssumir = vi.fn()
-    const { chamadas } = fakeFetch({})
-    const { result } = renderHook(() =>
-      useAssumir({ conversaId: null, aposAssumir, aoNaoEncontrada: vi.fn() }),
-    )
-
-    await act(() => result.current.assumir())
-
-    expect(chamadas).toEqual([])
-    expect(aposAssumir).not.toHaveBeenCalled()
-    expect(result.current.aviso).toBeNull()
-  })
-
-  it('deveFazerUmSoPost_quandoAssumirChamadoDuasVezesSeguidas', async () => {
-    const aposAssumir = vi.fn()
+  it('deveAplicarAntesDoPostENaoFazerMais_quandoPostRetorna204', async () => {
+    const o = opcoes()
     let liberar: () => void = () => {}
     const { chamadas } = fakeFetch({
       [ROTA]: () =>
@@ -112,9 +28,112 @@ describe('useAssumir', () => {
           liberar = () => resolver({ status: 204 })
         }),
     })
-    const { result } = renderHook(() =>
-      useAssumir({ conversaId: 'conv-1', aposAssumir, aoNaoEncontrada: vi.fn() }),
-    )
+    const { result } = renderHook(() => useAssumir(o))
+
+    let post: Promise<void> = Promise.resolve()
+    await act(async () => {
+      post = result.current.assumir()
+    })
+    // o servidor ainda não respondeu e a tela já aplicou a mudança
+    expect(o.aplicar).toHaveBeenCalledWith('conv-1')
+    expect(chamadas).toEqual(['/api/conversas/conv-1/assumir'])
+    await act(async () => {
+      liberar()
+      await post
+    })
+
+    expect(o.desfazer).not.toHaveBeenCalled()
+    expect(o.aposConflito).not.toHaveBeenCalled()
+    expect(o.aoNaoEncontrada).not.toHaveBeenCalled()
+    expect(result.current.aviso).toBeNull()
+  })
+
+  it('deveDesfazerMostrarErroDoCorpoERecarregar_quandoPostRetorna409', async () => {
+    const o = opcoes()
+    fakeFetch({
+      [ROTA]: { status: 409, corpo: { erro: 'Esta conversa não está aguardando atendente' } },
+    })
+    const { result } = renderHook(() => useAssumir(o))
+
+    await act(() => result.current.assumir())
+
+    expect(o.desfazer).toHaveBeenCalledTimes(1)
+    expect(o.aposConflito).toHaveBeenCalledTimes(1)
+    expect(o.aoNaoEncontrada).not.toHaveBeenCalled()
+    expect(result.current.aviso).toBe('Esta conversa não está aguardando atendente')
+  })
+
+  it('deveMostrarMensagemGenerica_quandoPostRetorna409SemCorpo', async () => {
+    const o = opcoes()
+    fakeFetch({ [ROTA]: { status: 409 } })
+    const { result } = renderHook(() => useAssumir(o))
+
+    await act(() => result.current.assumir())
+
+    expect(result.current.aviso).toBe(MENSAGEM_FALHA_CARGA)
+    expect(o.aposConflito).toHaveBeenCalledTimes(1)
+  })
+
+  it('deveDesfazerEChamarAoNaoEncontrada_quandoPostRetorna404', async () => {
+    const o = opcoes()
+    fakeFetch({ [ROTA]: { status: 404, corpo: { erro: 'Conversa não encontrada' } } })
+    const { result } = renderHook(() => useAssumir(o))
+
+    await act(() => result.current.assumir())
+
+    expect(o.desfazer).toHaveBeenCalledTimes(1)
+    expect(o.aoNaoEncontrada).toHaveBeenCalledTimes(1)
+    expect(o.aposConflito).not.toHaveBeenCalled()
+    expect(result.current.aviso).toBeNull()
+  })
+
+  it('deveDesfazerEMostrarMensagemGenericaSemRecarregar_quandoPostRetorna5xx', async () => {
+    const o = opcoes()
+    fakeFetch({ [ROTA]: { status: 500 } })
+    const { result } = renderHook(() => useAssumir(o))
+
+    await act(() => result.current.assumir())
+
+    expect(o.desfazer).toHaveBeenCalledTimes(1)
+    expect(result.current.aviso).toBe(MENSAGEM_FALHA_CARGA)
+    expect(o.aposConflito).not.toHaveBeenCalled()
+    expect(o.aoNaoEncontrada).not.toHaveBeenCalled()
+  })
+
+  it('deveDesfazerEMostrarMensagemGenericaSemRecarregar_quandoPostFalhaPorRede', async () => {
+    const o = opcoes()
+    fakeFetch({ [ROTA]: { erro: new Error('rede fora') } })
+    const { result } = renderHook(() => useAssumir(o))
+
+    await act(() => result.current.assumir())
+
+    expect(o.desfazer).toHaveBeenCalledTimes(1)
+    expect(result.current.aviso).toBe(MENSAGEM_FALHA_CARGA)
+    expect(o.aposConflito).not.toHaveBeenCalled()
+  })
+
+  it('deveNaoFazerNada_quandoConversaIdNulo', async () => {
+    const o = opcoes({ conversaId: null })
+    const { chamadas } = fakeFetch({})
+    const { result } = renderHook(() => useAssumir(o))
+
+    await act(() => result.current.assumir())
+
+    expect(chamadas).toEqual([])
+    expect(o.aplicar).not.toHaveBeenCalled()
+    expect(result.current.aviso).toBeNull()
+  })
+
+  it('deveFazerUmSoPostEUmaSoMudanca_quandoAssumirChamadoDuasVezesSeguidas', async () => {
+    const o = opcoes()
+    let liberar: () => void = () => {}
+    const { chamadas } = fakeFetch({
+      [ROTA]: () =>
+        new Promise<Rota>((resolver) => {
+          liberar = () => resolver({ status: 204 })
+        }),
+    })
+    const { result } = renderHook(() => useAssumir(o))
 
     let primeira: Promise<void> = Promise.resolve()
     await act(async () => {
@@ -122,19 +141,17 @@ describe('useAssumir', () => {
       await result.current.assumir()
     })
     expect(chamadas).toHaveLength(1)
+    expect(o.aplicar).toHaveBeenCalledTimes(1)
 
     await act(async () => {
       liberar()
       await primeira
     })
-    expect(aposAssumir).toHaveBeenCalledTimes(1)
   })
 
   it('deveLiberarNovoPost_quandoPostAnteriorTerminou', async () => {
     const { chamadas } = fakeFetch({ [ROTA]: { status: 204 } })
-    const { result } = renderHook(() =>
-      useAssumir({ conversaId: 'conv-1', aposAssumir: vi.fn(), aoNaoEncontrada: vi.fn() }),
-    )
+    const { result } = renderHook(() => useAssumir(opcoes()))
 
     await act(() => result.current.assumir())
     await act(() => result.current.assumir())
@@ -147,9 +164,7 @@ describe('useAssumir', () => {
     fakeFetch({
       [ROTA]: () => (falhar ? { status: 409, corpo: { erro: 'Já assumida' } } : { status: 204 }),
     })
-    const { result } = renderHook(() =>
-      useAssumir({ conversaId: 'conv-1', aposAssumir: vi.fn(), aoNaoEncontrada: vi.fn() }),
-    )
+    const { result } = renderHook(() => useAssumir(opcoes()))
     await act(() => result.current.assumir())
     expect(result.current.aviso).toBe('Já assumida')
     falhar = false
@@ -161,10 +176,9 @@ describe('useAssumir', () => {
 
   it('deveLimparAviso_quandoConversaSelecionadaMuda', async () => {
     fakeFetch({ [ROTA]: { status: 409, corpo: { erro: 'Já assumida' } } })
-    const { result, rerender } = renderHook(
-      ({ id }) => useAssumir({ conversaId: id, aposAssumir: vi.fn(), aoNaoEncontrada: vi.fn() }),
-      { initialProps: { id: 'conv-1' } },
-    )
+    const { result, rerender } = renderHook(({ id }) => useAssumir(opcoes({ conversaId: id })), {
+      initialProps: { id: 'conv-1' },
+    })
     await act(() => result.current.assumir())
     expect(result.current.aviso).toBe('Já assumida')
 
@@ -174,31 +188,28 @@ describe('useAssumir', () => {
   })
 
   it('deveUsarCallbacksMaisRecentes_quandoPropsMudamDuranteOPost', async () => {
-    const antigo = vi.fn()
-    const novo = vi.fn()
+    const antigo = opcoes()
+    const novo = opcoes()
     let liberar: () => void = () => {}
     fakeFetch({
       [ROTA]: () =>
         new Promise<Rota>((resolver) => {
-          liberar = () => resolver({ status: 204 })
+          liberar = () => resolver({ status: 500 })
         }),
     })
-    const { result, rerender } = renderHook(
-      ({ apos }) => useAssumir({ conversaId: 'conv-1', aposAssumir: apos, aoNaoEncontrada: vi.fn() }),
-      { initialProps: { apos: antigo } },
-    )
+    const { result, rerender } = renderHook(({ o }) => useAssumir(o), { initialProps: { o: antigo } })
     let post: Promise<void> = Promise.resolve()
     await act(async () => {
       post = result.current.assumir()
     })
-    rerender({ apos: novo })
+    rerender({ o: novo })
 
     await act(async () => {
       liberar()
       await post
     })
 
-    expect(novo).toHaveBeenCalledTimes(1)
-    expect(antigo).not.toHaveBeenCalled()
+    expect(novo.desfazer).toHaveBeenCalledTimes(1)
+    expect(antigo.desfazer).not.toHaveBeenCalled()
   })
 })
