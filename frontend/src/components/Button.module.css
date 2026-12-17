@@ -40,3 +40,13 @@
   color: var(--color-ink);
   filter: none;
 }
+
+.botao:disabled {
+  opacity: 0.5;
+  cursor: default;
+  filter: none;
+}
+
+.botao[data-tone='ghost']:disabled:hover {
+  background: var(--color-surface);
+}

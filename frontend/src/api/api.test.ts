@@ -4,6 +4,7 @@ import {
   conversa,
   detalheDaConversa,
   fakeFetch,
+  paginaDePedidos,
   pedidoResposta,
   quadro,
 } from '../../test/fakes'
@@ -14,6 +15,7 @@ import {
   buscarConversa,
   buscarConversas,
   buscarPedido,
+  buscarPedidos,
 } from './api'
 
 afterEach(() => {
@@ -120,5 +122,23 @@ describe('api', () => {
     expect(falha).toBeInstanceOf(ErroApi)
     expect((falha as ErroApi).status).toBe(404)
     expect((falha as ErroApi).erro).toBeNull()
+  })
+
+  it('deveBuscarPedidosSemStatus_quandoFiltroTodos', async () => {
+    const corpo = paginaDePedidos()
+    const { chamadas } = fakeFetch({ 'GET /api/pedidos': { corpo } })
+
+    const resultado = await buscarPedidos(null, 0)
+
+    expect(chamadas).toEqual(['/api/pedidos?pagina=0'])
+    expect(resultado).toEqual(corpo)
+  })
+
+  it('deveBuscarPedidosComStatusEPagina_quandoFiltroEscolhido', async () => {
+    const { chamadas } = fakeFetch({ 'GET /api/pedidos': { corpo: paginaDePedidos() } })
+
+    await buscarPedidos('CANCELADO', 2)
+
+    expect(chamadas).toEqual(['/api/pedidos?pagina=2&status=CANCELADO'])
   })
 })
