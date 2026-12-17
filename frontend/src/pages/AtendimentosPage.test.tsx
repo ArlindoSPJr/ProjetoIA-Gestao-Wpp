@@ -10,6 +10,7 @@ import {
   pedidoResposta,
   quadro,
 } from '../../test/fakes'
+import type { Rota } from '../../test/fakes'
 import { AtendimentosPage } from './AtendimentosPage'
 
 afterEach(() => {
@@ -171,22 +172,9 @@ const NOME_PAINEL = 'Detalhe da conversa'
 function rotasComDetalhe(extras: Parameters<typeof fakeFetch>[0] = {}) {
   return {
     ...rotasDoQuadro(),
-    'GET /api/conversas/c1': {
-      corpo: detalheDaConversa({
-        conversaId: 'c1',
-        clienteId: 'cli-1',
-        nome: 'Mariana Souza',
-        pedidoId: 'ped-1',
-      }),
-    },
+    'GET /api/conversas/c1': { corpo: detalheDaConversa({ conversaId: 'c1', pedidoId: 'ped-1' }) },
     'GET /api/conversas/c2': {
-      corpo: detalheDaConversa({
-        conversaId: 'c2',
-        clienteId: 'cli-2',
-        nome: 'Carlos Lima',
-        estado: 'HUMANO',
-        pedidoId: null,
-      }),
+      corpo: detalheDaConversa({ conversaId: 'c2', estado: 'HUMANO', motivos: [], chamadoCriadoEm: null }),
     },
     'GET /api/pedidos/ped-1': { corpo: pedidoResposta({ numero: 42 }) },
     'GET /api/carrinhos': { corpo: carrinhoResposta({ clienteId: 'cli-2' }) },
@@ -213,27 +201,42 @@ describe('AtendimentosPage com painel lateral', () => {
     expect(within(painelAberto()).queryByRole('button')).not.toBeInTheDocument()
   })
 
-  it('deveMostrarCarregandoNoPainel_quandoDetalheAindaNaoChegou', async () => {
+  it('deveMostrarTopoDoCardNaHoraECarregandoNasSecoes_quandoCardClicadoAntesDasRespostas', async () => {
     instalarEventSourceFalso()
-    let liberar: () => void = () => {}
-    const espera = new Promise<void>((resolver) => {
-      liberar = resolver
-    })
-    fakeFetch(
+    let liberarChamado: () => void = () => {}
+    let liberarPedido: () => void = () => {}
+    const { chamadas } = fakeFetch(
       rotasComDetalhe({
-        'GET /api/conversas/c1': async () => {
-          await espera
-          return { corpo: detalheDaConversa({ conversaId: 'c1', pedidoId: 'ped-1' }) }
-        },
+        'GET /api/conversas/c1': () =>
+          new Promise<Rota>((resolver) => {
+            liberarChamado = () => resolver({ corpo: detalheDaConversa({ conversaId: 'c1', pedidoId: 'ped-1' }) })
+          }),
+        'GET /api/pedidos/ped-1': () =>
+          new Promise<Rota>((resolver) => {
+            liberarPedido = () => resolver({ corpo: pedidoResposta({ numero: 42 }) })
+          }),
       }),
     )
     render(<AtendimentosPage />)
 
     await userEvent.click(await screen.findByRole('button', { name: /Mariana Souza/ }))
 
-    expect(within(painelAberto()).getByText('Carregando…')).toBeInTheDocument()
-    liberar()
-    expect(await within(painelAberto()).findByText('Pedido #42')).toBeInTheDocument()
+    const painel = within(painelAberto())
+    expect(painel.getByText('Mariana Souza')).toBeInTheDocument()
+    expect(painel.getByText('+55 31 98842-1907')).toBeInTheDocument()
+    expect(painel.getByText('AGUARDANDO_HUMANO')).toBeInTheDocument()
+    expect(painel.getAllByText('Carregando…')).toHaveLength(2)
+    expect(chamadas.slice(1)).toEqual(['/api/conversas/c1', '/api/pedidos/ped-1'])
+    await act(async () => {
+      liberarPedido()
+    })
+    expect(await painel.findByText('Pedido #42')).toBeInTheDocument()
+    expect(painel.getAllByText('Carregando…')).toHaveLength(1)
+    await act(async () => {
+      liberarChamado()
+    })
+    expect(await painel.findByText('Pedido finalizado')).toBeInTheDocument()
+    expect(painel.queryByText('Carregando…')).not.toBeInTheDocument()
   })
 
   it('deveVoltarAoEstadoVazio_quandoClicaEmFechar', async () => {
@@ -304,12 +307,22 @@ describe('AtendimentosPage com painel lateral', () => {
     let assumida = false
     const { chamadas } = fakeFetch(
       rotasComDetalhe({
-        'GET /api/conversas/c1': () => ({
-          corpo: detalheDaConversa({
-            conversaId: 'c1',
-            clienteId: 'cli-1',
-            pedidoId: 'ped-1',
-            estado: assumida ? 'HUMANO' : 'AGUARDANDO_HUMANO',
+        'GET /api/conversas': () => ({
+          corpo: quadro({
+            aguardandoHumano: assumida
+              ? []
+              : [conversa({ conversaId: 'c1', clienteId: 'cli-1', nome: 'Mariana Souza', pedidoId: 'ped-1' })],
+            humano: assumida
+              ? [
+                  conversa({
+                    conversaId: 'c1',
+                    clienteId: 'cli-1',
+                    nome: 'Mariana Souza',
+                    pedidoId: 'ped-1',
+                    estado: 'HUMANO',
+                  }),
+                ]
+              : [],
           }),
         }),
         'POST /api/conversas/c1/assumir': () => {
@@ -331,6 +344,7 @@ describe('AtendimentosPage com painel lateral', () => {
         within(painelAberto()).queryByRole('button', { name: 'Assumir atendimento' }),
       ).not.toBeInTheDocument(),
     )
+    expect(within(painelAberto()).getByText('HUMANO')).toBeInTheDocument()
     expect(contar(chamadas, '/api/conversas')).toBe(2)
     expect(contar(chamadas, '/api/conversas/c1')).toBe(2)
   })
@@ -383,11 +397,14 @@ describe('AtendimentosPage com painel lateral', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Mariana Souza/ }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(TEXTO_ERRO)
-    expect(screen.getByText('Mariana Souza')).toBeInTheDocument()
+    expect(within(painelAberto()).getByText('Mariana Souza')).toBeInTheDocument()
     expect(within(painelAberto()).queryByText('Pedido #42')).not.toBeInTheDocument()
-    expect(within(painelAberto()).queryByRole('button', { name: 'Assumir atendimento' })).not.toBeInTheDocument()
     expect(within(painelAberto()).getByText(TEXTO_ERRO)).toBeInTheDocument()
     expect(within(painelAberto()).getByRole('button', { name: 'Fechar' })).toBeInTheDocument()
+    // o topo do card (com o Assumir) e o chamado, que deram certo, continuam
+    expect(within(painelAberto()).getByRole('button', { name: 'Assumir atendimento' })).toBeInTheDocument()
+    expect(within(painelAberto()).getByText('Mariana Souza')).toBeInTheDocument()
+    expect(await within(painelAberto()).findByText('Pedido finalizado')).toBeInTheDocument()
   })
 
   it('deveRecarregarQuadroEDetalheAberto_quandoEventoSse', async () => {
@@ -447,5 +464,43 @@ describe('AtendimentosPage com painel lateral', () => {
     expect(within(painelAberto()).queryByText('Pedido #42')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Carlos Lima/ })).toHaveAttribute('data-selecionado', 'sim')
     expect(screen.getByRole('button', { name: /Mariana Souza/ })).not.toHaveAttribute('data-selecionado', 'sim')
+  })
+
+  it('deveVoltarAoEstadoVazio_quandoCardSelecionadoSomeDoQuadroRecarregado', async () => {
+    const FonteFalsa = instalarEventSourceFalso()
+    let sumiu = false
+    fakeFetch(
+      rotasComDetalhe({
+        'GET /api/conversas': () => ({
+          corpo: sumiu
+            ? quadro({ humano: [conversa({ conversaId: 'c2', clienteId: 'cli-2', nome: 'Carlos Lima', estado: 'HUMANO' })] })
+            : rotasDoQuadro()['GET /api/conversas'].corpo,
+        }),
+      }),
+    )
+    render(<AtendimentosPage />)
+    await userEvent.click(await screen.findByRole('button', { name: /Mariana Souza/ }))
+    await within(painelAberto()).findByText('Pedido #42')
+    sumiu = true
+
+    act(() => FonteFalsa.instancias[0].emitir('NOVA_MENSAGEM'))
+
+    await waitFor(() =>
+      expect(within(painelAberto()).getByText('Selecione um atendimento para ver os detalhes')).toBeInTheDocument(),
+    )
+    expect(screen.queryByText('Mariana Souza')).not.toBeInTheDocument()
+    expect(within(painelAberto()).queryByRole('button', { name: 'Fechar' })).not.toBeInTheDocument()
+  })
+
+  it('deveBuscarSoChamadoECarrinhoEmParalelo_quandoCardSemPedidoIdEClicado', async () => {
+    instalarEventSourceFalso()
+    const { chamadas } = fakeFetch(rotasComDetalhe())
+    render(<AtendimentosPage />)
+    await screen.findByText('Carlos Lima')
+
+    await userEvent.click(screen.getByRole('button', { name: /Carlos Lima/ }))
+
+    await within(painelAberto()).findByText('Camiseta Polo Azul M')
+    expect(chamadas.slice(1)).toEqual(['/api/conversas/c2', '/api/carrinhos?clienteId=cli-2'])
   })
 })

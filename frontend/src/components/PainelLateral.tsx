@@ -1,15 +1,16 @@
-import type { CarrinhoResposta, MotivoChamado, PedidoResposta, UltimaMensagem } from '../api/tipos'
+import type { ReactNode } from 'react'
+import type { CarrinhoResposta, Conversa, ConversaDetalhe, MotivoChamado, PedidoResposta } from '../api/tipos'
 import { MENSAGEM_FALHA_CARGA } from '../dominio/mensagens'
 import { formatarMoeda, tempoRelativo, textoMotivo, textoStatusPedido } from '../dominio/formatacao'
-import type { Detalhe } from '../hooks/useDetalhe'
+import type { Complemento, Secao } from '../hooks/useDetalhe'
 import { Button } from './Button'
 import { PanelHeader } from './PanelHeader'
 import styles from './PainelLateral.module.css'
 
 type Props = {
-  detalhe: Detalhe | null
-  selecionada: boolean
-  carregando: boolean
+  cartao: Conversa | null
+  chamado: Secao<ConversaDetalhe>
+  complemento: Secao<Complemento>
   agora: number
   aviso: string | null
   aoAssumir: () => void
@@ -27,15 +28,6 @@ function SecaoChamado({ motivos, criadoEm, agora }: PropsChamado) {
           <li key={motivo}>{textoMotivo(motivo)}</li>
         ))}
       </ul>
-    </section>
-  )
-}
-
-function SecaoUltimaMensagem({ mensagem }: { mensagem: UltimaMensagem }) {
-  return (
-    <section className={styles.secao}>
-      <h3 className={styles.titulo}>Última mensagem do cliente</h3>
-      <p className={styles.texto}>{mensagem.texto}</p>
     </section>
   )
 }
@@ -79,22 +71,48 @@ function SecaoCarrinho({ carrinho }: { carrinho: CarrinhoResposta }) {
   )
 }
 
-function Conteudo({ detalhe, agora, aviso }: Pick<Props, 'agora' | 'aviso'> & { detalhe: Detalhe }) {
-  const { conversa, complemento } = detalhe
+type PropsCarga<T> = { titulo: string; secao: Secao<T>; mostrar: (dados: T) => ReactNode }
+
+// Cada seção tem a sua carga: com dados mostra o conteúdo; sem dados, a falha ou "Carregando…" sob o título.
+function Carga<T>({ titulo, secao, mostrar }: PropsCarga<T>) {
+  if (secao.dados !== null) {
+    return <>{mostrar(secao.dados)}</>
+  }
+  return (
+    <section className={styles.secao}>
+      <h3 className={styles.titulo}>{titulo}</h3>
+      <p className={styles.texto}>{secao.erro ? MENSAGEM_FALHA_CARGA : 'Carregando…'}</p>
+    </section>
+  )
+}
+
+function mostrarChamado(chamado: ConversaDetalhe, agora: number) {
+  return chamado.chamadoCriadoEm === null ? null : (
+    <SecaoChamado motivos={chamado.motivos} criadoEm={chamado.chamadoCriadoEm} agora={agora} />
+  )
+}
+
+function mostrarComplemento(complemento: Complemento) {
+  return complemento.tipo === 'pedido' ? (
+    <SecaoPedido pedido={complemento.pedido} />
+  ) : (
+    <SecaoCarrinho carrinho={complemento.carrinho} />
+  )
+}
+
+// O topo (nome, telefone, estado) é do card e aparece no clique; o resto carrega por seção.
+type PropsConteudo = Pick<Props, 'chamado' | 'complemento' | 'agora' | 'aviso'> & { cartao: Conversa }
+
+function Conteudo({ cartao, chamado, complemento, agora, aviso }: PropsConteudo) {
   return (
     <div className={styles.conteudo}>
-      <PanelHeader nome={conversa.nome} telefone={conversa.telefone} estado={conversa.estado} />
-      {conversa.chamadoCriadoEm !== null && (
-        <SecaoChamado motivos={conversa.motivos} criadoEm={conversa.chamadoCriadoEm} agora={agora} />
-      )}
-      {conversa.ultimaMensagemDoCliente !== null && (
-        <SecaoUltimaMensagem mensagem={conversa.ultimaMensagemDoCliente} />
-      )}
-      {complemento.tipo === 'pedido' ? (
-        <SecaoPedido pedido={complemento.pedido} />
-      ) : (
-        <SecaoCarrinho carrinho={complemento.carrinho} />
-      )}
+      <PanelHeader nome={cartao.nome} telefone={cartao.telefone} estado={cartao.estado} />
+      <Carga titulo="Chamado" secao={chamado} mostrar={(dados) => mostrarChamado(dados, agora)} />
+      <Carga
+        titulo={cartao.pedidoId === null ? 'Carrinho' : 'Pedido'}
+        secao={complemento}
+        mostrar={mostrarComplemento}
+      />
       {aviso !== null && (
         <p className={styles.aviso} role="alert">
           {aviso}
@@ -104,38 +122,27 @@ function Conteudo({ detalhe, agora, aviso }: Pick<Props, 'agora' | 'aviso'> & { 
   )
 }
 
-function textoSemDetalhe(selecionada: boolean, carregando: boolean) {
-  if (!selecionada) {
-    return 'Selecione um atendimento para ver os detalhes'
-  }
-  return carregando ? 'Carregando…' : MENSAGEM_FALHA_CARGA
-}
-
 // Sempre montado: o quadro não muda de largura com a seleção. O × existe com qualquer seleção.
-export function PainelLateral({
-  detalhe,
-  selecionada,
-  carregando,
-  agora,
-  aviso,
-  aoAssumir,
-  aoFechar,
-}: Props) {
+export function PainelLateral({ cartao, chamado, complemento, agora, aviso, aoAssumir, aoFechar }: Props) {
   return (
     <aside className={styles.painel} aria-label="Detalhe da conversa">
-      {selecionada && (
-        <div className={styles.barra}>
-          <button type="button" className={styles.fechar} aria-label="Fechar" onClick={aoFechar}>
-            ×
-          </button>
-        </div>
-      )}
-      {detalhe === null ? (
-        <p className={styles.vazio}>{textoSemDetalhe(selecionada, carregando)}</p>
+      {cartao === null ? (
+        <p className={styles.vazio}>Selecione um atendimento para ver os detalhes</p>
       ) : (
         <>
-          <Conteudo detalhe={detalhe} agora={agora} aviso={aviso} />
-          {detalhe.conversa.estado === 'AGUARDANDO_HUMANO' && (
+          <div className={styles.barra}>
+            <button type="button" className={styles.fechar} aria-label="Fechar" onClick={aoFechar}>
+              ×
+            </button>
+          </div>
+          <Conteudo
+            cartao={cartao}
+            chamado={chamado}
+            complemento={complemento}
+            agora={agora}
+            aviso={aviso}
+          />
+          {cartao.estado === 'AGUARDANDO_HUMANO' && (
             <footer className={styles.rodape}>
               <Button label="Assumir atendimento" onClick={aoAssumir} />
             </footer>

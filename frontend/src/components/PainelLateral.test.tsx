@@ -1,34 +1,50 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { carrinhoResposta, detalheDaConversa, pedidoResposta } from '../../test/fakes'
-import type { Detalhe } from '../hooks/useDetalhe'
+import { carrinhoResposta, conversa, detalheDaConversa, pedidoResposta } from '../../test/fakes'
+import type { Conversa, ConversaDetalhe } from '../api/tipos'
+import type { Complemento, Secao } from '../hooks/useDetalhe'
 import { PainelLateral } from './PainelLateral'
 
 const AGORA = Date.parse('2026-12-15T12:00:00Z')
 
-function detalhePedido(conversa = detalheDaConversa()): Detalhe {
-  return { conversa, complemento: { tipo: 'pedido', pedido: pedidoResposta() } }
+const CARREGANDO: Secao<never> = { dados: null, erro: false }
+const FALHOU: Secao<never> = { dados: null, erro: true }
+
+function pronta<T>(dados: T): Secao<T> {
+  return { dados, erro: false }
 }
 
-function detalheCarrinho(
-  carrinho = carrinhoResposta(),
-  conversa = detalheDaConversa(),
-): Detalhe {
-  return { conversa, complemento: { tipo: 'carrinho', carrinho } }
+function pedido(): Secao<Complemento> {
+  return pronta({ tipo: 'pedido', pedido: pedidoResposta() })
 }
 
-function painel(
-  detalhe: Detalhe | null,
-  aviso: string | null = null,
+function carrinho(resposta = carrinhoResposta()): Secao<Complemento> {
+  return pronta({ tipo: 'carrinho', carrinho: resposta })
+}
+
+type Opcoes = {
+  cartao?: Conversa | null
+  chamado?: Secao<ConversaDetalhe>
+  complemento?: Secao<Complemento>
+  aviso?: string | null
+  aoAssumir?: () => void
+  aoFechar?: () => void
+}
+
+function painel({
+  cartao = conversa(),
+  chamado = pronta(detalheDaConversa()),
+  complemento = carrinho(),
+  aviso = null,
   aoAssumir = () => {},
-  { selecionada = detalhe !== null, carregando = false, aoFechar = () => {} } = {},
-) {
+  aoFechar = () => {},
+}: Opcoes = {}) {
   return (
     <PainelLateral
-      detalhe={detalhe}
-      selecionada={selecionada}
-      carregando={carregando}
+      cartao={cartao}
+      chamado={chamado}
+      complemento={complemento}
       agora={AGORA}
       aviso={aviso}
       aoAssumir={aoAssumir}
@@ -39,7 +55,7 @@ function painel(
 
 describe('PainelLateral', () => {
   it('deveMostrarPedidoSemCarrinho_quandoComplementoEPedido', () => {
-    render(painel(detalhePedido()))
+    render(painel({ complemento: pedido() }))
 
     expect(screen.getByText('Pedido #42')).toBeInTheDocument()
     expect(screen.getByText('Aguardando validação')).toBeInTheDocument()
@@ -49,7 +65,7 @@ describe('PainelLateral', () => {
   })
 
   it('deveMostrarItensETotal_quandoComplementoECarrinhoComItens', () => {
-    render(painel(detalheCarrinho()))
+    render(painel())
 
     expect(screen.getByText('Carrinho')).toBeInTheDocument()
     expect(screen.getByText('Camiseta Polo Azul M')).toBeInTheDocument()
@@ -61,102 +77,131 @@ describe('PainelLateral', () => {
   })
 
   it('deveMostrarCarrinhoVazio_quandoCarrinhoSemItens', () => {
-    render(painel(detalheCarrinho(carrinhoResposta({ quantidadeItens: 0, total: 0, itens: [] }))))
+    render(painel({ complemento: carrinho(carrinhoResposta({ quantidadeItens: 0, total: 0, itens: [] })) }))
 
     expect(screen.getByText('Carrinho vazio')).toBeInTheDocument()
   })
 
+  it('deveMostrarNomeTelefoneEEstadoDoCard_antesDeQualquerResposta', () => {
+    render(painel({ chamado: CARREGANDO, complemento: CARREGANDO }))
+
+    expect(screen.getByText('Mariana Souza')).toBeInTheDocument()
+    expect(screen.getByText('+55 31 98842-1907')).toBeInTheDocument()
+    expect(screen.getByText('AGUARDANDO_HUMANO')).toBeInTheDocument()
+  })
+
+  it('deveMostrarCarregandoEmCadaSecao_quandoNenhumaRespostaChegou', () => {
+    render(painel({ chamado: CARREGANDO, complemento: CARREGANDO }))
+
+    expect(screen.getAllByText('Carregando…')).toHaveLength(2)
+    expect(screen.getByRole('heading', { name: 'Chamado' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Carrinho' })).toBeInTheDocument()
+  })
+
+  it('deveTitularComoPedido_quandoCardTemPedidoIdECarrega', () => {
+    render(painel({ cartao: conversa({ pedidoId: 'ped-1' }), complemento: CARREGANDO }))
+
+    expect(screen.getByRole('heading', { name: 'Pedido' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Carrinho' })).not.toBeInTheDocument()
+  })
+
+  it('deveMostrarSoOComplemento_quandoChamadoAindaCarrega', () => {
+    render(painel({ chamado: CARREGANDO }))
+
+    expect(screen.getByText('Camiseta Polo Azul M')).toBeInTheDocument()
+    expect(screen.getAllByText('Carregando…')).toHaveLength(1)
+  })
+
+  it('deveMostrarFalhaSoNaSecaoQueFalhou_quandoComplementoFalha', () => {
+    render(painel({ complemento: FALHOU }))
+
+    expect(screen.getAllByText('Não foi possível carregar os atendimentos.')).toHaveLength(1)
+    expect(screen.getByText('Chamado há 4 min')).toBeInTheDocument()
+    expect(screen.getByText('Mariana Souza')).toBeInTheDocument()
+  })
+
+  it('deveMostrarFalhaNoChamado_quandoChamadoFalha', () => {
+    render(painel({ chamado: FALHOU }))
+
+    expect(screen.getAllByText('Não foi possível carregar os atendimentos.')).toHaveLength(1)
+    expect(screen.getByText('Camiseta Polo Azul M')).toBeInTheDocument()
+  })
+
   it('deveMostrarChamadoHaXEMotivosTraduzidos_quandoConversaTemChamado', () => {
-    const conversa = detalheDaConversa({
+    const chamado = detalheDaConversa({
       motivos: ['PEDIDO_FINALIZADO', 'CLIENTE_PEDIU'],
       chamadoCriadoEm: '2026-12-15T11:56:00Z',
     })
-    render(painel(detalheCarrinho(carrinhoResposta(), conversa)))
+    render(painel({ chamado: pronta(chamado) }))
 
     expect(screen.getByText('Chamado há 4 min')).toBeInTheDocument()
     expect(screen.getByText('Pedido finalizado')).toBeInTheDocument()
     expect(screen.getByText('Cliente pediu atendente')).toBeInTheDocument()
-    expect(screen.getByText('Última mensagem do cliente')).toBeInTheDocument()
-    expect(screen.getByText('Quero falar com um atendente')).toBeInTheDocument()
   })
 
-  it('deveOmitirChamadoEMensagemDoCliente_quandoConversaBotSemChamado', () => {
-    const conversa = detalheDaConversa({
-      estado: 'BOT',
-      motivos: [],
-      chamadoCriadoEm: null,
-      ultimaMensagemDoCliente: null,
-    })
-    render(painel(detalheCarrinho(carrinhoResposta(), conversa)))
+  it('deveNaoMostrarUltimaMensagemDoCliente_quandoPainelCompleto', () => {
+    render(painel())
+
+    expect(screen.queryByText('Última mensagem do cliente')).not.toBeInTheDocument()
+    expect(screen.queryByText('Quero falar com um atendente')).not.toBeInTheDocument()
+  })
+
+  it('deveOmitirChamado_quandoConversaBotSemChamado', () => {
+    const semChamado = detalheDaConversa({ estado: 'BOT', motivos: [], chamadoCriadoEm: null })
+    render(painel({ cartao: conversa({ estado: 'BOT' }), chamado: pronta(semChamado) }))
 
     expect(screen.queryByText(/Chamado/)).not.toBeInTheDocument()
-    expect(screen.queryByText('Última mensagem do cliente')).not.toBeInTheDocument()
+    expect(screen.queryByText('Carregando…')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Detalhe da conversa')).toBeInTheDocument()
   })
 
-  it('deveMostrarBotaoAssumir_quandoEstadoAguardandoHumano', async () => {
+  it('deveMostrarBotaoAssumirNaHora_quandoCardAguardandoHumanoEDadosAindaCarregam', async () => {
     const aoAssumir = vi.fn()
-    render(painel(detalhePedido(), null, aoAssumir))
+    render(painel({ chamado: CARREGANDO, complemento: CARREGANDO, aoAssumir }))
 
     await userEvent.click(screen.getByRole('button', { name: 'Assumir atendimento' }))
 
     expect(aoAssumir).toHaveBeenCalledTimes(1)
   })
 
-  it('deveEsconderBotaoAssumir_quandoEstadoHumano', () => {
-    render(painel(detalhePedido(detalheDaConversa({ estado: 'HUMANO' }))))
+  it('deveEsconderBotaoAssumir_quandoCardHumano', () => {
+    render(painel({ cartao: conversa({ estado: 'HUMANO' }) }))
 
     expect(screen.queryByRole('button', { name: 'Assumir atendimento' })).not.toBeInTheDocument()
   })
 
   it('deveMostrarAviso_quandoAvisoInformado', () => {
-    render(painel(detalhePedido(), 'Esta conversa não está aguardando atendente'))
+    render(painel({ aviso: 'Esta conversa não está aguardando atendente' }))
 
     expect(screen.getByRole('alert')).toHaveTextContent('Esta conversa não está aguardando atendente')
   })
 
   it('deveNaoMostrarAviso_quandoAvisoNulo', () => {
-    render(painel(detalhePedido()))
+    render(painel())
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('deveMostrarEstadoVazioSemBotoes_quandoSemDetalheENaoCarregando', () => {
-    render(painel(null))
+  it('deveMostrarEstadoVazioSemBotoes_quandoSemCard', () => {
+    render(painel({ cartao: null, chamado: CARREGANDO, complemento: CARREGANDO }))
 
     expect(screen.getByLabelText('Detalhe da conversa')).toBeInTheDocument()
     expect(screen.getByText('Selecione um atendimento para ver os detalhes')).toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
-  })
-
-  it('deveMostrarCarregando_quandoSemDetalheECarregando', () => {
-    render(painel(null, null, () => {}, { selecionada: true, carregando: true }))
-
-    expect(screen.getByText('Carregando…')).toBeInTheDocument()
-    expect(screen.queryByText('Selecione um atendimento para ver os detalhes')).not.toBeInTheDocument()
+    expect(screen.queryByText('Carregando…')).not.toBeInTheDocument()
   })
 
   it('deveChamarAoFechar_quandoClicaNoBotaoFechar', async () => {
     const aoFechar = vi.fn()
-    render(painel(detalhePedido(), null, () => {}, { aoFechar }))
+    render(painel({ aoFechar }))
 
     await userEvent.click(screen.getByRole('button', { name: 'Fechar' }))
 
     expect(aoFechar).toHaveBeenCalledTimes(1)
   })
 
-  it('deveManterBotaoFecharEMensagemDeFalha_quandoSelecionadaSemDetalheENaoCarregando', async () => {
-    const aoFechar = vi.fn()
-    render(painel(null, null, () => {}, { selecionada: true, aoFechar }))
-
-    expect(screen.getByText('Não foi possível carregar os atendimentos.')).toBeInTheDocument()
-    expect(screen.queryByText('Selecione um atendimento para ver os detalhes')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Fechar' }))
-    expect(aoFechar).toHaveBeenCalledTimes(1)
-  })
-
-  it('deveMostrarBotaoFechar_quandoCarregando', () => {
-    render(painel(null, null, () => {}, { selecionada: true, carregando: true }))
+  it('deveMostrarBotaoFechar_quandoDadosAindaCarregam', () => {
+    render(painel({ chamado: CARREGANDO, complemento: CARREGANDO }))
 
     expect(screen.getByRole('button', { name: 'Fechar' })).toBeInTheDocument()
   })

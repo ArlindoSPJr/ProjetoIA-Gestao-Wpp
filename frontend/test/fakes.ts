@@ -59,14 +59,11 @@ export function conversa(sobrescritas: Partial<Conversa> = {}): Conversa {
 
 export function detalheDaConversa(sobrescritas: Partial<ConversaDetalhe> = {}): ConversaDetalhe {
   return {
-    ...conversa(),
+    conversaId: 'conv-1',
+    estado: 'AGUARDANDO_HUMANO',
+    pedidoId: null,
     motivos: ['PEDIDO_FINALIZADO'],
     chamadoCriadoEm: '2026-12-15T11:56:00Z',
-    ultimaMensagemDoCliente: {
-      texto: 'Quero falar com um atendente',
-      autor: 'CLIENTE',
-      criadoEm: '2026-12-15T12:00:00Z',
-    },
     ...sobrescritas,
   }
 }
