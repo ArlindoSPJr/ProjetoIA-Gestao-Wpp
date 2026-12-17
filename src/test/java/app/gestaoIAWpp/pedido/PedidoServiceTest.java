@@ -601,7 +601,7 @@ class PedidoServiceTest {
     void deveGravarFreteETotalEDevolverAguardandoPagamento_quandoEntregaComFreteValido() {
         pedidoValidadoNaReleitura(true, new BigDecimal("15.00"), new BigDecimal("115.00"));
         when(pedidos.validar(EMPRESA, PEDIDO, new BigDecimal("15.00"), new BigDecimal("115.00")))
-                .thenReturn(Optional.of(PEDIDO));
+                .thenReturn(1);
         when(enderecos.findByPedidoId(PEDIDO)).thenReturn(Optional.of(new PedidoEndereco(PEDIDO, enderecoNormalizado())));
 
         PedidoDetalhe detalhe = service.validar(EMPRESA, PEDIDO, new BigDecimal("15.00"));
@@ -617,7 +617,7 @@ class PedidoServiceTest {
     void deveGravarFreteNuloETotalDosItens_quandoRetiradaSemFrete() {
         pedidoValidadoNaReleitura(false, null, new BigDecimal("100.00"));
         when(pedidos.validar(eq(EMPRESA), eq(PEDIDO), isNull(), eq(new BigDecimal("100.00"))))
-                .thenReturn(Optional.of(PEDIDO));
+                .thenReturn(1);
 
         PedidoDetalhe detalhe = service.validar(EMPRESA, PEDIDO, null);
 
@@ -632,7 +632,7 @@ class PedidoServiceTest {
     void deveAceitarFreteZero_quandoEntrega() {
         pedidoValidadoNaReleitura(true, new BigDecimal("0.00"), new BigDecimal("100.00"));
         when(pedidos.validar(EMPRESA, PEDIDO, new BigDecimal("0.00"), new BigDecimal("100.00")))
-                .thenReturn(Optional.of(PEDIDO));
+                .thenReturn(1);
 
         service.validar(EMPRESA, PEDIDO, new BigDecimal("0.00"));
 
@@ -644,7 +644,7 @@ class PedidoServiceTest {
     void deveAceitarFreteNoLimiteSuperior_quandoEntrega() {
         pedidoValidadoNaReleitura(true, new BigDecimal("99999.99"), new BigDecimal("100099.99"));
         when(pedidos.validar(EMPRESA, PEDIDO, new BigDecimal("99999.99"), new BigDecimal("100099.99")))
-                .thenReturn(Optional.of(PEDIDO));
+                .thenReturn(1);
 
         service.validar(EMPRESA, PEDIDO, new BigDecimal("99999.99"));
 
@@ -723,7 +723,7 @@ class PedidoServiceTest {
         pedidoParaValidar(true);
         when(carrinho.resumos(eq(EMPRESA), anyCollection())).thenReturn(Map.of(CARRINHO, carrinhoDe("50.00", 2)));
         when(pedidos.validar(EMPRESA, PEDIDO, new BigDecimal("15.00"), new BigDecimal("115.00")))
-                .thenReturn(Optional.empty());
+                .thenReturn(0);
 
         assertThatThrownBy(() -> service.validar(EMPRESA, PEDIDO, new BigDecimal("15.00")))
                 .isInstanceOf(StatusPedidoNaoPermiteException.class)

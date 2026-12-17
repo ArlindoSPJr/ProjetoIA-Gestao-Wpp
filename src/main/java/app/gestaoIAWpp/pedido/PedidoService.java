@@ -258,7 +258,9 @@ public class PedidoService {
         CarrinhoResumo itens = daConsulta(
                 carrinho.resumos(empresaId, List.of(pedido.getCarrinhoId())), pedido.getCarrinhoId());
         BigDecimal total = frete == null ? itens.total() : itens.total().add(frete);
-        pedidos.validar(empresaId, id, frete, total).orElseThrow(PedidoService::naoAguardaValidacao);
+        if (pedidos.validar(empresaId, id, frete, total) == 0) {
+            throw naoAguardaValidacao();
+        }
         return detalhe(empresaId, id).orElseThrow();
     }
 
