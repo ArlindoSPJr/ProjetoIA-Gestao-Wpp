@@ -9,10 +9,23 @@ export const ATRASO_REABERTURA_MS = 3000
 // Mantenha em sincronia com `TipoEventoAtendimento` (backend): tipo novo fora desta lista não recarrega a tela.
 const EVENTOS_NOMEADOS = ['CHAMADO_ABERTO', 'CHAMADO_ATUALIZADO', 'NOVA_MENSAGEM', 'CONVERSA_ASSUMIDA', 'message']
 
-type Callbacks = { aoEvento: () => void; aoReconectar: () => void }
+/** O que a tela precisa de um evento: o tipo e o cliente da conversa afetada (nulo se o corpo não o traz). */
+export type EventoPainel = { tipo: string; clienteId: string | null }
+
+type Callbacks = { aoEvento: (evento: EventoPainel) => void; aoReconectar: () => void }
+
+// O corpo é o `EventoAtendimento` em JSON; corpo ausente ou ilegível não impede o aviso, só deixa o cliente nulo.
+function lerClienteId(evento: Event): string | null {
+  try {
+    const corpo = JSON.parse((evento as MessageEvent<string>).data) as { clienteId?: unknown } | null
+    return typeof corpo?.clienteId === 'string' ? corpo.clienteId : null
+  } catch {
+    return null
+  }
+}
 
 /**
- * Mantém a conexão SSE do painel. Qualquer evento chama `aoEvento`; o `open` que segue uma
+ * Mantém a conexão SSE do painel. Qualquer evento chama `aoEvento` com o tipo e o `clienteId`; o `open` que segue uma
  * queda (`error`) chama `aoReconectar`, porque eventos perdidos na queda só voltam pela recarga.
  * Se o navegador desiste da conexão (`readyState` CLOSED), recria o `EventSource` após o atraso.
  * Os callbacks ficam em ref: trocar de função não reabre a conexão.
@@ -31,7 +44,9 @@ export function useEventosPainel({ aoEvento, aoReconectar }: Callbacks): void {
     function abrir(): EventSource {
       const nova = new EventSource(URL_EVENTOS)
       EVENTOS_NOMEADOS.forEach((tipo) =>
-        nova.addEventListener(tipo, () => callbacks.current.aoEvento()),
+        nova.addEventListener(tipo, (evento) =>
+          callbacks.current.aoEvento({ tipo, clienteId: lerClienteId(evento) }),
+        ),
       )
       nova.addEventListener('error', () => {
         caiu = true

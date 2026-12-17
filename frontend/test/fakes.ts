@@ -108,7 +108,7 @@ export function quadro(colunas: Partial<QuadroResposta> = {}): QuadroResposta {
   return { aguardandoHumano: [], humano: [], bot: [], ...colunas }
 }
 
-type Ouvinte = () => void
+type Ouvinte = (evento: { data?: string }) => void
 
 /**
  * `EventSource` falso: o teste decide quando a conexão abre, cai ou recebe um evento.
@@ -134,8 +134,15 @@ export class FakeEventSource {
     this.ouvintes.set(tipo, [...(this.ouvintes.get(tipo) ?? []), ouvinte])
   }
 
-  emitir(tipo: string) {
-    this.ouvintes.get(tipo)?.forEach((ouvinte) => ouvinte())
+  /** `dados` vai no corpo do evento como JSON (o backend manda o `EventoAtendimento`); sem `dados`, o evento chega sem corpo. */
+  emitir(tipo: string, dados?: unknown) {
+    const evento = { data: dados === undefined ? undefined : JSON.stringify(dados) }
+    this.ouvintes.get(tipo)?.forEach((ouvinte) => ouvinte(evento))
+  }
+
+  /** Corpo que não é JSON, como um proxy ou um erro do servidor poderiam mandar. */
+  emitirTexto(tipo: string, texto: string) {
+    this.ouvintes.get(tipo)?.forEach((ouvinte) => ouvinte({ data: texto }))
   }
 
   abrir() {

@@ -4,8 +4,10 @@ import { MENSAGEM_FALHA_CARGA } from '../dominio/mensagens'
 
 type Opcoes = {
   conversaId: string | null
-  aposAssumir: () => void
-  aoNaoEncontrada: () => void
+  aplicar: (conversaId: string) => void
+  desfazer: (conversaId: string) => void
+  aposConflito: () => void
+  aoNaoEncontrada: (conversaId: string) => void
 }
 
 // O aviso guarda a conversa que o gerou: com outra conversa selecionada, ele não vale.
@@ -29,17 +31,18 @@ async function postar(conversaId: string): Promise<Resultado> {
 }
 
 /**
- * `POST /api/conversas/{id}/assumir`. 204 e 409 recarregam (`aposAssumir`; no 409 o erro do corpo
- * vira `aviso`); 404 chama `aoNaoEncontrada` (a conversa sumiu); qualquer outra falha mostra a
- * mensagem genérica, sem callback. Um POST em andamento bloqueia o seguinte.
+ * `POST /api/conversas/{id}/assumir`, otimista: `aplicar` roda no clique, antes do servidor responder.
+ * 204 não faz mais nada (o evento SSE recarrega o quadro). Qualquer falha chama `desfazer`; no 409 o
+ * erro do corpo vira `aviso` e `aposConflito` recarrega; no 404 `aoNaoEncontrada` (a conversa sumiu);
+ * outra falha só mostra a mensagem genérica. Um POST em andamento bloqueia o seguinte.
  */
-export function useAssumir({ conversaId, aposAssumir, aoNaoEncontrada }: Opcoes) {
+export function useAssumir({ conversaId, aplicar, desfazer, aposConflito, aoNaoEncontrada }: Opcoes) {
   const [aviso, definirAviso] = useState<Aviso | null>(null)
   const emAndamento = useRef(false)
-  const callbacks = useRef({ aposAssumir, aoNaoEncontrada })
+  const callbacks = useRef({ aplicar, desfazer, aposConflito, aoNaoEncontrada })
 
   useEffect(() => {
-    callbacks.current = { aposAssumir, aoNaoEncontrada }
+    callbacks.current = { aplicar, desfazer, aposConflito, aoNaoEncontrada }
   })
 
   const assumir = useCallback(async () => {
@@ -48,17 +51,20 @@ export function useAssumir({ conversaId, aposAssumir, aoNaoEncontrada }: Opcoes)
     }
     emAndamento.current = true
     definirAviso(null)
+    callbacks.current.aplicar(conversaId)
     try {
       const resultado = await postar(conversaId)
+      if (resultado === 'assumida') {
+        return
+      }
+      callbacks.current.desfazer(conversaId)
       if (resultado === 'naoEncontrada') {
-        callbacks.current.aoNaoEncontrada()
-      } else if (resultado === 'assumida') {
-        callbacks.current.aposAssumir()
-      } else {
-        definirAviso({ conversaId, texto: resultado.aviso })
-        if (resultado.recarregar) {
-          callbacks.current.aposAssumir()
-        }
+        callbacks.current.aoNaoEncontrada(conversaId)
+        return
+      }
+      definirAviso({ conversaId, texto: resultado.aviso })
+      if (resultado.recarregar) {
+        callbacks.current.aposConflito()
       }
     } finally {
       emAndamento.current = false

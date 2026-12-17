@@ -35,6 +35,35 @@ describe('useEventosPainel', () => {
     },
   )
 
+  it('deveEntregarTipoEClienteId_quandoEventoTemCorpo', () => {
+    const { aoEvento, fonte } = montar()
+
+    fonte.emitir('NOVA_MENSAGEM', { tipo: 'NOVA_MENSAGEM', empresaId: 'emp-1', clienteId: 'cli-1', chamadoId: null })
+
+    expect(aoEvento).toHaveBeenCalledWith({ tipo: 'NOVA_MENSAGEM', clienteId: 'cli-1' })
+  })
+
+  it('deveEntregarClienteIdNulo_quandoEventoSemCorpo', () => {
+    const { aoEvento, fonte } = montar()
+
+    fonte.emitir('CHAMADO_ABERTO')
+
+    expect(aoEvento).toHaveBeenCalledWith({ tipo: 'CHAMADO_ABERTO', clienteId: null })
+  })
+
+  it.each([
+    ['corpo que não é JSON', 'isto não é json'],
+    ['JSON sem clienteId', '{"tipo":"NOVA_MENSAGEM"}'],
+    ['JSON nulo', 'null'],
+  ])('deveEntregarClienteIdNuloEAindaAvisar_quando%s', (_caso, corpo) => {
+    const { aoEvento, fonte } = montar()
+
+    fonte.emitirTexto('NOVA_MENSAGEM', corpo)
+
+    expect(aoEvento).toHaveBeenCalledTimes(1)
+    expect(aoEvento).toHaveBeenCalledWith({ tipo: 'NOVA_MENSAGEM', clienteId: null })
+  })
+
   it('deveChamarAoEvento_quandoChegaMessage', () => {
     const { aoEvento, fonte } = montar()
 
