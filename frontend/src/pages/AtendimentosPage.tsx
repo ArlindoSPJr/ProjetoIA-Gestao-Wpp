@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { Conversa, QuadroResposta } from '../api/tipos'
 import { Sidebar } from '../components/Sidebar'
 import { NavItem } from '../components/NavItem'
 import { PageHeader } from '../components/PageHeader'
@@ -12,6 +13,14 @@ import { useEventosPainel } from '../hooks/useEventosPainel'
 import { useQuadro } from '../hooks/useQuadro'
 import styles from './AtendimentosPage.module.css'
 
+function encontrarCartao(quadro: QuadroResposta | null, conversaId: string | null): Conversa | null {
+  if (quadro === null || conversaId === null) {
+    return null
+  }
+  const todas = [...quadro.aguardandoHumano, ...quadro.humano, ...quadro.bot]
+  return todas.find((cartao) => cartao.conversaId === conversaId) ?? null
+}
+
 export function AtendimentosPage() {
   const { quadro, erro: erroQuadro, recarregar: recarregarQuadro } = useQuadro()
   const agora = useAgora()
@@ -21,10 +30,12 @@ export function AtendimentosPage() {
     setSelecionadaId(null)
     void recarregarQuadro()
   }
-  const { detalhe, erro: erroDetalhe, recarregar: recarregarDetalhe } = useDetalhe(
-    selecionadaId,
-    fecharERecarregar,
-  )
+  // o painel mostra o card do quadro atual; se ele some do quadro recarregado, a seleção se desfaz
+  const cartao = encontrarCartao(quadro, selecionadaId)
+  if (selecionadaId !== null && quadro !== null && cartao === null) {
+    setSelecionadaId(null)
+  }
+  const { chamado, complemento, recarregar: recarregarDetalhe } = useDetalhe(cartao, fecharERecarregar)
   const recarregarTudo = () => {
     void recarregarQuadro()
     void recarregarDetalhe()
@@ -45,7 +56,7 @@ export function AtendimentosPage() {
       </Sidebar>
       <main className={styles.principal}>
         <PageHeader titulo="Atendimentos" />
-        {(erroQuadro || erroDetalhe) && (
+        {(erroQuadro || chamado.erro || complemento.erro) && (
           <p className={styles.erro} role="alert">
             {MENSAGEM_FALHA_CARGA}
           </p>
@@ -81,9 +92,9 @@ export function AtendimentosPage() {
             />
           </div>
           <PainelLateral
-            detalhe={detalhe}
-            selecionada={selecionadaId !== null}
-            carregando={selecionadaId !== null && detalhe === null && !erroDetalhe}
+            cartao={cartao}
+            chamado={chamado}
+            complemento={complemento}
             agora={agora}
             aviso={aviso}
             aoAssumir={assumir}

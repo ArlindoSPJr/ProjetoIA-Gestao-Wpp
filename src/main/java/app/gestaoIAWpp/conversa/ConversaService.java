@@ -135,8 +135,9 @@ public class ConversaService {
     }
 
     /**
-     * O detalhe da conversa (RN06): vazio se ela não existe ou é de outra empresa. Os dados do chamado são os do chamado
-     * mais recente (RN05); sem chamado, motivos vazios e data e pedido nulos.
+     * O detalhe da conversa (RN02): vazio se ela não existe ou é de outra empresa. Em 2 consultas: a conversa e o
+     * chamado mais recente (aberto ou atendido), de onde vêm pedido, motivos e data; sem chamado, motivos vazios e
+     * pedido e data nulos.
      */
     @Transactional(readOnly = true)
     public Optional<ConversaDetalhe> detalhe(UUID empresaId, UUID conversaId) {
@@ -144,19 +145,11 @@ public class ConversaService {
     }
 
     private ConversaDetalhe detalheDe(UUID empresaId, Conversa conversa) {
-        List<Conversa> daConversa = List.of(conversa);
-        ClienteResumo cliente = resumoDoCliente(resumosDosClientes(empresaId, daConversa), conversa);
-        Optional<Chamado> chamado = chamadosPorConversa(empresaId, daConversa)
-                .getOrDefault(conversa.getId(), List.of()).stream().findFirst();
-        UltimaMensagem doCliente = mensagens
-                .findFirstByConversaIdAndAutorOrderByCriadoEmDesc(conversa.getId(), AutorMensagem.CLIENTE)
-                .map(ConversaService::paraUltimaMensagem).orElse(null);
-        return new ConversaDetalhe(conversa.getId(), conversa.getEstado(), conversa.getClienteId(),
-                nomeExibido(cliente), cliente.telefone(),
-                ultimasMensagens(empresaId, daConversa).get(conversa.getId()),
+        Optional<Chamado> chamado = chamados.maisRecenteDaConversa(empresaId, conversa.getId());
+        return new ConversaDetalhe(conversa.getId(), conversa.getEstado(),
                 chamado.map(Chamado::getPedidoId).orElse(null),
                 chamado.map(c -> List.copyOf(c.getMotivos())).orElse(List.of()),
-                chamado.map(Chamado::getCriadoEm).orElse(null), doCliente);
+                chamado.map(Chamado::getCriadoEm).orElse(null));
     }
 
     /** Reset da demo (RN12): roda antes do reset do pedido, porque o chamado referencia o pedido. */

@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
@@ -19,6 +20,19 @@ interface ChamadoRepository extends Repository<Chamado, UUID> {
 
     /** Todos os chamados das conversas pedidas, do mais recente para o mais antigo (o primeiro de cada conversa é o último). */
     List<Chamado> findByEmpresaIdAndConversaIdInOrderByCriadoEmDesc(UUID empresaId, Collection<UUID> conversaIds);
+
+    /**
+     * O chamado mais recente da conversa, aberto ou atendido, com os motivos no mesmo SELECT (sem uma segunda consulta
+     * para a coleção preguiçosa).
+     */
+    @EntityGraph(attributePaths = "motivos")
+    @Query("""
+            SELECT c FROM Chamado c
+            WHERE c.id = (SELECT u.id FROM Chamado u
+                          WHERE u.conversaId = :conversaId AND u.empresaId = :empresaId
+                          ORDER BY u.criadoEm DESC LIMIT 1)
+            """)
+    Optional<Chamado> maisRecenteDaConversa(@Param("empresaId") UUID empresaId, @Param("conversaId") UUID conversaId);
 
     /**
      * Passa o chamado {@code ABERTO} da conversa a {@code ATENDIDO} (assumir, RN07) e devolve o id; vazio se não havia

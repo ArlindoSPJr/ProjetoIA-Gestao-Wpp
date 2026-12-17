@@ -32,10 +32,13 @@ export type StatusPedido =
   | 'CONCLUIDO'
   | 'CANCELADO'
 
-export type ConversaDetalhe = Conversa & {
+// Só o que o card do quadro não tem: o chamado mais recente (motivos vazios e data nula sem chamado).
+export type ConversaDetalhe = {
+  conversaId: string
+  estado: EstadoConversa
+  pedidoId: string | null
   motivos: MotivoChamado[]
   chamadoCriadoEm: string | null
-  ultimaMensagemDoCliente: UltimaMensagem | null
 }
 
 export type PedidoResposta = {

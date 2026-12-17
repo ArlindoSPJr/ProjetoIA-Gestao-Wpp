@@ -84,30 +84,22 @@ class ConversaControllerTest {
     @DisplayName("GET do detalhe devolve 200 com o contrato JSON quando a conversa existe na empresa atual")
     void deveDevolverDetalhe_quandoConversaExiste() throws Exception {
         UUID conversaId = UUID.randomUUID();
-        UUID clienteId = UUID.randomUUID();
         UUID pedidoId = UUID.randomUUID();
         when(empresaAtual.id()).thenReturn(empresa);
         when(conversas.detalhe(empresa, conversaId)).thenReturn(Optional.of(new ConversaDetalhe(conversaId,
-                EstadoConversa.AGUARDANDO_HUMANO, clienteId, "Ana", "5511999990000",
-                new UltimaMensagem("ok", AutorMensagem.BOT, OffsetDateTime.parse("2026-12-16T11:05:00Z")), pedidoId,
+                EstadoConversa.AGUARDANDO_HUMANO, pedidoId,
                 List.of(MotivoChamado.PEDIDO_FINALIZADO, MotivoChamado.CLIENTE_PEDIU),
-                OffsetDateTime.parse("2026-12-16T11:01:00Z"),
-                new UltimaMensagem("oi", AutorMensagem.CLIENTE, OffsetDateTime.parse("2026-12-16T11:00:00Z")))));
+                OffsetDateTime.parse("2026-12-16T11:01:00Z"))));
 
         mvc.perform(get("/api/conversas/{conversaId}", conversaId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.conversaId").value(conversaId.toString()))
                 .andExpect(jsonPath("$.estado").value("AGUARDANDO_HUMANO"))
-                .andExpect(jsonPath("$.clienteId").value(clienteId.toString()))
-                .andExpect(jsonPath("$.nome").value("Ana"))
-                .andExpect(jsonPath("$.telefone").value("5511999990000"))
-                .andExpect(jsonPath("$.ultimaMensagem.autor").value("BOT"))
                 .andExpect(jsonPath("$.pedidoId").value(pedidoId.toString()))
                 .andExpect(jsonPath("$.motivos[0]").value("PEDIDO_FINALIZADO"))
                 .andExpect(jsonPath("$.motivos[1]").value("CLIENTE_PEDIU"))
                 .andExpect(jsonPath("$.chamadoCriadoEm").value("2026-12-16T11:01:00Z"))
-                .andExpect(jsonPath("$.ultimaMensagemDoCliente.texto").value("oi"))
-                .andExpect(jsonPath("$.ultimaMensagemDoCliente.autor").value("CLIENTE"));
+                .andExpect(jsonPath("$.length()").value(5));
     }
 
     @Test
