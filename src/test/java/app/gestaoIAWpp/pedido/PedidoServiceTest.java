@@ -4,6 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -12,8 +16,12 @@ import static org.mockito.Mockito.when;
 import app.gestaoIAWpp.carrinho.CarrinhoResumo;
 import app.gestaoIAWpp.carrinho.CarrinhoService;
 import app.gestaoIAWpp.carrinho.ItemCarrinhoResumo;
+import app.gestaoIAWpp.cliente.ClienteResumo;
+import app.gestaoIAWpp.cliente.ClienteService;
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,9 +29,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -53,13 +63,16 @@ class PedidoServiceTest {
     CarrinhoService carrinho;
 
     @Mock
+    ClienteService clientes;
+
+    @Mock
     ApplicationEventPublisher eventos;
 
     PedidoService service;
 
     @BeforeEach
     void montarServico() {
-        service = new PedidoService(entregas, pagamentos, pedidos, enderecos, carrinho, eventos);
+        service = new PedidoService(entregas, pagamentos, pedidos, enderecos, carrinho, clientes, eventos);
     }
 
     private static Endereco enderecoSujo() {
@@ -130,6 +143,7 @@ class PedidoServiceTest {
     private void nadaSalvoNemPublicado() {
         verify(pedidos, never()).save(any());
         verify(pedidos, never()).proximoNumero(any());
+        verify(carrinho, never()).converter(any(), any());
         verifyNoInteractions(enderecos, eventos);
     }
 
@@ -164,6 +178,22 @@ class PedidoServiceTest {
 
         assertThat(resumo).isEqualTo(new PedidoResumo(PEDIDO, NUMERO,
                 StatusPedido.AGUARDANDO_VALIDACAO, "Entrega própria", "Pix", enderecoNormalizado()));
+    }
+
+    @Test
+    @DisplayName("T18 finalizar converte o carrinho do pedido depois de gravar e antes de publicar o evento")
+    void deveConverterOCarrinho_quandoFinalizaPedidoCompleto() {
+        carrinhoComItens();
+        entregaEncontrada(false);
+        pagamentoEncontrado();
+        saveAtribuiId();
+
+        finalizar(null);
+
+        InOrder ordem = inOrder(pedidos, carrinho, eventos);
+        ordem.verify(pedidos).save(any(Pedido.class));
+        ordem.verify(carrinho).converter(EMPRESA, CARRINHO);
+        ordem.verify(eventos).publishEvent(any(PedidoFinalizado.class));
     }
 
     @Test
@@ -365,5 +395,177 @@ class PedidoServiceTest {
 
         assertThat(resumo).contains(
                 new PedidoResumo(pedido.getId(), 3, StatusPedido.AGUARDANDO_VALIDACAO, "Entrega própria", "Pix", null));
+    }
+
+    private static final UUID PEDIDO_B = UUID.randomUUID();
+    private static final UUID CARRINHO_B = UUID.randomUUID();
+    private static final UUID CLIENTE_B = UUID.randomUUID();
+    private static final OffsetDateTime CRIADO_EM = OffsetDateTime.parse("2026-12-16T18:02:00-03:00");
+
+    private static Pedido pedidoDaLista(UUID id, int numero, UUID clienteId, UUID carrinhoId, BigDecimal valorTotal) {
+        Pedido pedido = new Pedido(EMPRESA, clienteId, carrinhoId, ENTREGA_ID, PAGAMENTO_ID, numero);
+        ReflectionTestUtils.setField(pedido, "id", id);
+        ReflectionTestUtils.setField(pedido, "valorTotal", valorTotal);
+        ReflectionTestUtils.setField(pedido, "criadoEm", CRIADO_EM);
+        return pedido;
+    }
+
+    private static CarrinhoResumo carrinhoDe(String preco, int quantidade) {
+        ItemCarrinhoResumo item = new ItemCarrinhoResumo(UUID.randomUUID(), "Camisa Básica (Preta / M)",
+                new BigDecimal(preco), quantidade);
+        return new CarrinhoResumo(List.of(item), item.subtotal());
+    }
+
+    private static ClienteResumo clienteComPerfil(UUID id) {
+        return new ClienteResumo(id, "BR.SIM5511", "5511999990000", null, "ana_s");
+    }
+
+    @Test
+    @DisplayName("T19 linha da lista usa o valor_total gravado, não a soma dos itens a preço atual")
+    void deveUsarOTotalGravado_quandoPedidoJaFoiValidado() {
+        Pedido gravado = pedidoDaLista(PEDIDO, 7, CLIENTE, CARRINHO, new BigDecimal("115.00"));
+        Pedido semTotal = pedidoDaLista(PEDIDO_B, 6, CLIENTE_B, CARRINHO_B, null);
+        when(pedidos.pagina(eq(EMPRESA), isNull(), any(Pageable.class))).thenReturn(List.of(gravado, semTotal));
+        when(pedidos.contar(EMPRESA, null)).thenReturn(2L);
+        when(carrinho.resumos(eq(EMPRESA), anyCollection())).thenReturn(Map.of(
+                CARRINHO, carrinhoDe("60.00", 2), CARRINHO_B, carrinhoDe("49.90", 2)));
+        when(clientes.resumos(eq(EMPRESA), anyCollection())).thenReturn(Map.of(
+                CLIENTE, clienteComPerfil(CLIENTE), CLIENTE_B, clienteComPerfil(CLIENTE_B)));
+
+        PaginaPedidos pagina = service.listar(EMPRESA, null, 0);
+
+        assertThat(pagina.pedidos()).extracting(PedidoNaLista::id).containsExactly(PEDIDO, PEDIDO_B);
+        assertThat(pagina.pedidos().get(0)).isEqualTo(new PedidoNaLista(PEDIDO, 7, "ana_s", 2,
+                new BigDecimal("115.00"), StatusPedido.AGUARDANDO_VALIDACAO, CRIADO_EM));
+        assertThat(pagina.totalPedidos()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("T20 linha da lista sem valor_total soma os itens a preço atual e as quantidades")
+    void deveSomarOsItens_quandoPedidoSemTotalGravado() {
+        Pedido pedido = pedidoDaLista(PEDIDO, 7, CLIENTE, CARRINHO, null);
+        when(pedidos.pagina(eq(EMPRESA), isNull(), any(Pageable.class))).thenReturn(List.of(pedido));
+        when(pedidos.contar(EMPRESA, null)).thenReturn(1L);
+        when(carrinho.resumos(eq(EMPRESA), anyCollection())).thenReturn(Map.of(CARRINHO, carrinhoDe("49.90", 2)));
+        when(clientes.resumos(eq(EMPRESA), anyCollection())).thenReturn(Map.of(CLIENTE, clienteComPerfil(CLIENTE)));
+
+        PedidoNaLista linha = service.listar(EMPRESA, null, 0).pedidos().get(0);
+
+        assertThat(linha.total()).isEqualTo(new BigDecimal("99.80"));
+        assertThat(linha.quantidadeItens()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("listar pede ao repositório a página, 10 por página, com o status e a empresa")
+    void devePedirAPaginaCom10PorPaginaEOStatus_quandoListaComFiltro() {
+        when(pedidos.pagina(eq(EMPRESA), eq(StatusPedido.CANCELADO), any(Pageable.class))).thenReturn(List.of());
+        when(pedidos.contar(EMPRESA, StatusPedido.CANCELADO)).thenReturn(12L);
+
+        PaginaPedidos pagina = service.listar(EMPRESA, StatusPedido.CANCELADO, 3);
+
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(pedidos).pagina(eq(EMPRESA), eq(StatusPedido.CANCELADO), pageable.capture());
+        assertThat(pageable.getValue().getPageNumber()).isEqualTo(3);
+        assertThat(pageable.getValue().getPageSize()).isEqualTo(10);
+        assertThat(pagina).isEqualTo(new PaginaPedidos(List.of(), 3, 12));
+    }
+
+    @Test
+    @DisplayName("listar página cujo offset estoura o int devolve vazia com o total, sem consultar a página")
+    void deveDevolverVaziaSemConsultarAPagina_quandoOffsetEstouraOInt() {
+        when(pedidos.contar(EMPRESA, null)).thenReturn(12L);
+
+        PaginaPedidos pagina = service.listar(EMPRESA, null, Integer.MAX_VALUE);
+
+        assertThat(pagina).isEqualTo(new PaginaPedidos(List.of(), Integer.MAX_VALUE, 12));
+        verify(pedidos, never()).pagina(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("listar com o maior offset que cabe no int ainda consulta a página")
+    void devePedirAPagina_quandoOffsetNoLimiteDoInt() {
+        int ultimaPaginaValida = Integer.MAX_VALUE / PedidoService.TAMANHO_DA_PAGINA;
+        when(pedidos.pagina(eq(EMPRESA), isNull(), any(Pageable.class))).thenReturn(List.of());
+        when(pedidos.contar(EMPRESA, null)).thenReturn(12L);
+
+        service.listar(EMPRESA, null, ultimaPaginaValida);
+
+        verify(pedidos).pagina(eq(EMPRESA), isNull(), any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("listar página vazia não consulta carrinhos nem clientes")
+    void deveDevolverVaziaSemConsultarCarrinhosNemClientes_quandoPaginaSemPedidos() {
+        when(pedidos.pagina(eq(EMPRESA), isNull(), any(Pageable.class))).thenReturn(List.of());
+        when(pedidos.contar(EMPRESA, null)).thenReturn(0L);
+
+        service.listar(EMPRESA, null, 0);
+
+        verifyNoInteractions(carrinho, clientes);
+    }
+
+    @Test
+    @DisplayName("listar com carrinho do pedido fora do lote é inconsistência: IllegalStateException")
+    void deveLancarIllegalState_quandoCarrinhoDoPedidoNaoVoltaDoLote() {
+        Pedido pedido = pedidoDaLista(PEDIDO, 7, CLIENTE, CARRINHO, null);
+        when(pedidos.pagina(eq(EMPRESA), isNull(), any(Pageable.class))).thenReturn(List.of(pedido));
+        when(pedidos.contar(EMPRESA, null)).thenReturn(1L);
+        when(carrinho.resumos(eq(EMPRESA), anyCollection())).thenReturn(Map.of());
+        when(clientes.resumos(eq(EMPRESA), anyCollection())).thenReturn(Map.of(CLIENTE, clienteComPerfil(CLIENTE)));
+
+        assertThatThrownBy(() -> service.listar(EMPRESA, null, 0)).isInstanceOf(IllegalStateException.class);
+    }
+
+    private void pedidoComFormasEResumos(Pedido pedido, boolean exigeEndereco, CarrinhoResumo itens) {
+        when(pedidos.findByIdAndEmpresaId(pedido.getId(), EMPRESA)).thenReturn(Optional.of(pedido));
+        when(entregas.findByIdAndEmpresaId(ENTREGA_ID, EMPRESA)).thenReturn(Optional.of(formaDeEntrega(exigeEndereco)));
+        when(pagamentos.findByIdAndEmpresaId(PAGAMENTO_ID, EMPRESA)).thenReturn(Optional.of(formaDePagamento()));
+        when(carrinho.resumos(eq(EMPRESA), anyCollection())).thenReturn(Map.of(CARRINHO, itens));
+        when(clientes.resumos(eq(EMPRESA), anyCollection())).thenReturn(Map.of(CLIENTE, clienteComPerfil(CLIENTE)));
+    }
+
+    @Test
+    @DisplayName("detalhe devolve vazio sem consultar mais nada quando o pedido não é da empresa")
+    void deveDevolverDetalheVazio_quandoPedidoNaoEhDaEmpresa() {
+        when(pedidos.findByIdAndEmpresaId(PEDIDO, EMPRESA)).thenReturn(Optional.empty());
+
+        assertThat(service.detalhe(EMPRESA, PEDIDO)).isEmpty();
+
+        verifyNoInteractions(entregas, pagamentos, carrinho, clientes, enderecos);
+    }
+
+    @Test
+    @DisplayName("T20 detalhe de entrega com endereço, validado: frete e total gravados, itens e cliente")
+    void deveMontarDetalheComEnderecoEFreteGravados_quandoPedidoValidadoComEntrega() {
+        Pedido pedido = pedidoDaLista(PEDIDO, 7, CLIENTE, CARRINHO, new BigDecimal("115.00"));
+        ReflectionTestUtils.setField(pedido, "frete", new BigDecimal("15.00"));
+        CarrinhoResumo itens = carrinhoDe("50.00", 2);
+        pedidoComFormasEResumos(pedido, true, itens);
+        when(enderecos.findByPedidoId(PEDIDO)).thenReturn(Optional.of(new PedidoEndereco(PEDIDO, enderecoNormalizado())));
+
+        PedidoDetalhe detalhe = service.detalhe(EMPRESA, PEDIDO).orElseThrow();
+
+        ItemCarrinhoResumo item = itens.itens().get(0);
+        assertThat(detalhe).isEqualTo(new PedidoDetalhe(PEDIDO, 7, StatusPedido.AGUARDANDO_VALIDACAO, "Entrega própria",
+                "Pix", true, enderecoNormalizado(), "ana_s", CRIADO_EM,
+                List.of(new ItemPedido(item.varianteId(), item.nome(), new BigDecimal("50.00"), 2,
+                        new BigDecimal("100.00"))),
+                2, new BigDecimal("100.00"), new BigDecimal("15.00"), new BigDecimal("115.00")));
+    }
+
+    @Test
+    @DisplayName("T20 detalhe de retirada ainda não validado: sem endereço nem frete, total é o subtotal dos itens")
+    void deveUsarSubtotalComoTotalESemEndereco_quandoRetiradaSemValorGravado() {
+        Pedido pedido = pedidoDaLista(PEDIDO, 7, CLIENTE, CARRINHO, null);
+        pedidoComFormasEResumos(pedido, false, carrinhoDe("49.90", 2));
+
+        PedidoDetalhe detalhe = service.detalhe(EMPRESA, PEDIDO).orElseThrow();
+
+        assertThat(detalhe.exigeEndereco()).isFalse();
+        assertThat(detalhe.endereco()).isNull();
+        assertThat(detalhe.frete()).isNull();
+        assertThat(detalhe.subtotalItens()).isEqualTo(new BigDecimal("99.80"));
+        assertThat(detalhe.total()).isEqualTo(new BigDecimal("99.80"));
+        verifyNoInteractions(enderecos);
     }
 }

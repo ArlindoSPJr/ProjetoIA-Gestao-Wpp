@@ -6,6 +6,7 @@ import static org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTest
 
 import app.gestaoIAWpp.TestcontainersConfiguration;
 import app.gestaoIAWpp.carrinho.CarrinhoService;
+import app.gestaoIAWpp.cliente.ClienteService;
 import app.gestaoIAWpp.produto.ProdutoService;
 import jakarta.persistence.EntityManager;
 import java.util.List;
@@ -24,7 +25,8 @@ import org.springframework.test.context.event.RecordApplicationEvents;
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = NONE)
 @RecordApplicationEvents
-@Import({TestcontainersConfiguration.class, PedidoService.class, CarrinhoService.class, ProdutoService.class})
+@Import({TestcontainersConfiguration.class, PedidoService.class, CarrinhoService.class, ClienteService.class,
+        ProdutoService.class})
 class PedidoServiceIT {
 
     @Autowired
@@ -222,8 +224,8 @@ class PedidoServiceIT {
     }
 
     @Test
-    @DisplayName("Pedido completo grava pedido e endereço normalizado, mantém o carrinho ABERTO e publica o evento")
-    void deveGravarPedidoEEndereco_eManterCarrinhoAberto_quandoPedidoCompleto() {
+    @DisplayName("Pedido completo grava pedido e endereço normalizado, converte o carrinho e publica o evento")
+    void deveGravarPedidoEEndereco_eConverterOCarrinho_quandoPedidoCompleto() {
         UUID empresa = lojaDemo();
         UUID cliente = clienteComCarrinho(empresa);
         UUID entregaId = formaDaLojaDemo("forma_entrega", empresa, "Entrega própria");
@@ -243,13 +245,40 @@ class PedidoServiceIT {
         assertThat(pedido).containsEntry("id", resumo.id()).containsEntry("numero", 1)
                 .containsEntry("status", "AGUARDANDO_VALIDACAO")
                 .containsEntry("forma_entrega_id", entregaId).containsEntry("forma_pagamento_id", pagamentoId)
-                .containsEntry("status_carrinho", "ABERTO");
+                .containsEntry("status_carrinho", "CONVERTIDO");
         Map<String, Object> endereco = jdbc.queryForMap("SELECT cep, uf, logradouro FROM pedido_endereco WHERE pedido_id = ?",
                 resumo.id());
         assertThat(endereco).containsEntry("cep", "01310100").containsEntry("uf", "SP")
                 .containsEntry("logradouro", "Avenida Paulista");
         List<PedidoFinalizado> publicados = eventos.stream(PedidoFinalizado.class).toList();
         assertThat(publicados).containsExactly(new PedidoFinalizado(resumo.id(), empresa, cliente));
+    }
+
+    @Test
+    @DisplayName("T45 depois do finalizar o próximo item cria carrinho novo e os itens do pedido ficam como estavam")
+    void deveCriarCarrinhoNovoSemMexerNosItensDoPedido_quandoClienteComprarDeNovoDepoisDeFinalizar() {
+        UUID empresa = lojaDemo();
+        UUID cliente = clienteComCarrinho(empresa);
+        UUID carrinhoDoPedido = carrinho.idDoAberto(empresa, cliente).orElseThrow();
+        PedidoResumo resumo = service.finalizar(empresa, cliente, new NovoPedido(
+                formaDaLojaDemo("forma_entrega", empresa, "Retirada na loja"), null,
+                formaDaLojaDemo("forma_pagamento", empresa, "Pix")));
+        UUID polo = jdbc.queryForObject("""
+                SELECT v.id FROM variante v JOIN produto p ON p.id = v.produto_id WHERE p.nome = 'Camisa Polo'
+                """, UUID.class);
+
+        assertThat(carrinho.ver(empresa, cliente).itens()).isEmpty();
+        carrinho.adicionar(empresa, cliente, polo, 1);
+        em.flush();
+
+        UUID novo = carrinho.idDoAberto(empresa, cliente).orElseThrow();
+        assertThat(novo).isNotEqualTo(carrinhoDoPedido);
+        assertThat(carrinho.ver(empresa, cliente).itens()).singleElement()
+                .satisfies(i -> assertThat(i.varianteId()).isEqualTo(polo));
+        assertThat(service.detalhe(empresa, resumo.id()).orElseThrow().itens()).singleElement()
+                .satisfies(i -> assertThat(i.quantidade()).isEqualTo(1));
+        assertThat(jdbc.queryForObject("SELECT carrinho_id FROM pedido WHERE id = ?", UUID.class, resumo.id()))
+                .isEqualTo(carrinhoDoPedido);
     }
 
     @Test

@@ -52,4 +52,8 @@ class PedidoEndereco {
         this.cidade = endereco.cidade();
         this.uf = endereco.uf();
     }
+
+    Endereco paraEndereco() {
+        return new Endereco(cep, logradouro, numero, complemento, bairro, cidade, uf);
+    }
 }

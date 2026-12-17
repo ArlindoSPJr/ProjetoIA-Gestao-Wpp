@@ -212,4 +212,78 @@ class CarrinhoServiceTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Variante " + pretaM + " do carrinho não existe.");
     }
+
+    private Carrinho carrinhoCom(UUID empresa, StatusCarrinho status, UUID variante, int quantidade) {
+        Carrinho c = new Carrinho(UUID.randomUUID(), empresa, UUID.randomUUID(), status);
+        c.incluir(new ItemCarrinho(UUID.randomUUID(), c, variante, quantidade));
+        return c;
+    }
+
+    @Test
+    @DisplayName("T21 converte o carrinho ABERTO: some do ver e o próximo item cria um carrinho novo")
+    void deveConverterECriarCarrinhoNovoNoProximoItem_quandoCarrinhoAberto() {
+        carrinho.adicionar(EMPRESA, CLIENTE, pretaM, 2);
+        UUID aberto = carrinho.idDoAberto(EMPRESA, CLIENTE).orElseThrow();
+
+        carrinho.converter(EMPRESA, aberto);
+
+        assertThat(carrinho.ver(EMPRESA, CLIENTE).itens()).isEmpty();
+        carrinho.adicionar(EMPRESA, CLIENTE, brancaM, 1);
+        assertThat(carrinho.idDoAberto(EMPRESA, CLIENTE)).isPresent().get().isNotEqualTo(aberto);
+        assertThat(carrinho.ver(EMPRESA, CLIENTE).itens()).singleElement()
+                .satisfies(i -> assertThat(i.varianteId()).isEqualTo(brancaM));
+    }
+
+    @Test
+    @DisplayName("T21 converter carrinho que não está ABERTO é falha técnica")
+    void deveLancarIllegalState_quandoConverterCarrinhoNaoAberto() {
+        carrinho.adicionar(EMPRESA, CLIENTE, pretaM, 1);
+        UUID aberto = carrinho.idDoAberto(EMPRESA, CLIENTE).orElseThrow();
+        carrinho.converter(EMPRESA, aberto);
+
+        assertThatThrownBy(() -> carrinho.converter(EMPRESA, aberto)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    @DisplayName("T24 reset devolve o estoque do ABERTO e do CONVERTIDO, não do ABANDONADO, e apaga todos da empresa")
+    void deveDevolverEstoqueDeAbertoEConvertidoEApagarTodos_quandoReiniciaDemo() {
+        Carrinho aberto = carrinhoCom(EMPRESA, StatusCarrinho.ABERTO, pretaM, 2);
+        Carrinho convertido = carrinhoCom(EMPRESA, StatusCarrinho.CONVERTIDO, brancaM, 3);
+        Carrinho abandonado = carrinhoCom(EMPRESA, StatusCarrinho.ABANDONADO, pretaM, 7);
+        Carrinho deOutraEmpresa = carrinhoCom(UUID.randomUUID(), StatusCarrinho.ABERTO, pretaM, 9);
+        carrinhos = CarrinhoTeste.repositorioCom(List.of(aberto, convertido, abandonado, deOutraEmpresa));
+        carrinho = new CarrinhoService(produtos, carrinhos);
+
+        carrinho.reiniciarDemo(EMPRESA);
+
+        verify(produtos).devolverEstoque(pretaM, 2);
+        verify(produtos).devolverEstoque(brancaM, 3);
+        verify(produtos, never()).devolverEstoque(pretaM, 7);
+        verify(produtos, never()).devolverEstoque(pretaM, 9);
+        assertThat(carrinhos.findByEmpresaIdAndIdIn(EMPRESA,
+                List.of(aberto.getId(), convertido.getId(), abandonado.getId()))).isEmpty();
+        assertThat(carrinhos.findByEmpresaIdAndIdIn(deOutraEmpresa.getEmpresaId(), List.of(deOutraEmpresa.getId())))
+                .hasSize(1);
+    }
+
+    @Test
+    @DisplayName("resumos devolve o resumo de cada carrinho da empresa, lendo as variantes de uma vez")
+    void deveResumirCadaCarrinhoDaEmpresaEmLote_quandoPedeVariosIds() {
+        Carrinho primeiro = carrinhoCom(EMPRESA, StatusCarrinho.CONVERTIDO, pretaM, 2);
+        primeiro.incluir(new ItemCarrinho(UUID.randomUUID(), primeiro, brancaM, 1));
+        Carrinho segundo = carrinhoCom(EMPRESA, StatusCarrinho.ABANDONADO, brancaM, 3);
+        Carrinho deOutraEmpresa = carrinhoCom(UUID.randomUUID(), StatusCarrinho.CONVERTIDO, pretaM, 1);
+        carrinho = new CarrinhoService(produtos,
+                CarrinhoTeste.repositorioCom(List.of(primeiro, segundo, deOutraEmpresa)));
+
+        Map<UUID, CarrinhoResumo> resumos = carrinho.resumos(EMPRESA,
+                List.of(primeiro.getId(), segundo.getId(), deOutraEmpresa.getId()));
+
+        assertThat(resumos).containsOnlyKeys(primeiro.getId(), segundo.getId());
+        assertThat(resumos.get(primeiro.getId()).total()).isEqualTo(new BigDecimal("149.70"));
+        assertThat(resumos.get(primeiro.getId()).itens()).extracting(ItemCarrinhoResumo::nome)
+                .containsExactly("Camisa Básica (Preta / M)", "Camisa Básica (Branca / M)");
+        assertThat(resumos.get(segundo.getId()).total()).isEqualTo(new BigDecimal("149.70"));
+        verify(produtos).resumirVariantes(any());
+    }
 }

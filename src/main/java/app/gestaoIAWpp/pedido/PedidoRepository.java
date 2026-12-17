@@ -1,7 +1,9 @@
 package app.gestaoIAWpp.pedido;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -14,6 +16,24 @@ interface PedidoRepository extends Repository<Pedido, UUID> {
 
     /** O pedido só vem se é da empresa (RN12, RN16a): id de outra empresa é "não encontrado". */
     Optional<Pedido> findByIdAndEmpresaId(UUID id, UUID empresaId);
+
+    /**
+     * RN01: a página da lista da empresa, do {@code criado_em} mais recente para o mais antigo (empate: maior
+     * {@code numero}). {@code status} nulo traz todos. O {@code Pageable} só pagina: a ordem é a da consulta.
+     */
+    @Query("""
+            select p from Pedido p
+            where p.empresaId = :empresaId and (:status is null or p.status = :status)
+            order by p.criadoEm desc, p.numero desc
+            """)
+    List<Pedido> pagina(@Param("empresaId") UUID empresaId, @Param("status") StatusPedido status, Pageable pageable);
+
+    /** O total do mesmo filtro da {@link #pagina}, para o rodapé "1–10 de N". */
+    @Query("""
+            select count(p) from Pedido p
+            where p.empresaId = :empresaId and (:status is null or p.status = :status)
+            """)
+    long contar(@Param("empresaId") UUID empresaId, @Param("status") StatusPedido status);
 
     boolean existsByEmpresaIdAndClienteIdAndStatus(UUID empresaId, UUID clienteId, StatusPedido status);
 
