@@ -7,7 +7,7 @@ export type Secao<T> = { dados: T | null; erro: boolean }
 // O resultado guarda a chave que o gerou: com outra chave, ele não vale.
 type Estado<T> = { chave: string | null; dados: T | null; erro: boolean }
 
-// `null` = a conversa não existe (404); os outros erros sobem como falha.
+// `null` = o recurso não existe (404); os outros erros sobem como falha.
 type Busca<T> = () => Promise<T | null>
 
 type Ultimo<T> = { buscar: Busca<T>; aoNulo: () => void }

@@ -63,10 +63,13 @@ describe('PedidosPage', () => {
     expect(within(linhaA).getByText('MS')).toBeInTheDocument()
     expect(within(linhaA).getByText('3')).toBeInTheDocument()
     expect(within(linhaA).getByText(/R\$\s159,70/)).toBeInTheDocument()
-    expect(within(linhaA).getByText('Aguardando validação')).toBeInTheDocument()
+    expect(within(linhaA).getByText('Aguardando validação').closest('[data-estado]')).toHaveAttribute(
+      'data-estado',
+      'espera',
+    )
     expect(within(linhaA).getByText(/^(hoje|\d\d\/\d\d) \d\d:\d\d$/)).toBeInTheDocument()
     const linhaB = screen.getByText('#41').closest('tr') as HTMLElement
-    expect(within(linhaB).getByText('Concluído')).toBeInTheDocument()
+    expect(within(linhaB).getByText('Concluído').closest('[data-estado]')).toHaveAttribute('data-estado', 'ok')
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Pedidos')
   })
 
@@ -112,7 +115,7 @@ describe('PedidosPage', () => {
     render(<PedidosPage />)
     await screen.findByText('1–10 de 37')
 
-    const abas = within(screen.getByRole('tablist')).getAllByRole('tab')
+    const abas = within(screen.getByRole('group', { name: 'Filtro por status' })).getAllByRole('button')
     expect(abas.map((aba) => aba.textContent)).toEqual([
       'Todos',
       'A validar',
@@ -120,7 +123,7 @@ describe('PedidosPage', () => {
       'Concluídos',
       'Cancelados',
     ])
-    expect(screen.getByRole('tab', { name: 'Todos' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('button', { name: 'Todos' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('deveVoltarParaPrimeiraPaginaEManterPainel_quandoTrocarDeAba', async () => {
@@ -134,12 +137,28 @@ describe('PedidosPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Próxima' }))
     await screen.findByText('11–20 de 37')
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Cancelados' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelados' }))
 
     await screen.findByText('1–10 de 37')
     expect(chamadas.at(-1)).toBe('/api/pedidos?pagina=0&status=CANCELADO')
-    expect(screen.getByRole('tab', { name: 'Cancelados' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('button', { name: 'Cancelados' })).toHaveAttribute('aria-pressed', 'true')
     expect(within(screen.getByRole('complementary', { name: NOME_PAINEL })).getByText('Pedido #37')).toBeInTheDocument()
+  })
+
+  it('deveSelecionarOPedido_quandoTeclarEnterNaLinha', async () => {
+    fakeFetch({
+      'GET /api/pedidos': { corpo: paginaDePedidos({ pedidos: [pedidoNaLista({ id: 'ped-1', numero: 42 })] }) },
+      'GET /api/pedidos/ped-1': { corpo: pedidoResposta() },
+    })
+    render(<PedidosPage />)
+    const linha = (await screen.findByText('#42')).closest('tr') as HTMLElement
+
+    linha.focus()
+    await userEvent.keyboard('{Enter}')
+
+    const painel = screen.getByRole('complementary', { name: NOME_PAINEL })
+    expect(await within(painel).findByText('Pedido #42')).toBeInTheDocument()
+    expect(linha).toHaveAttribute('aria-current', 'true')
   })
 
   it('deveMostrarConviteEDepoisODetalhe_quandoClicarNaLinha', async () => {

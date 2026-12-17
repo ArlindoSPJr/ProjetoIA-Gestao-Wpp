@@ -37,4 +37,14 @@ describe('usePedidoSelecionado', () => {
     await waitFor(() => expect(aoNaoEncontrado).toHaveBeenCalledTimes(1))
     expect(result.current.pedido).toEqual({ dados: null, erro: false })
   })
+
+  it('deveMarcarErro_quandoFalhaNaoEh404', async () => {
+    fakeFetch({ 'GET /api/pedidos/ped-1': { status: 500 } })
+    const aoNaoEncontrado = vi.fn()
+
+    const { result } = renderHook(() => usePedidoSelecionado('ped-1', aoNaoEncontrado))
+
+    await waitFor(() => expect(result.current.pedido.erro).toBe(true))
+    expect(aoNaoEncontrado).not.toHaveBeenCalled()
+  })
 })

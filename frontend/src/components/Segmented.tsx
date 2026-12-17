@@ -13,7 +13,7 @@ type PropsTab = { label: string; ativa: boolean; aoClicar: () => void }
 
 function Tab({ label, ativa, aoClicar }: PropsTab) {
   return (
-    <button type="button" role="tab" className={styles.tab} aria-selected={ativa} onClick={aoClicar}>
+    <button type="button" className={styles.tab} aria-pressed={ativa} onClick={aoClicar}>
       {label}
     </button>
   )
@@ -21,7 +21,7 @@ function Tab({ label, ativa, aoClicar }: PropsTab) {
 
 export function Segmented<T extends string>({ rotulo, opcoes, valor, aoMudar }: Props<T>) {
   return (
-    <div className={styles.segmentado} role="tablist" aria-label={rotulo}>
+    <div className={styles.segmentado} role="group" aria-label={rotulo}>
       {opcoes.map((opcao) => (
         <Tab
           key={opcao.valor}
