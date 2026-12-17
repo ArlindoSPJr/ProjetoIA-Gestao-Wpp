@@ -3,6 +3,8 @@ import type {
   CarrinhoResposta,
   Conversa,
   ConversaDetalhe,
+  PaginaPedidos,
+  PedidoNaLista,
   PedidoResposta,
   QuadroResposta,
 } from '../src/api/tipos'
@@ -75,8 +77,45 @@ export function pedidoResposta(sobrescritas: Partial<PedidoResposta> = {}): Pedi
     status: 'AGUARDANDO_VALIDACAO',
     formaEntrega: 'Entrega em casa',
     formaPagamento: 'Pix',
+    exigeEndereco: true,
+    endereco: {
+      cep: '30130010',
+      logradouro: 'Rua das Flores',
+      numero: '120',
+      complemento: 'Apto 4',
+      bairro: 'Centro',
+      cidade: 'Belo Horizonte',
+      uf: 'MG',
+    },
+    cliente: 'Mariana Souza',
+    criadoEm: '2026-12-15T11:56:00Z',
+    itens: [
+      { varianteId: 'var-1', nome: 'Camiseta Polo Azul M', precoUnitario: 59.9, quantidade: 2, subtotal: 119.8 },
+      { varianteId: 'var-2', nome: 'Boné Preto', precoUnitario: 39.9, quantidade: 1, subtotal: 39.9 },
+    ],
+    quantidadeItens: 3,
+    subtotalItens: 159.7,
+    frete: null,
+    total: 159.7,
     ...sobrescritas,
   }
+}
+
+export function pedidoNaLista(sobrescritas: Partial<PedidoNaLista> = {}): PedidoNaLista {
+  return {
+    id: 'ped-1',
+    numero: 42,
+    cliente: 'Mariana Souza',
+    quantidadeItens: 3,
+    total: 159.7,
+    status: 'AGUARDANDO_VALIDACAO',
+    criadoEm: '2026-12-15T11:56:00Z',
+    ...sobrescritas,
+  }
+}
+
+export function paginaDePedidos(sobrescritas: Partial<PaginaPedidos> = {}): PaginaPedidos {
+  return { pedidos: [pedidoNaLista()], pagina: 0, totalPedidos: 1, ...sobrescritas }
 }
 
 export function carrinhoResposta(sobrescritas: Partial<CarrinhoResposta> = {}): CarrinhoResposta {

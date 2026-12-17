@@ -1,7 +1,5 @@
 import { useState } from 'react'
 import type { Conversa, QuadroResposta } from '../api/tipos'
-import { Sidebar } from '../components/Sidebar'
-import { NavItem } from '../components/NavItem'
 import { PageHeader } from '../components/PageHeader'
 import { KanbanColumn } from '../components/KanbanColumn'
 import { PainelLateral } from '../components/PainelLateral'
@@ -66,58 +64,53 @@ export function AtendimentosPage() {
   const vazio = (texto: string) => (quadro ? texto : '')
 
   return (
-    <div className={styles.pagina}>
-      <Sidebar>
-        <NavItem ativo icone="atendimentos" label="Atendimentos" />
-      </Sidebar>
-      <main className={styles.principal}>
-        <PageHeader titulo="Atendimentos" />
-        {(erroQuadro || chamado.erro || complemento.erro) && (
-          <p className={styles.erro} role="alert">
-            {MENSAGEM_FALHA_CARGA}
-          </p>
-        )}
-        <div className={styles.corpo}>
-          <div className={styles.quadro}>
-            <KanbanColumn
-              tom="espera"
-              titulo="AGUARDANDO_HUMANO"
-              textoVazio={vazio("Nenhuma conversa aguardando")}
-              agora={agora}
-              cartoes={quadro?.aguardandoHumano ?? []}
-              selecionadaId={selecionadaId}
-              aoSelecionar={setSelecionadaId}
-            />
-            <KanbanColumn
-              tom="humano"
-              titulo="HUMANO"
-              textoVazio={vazio("Nenhuma conversa com atendente")}
-              agora={agora}
-              cartoes={quadro?.humano ?? []}
-              selecionadaId={selecionadaId}
-              aoSelecionar={setSelecionadaId}
-            />
-            <KanbanColumn
-              tom="bot"
-              titulo="BOT"
-              textoVazio={vazio("Nenhuma conversa com o bot nas últimas 24h")}
-              agora={agora}
-              cartoes={quadro?.bot ?? []}
-              selecionadaId={selecionadaId}
-              aoSelecionar={setSelecionadaId}
-            />
-          </div>
-          <PainelLateral
-            cartao={cartao}
-            chamado={chamado}
-            complemento={complemento}
+    <main className={styles.principal}>
+      <PageHeader titulo="Atendimentos" />
+      {(erroQuadro || chamado.erro || complemento.erro) && (
+        <p className={styles.erro} role="alert">
+          {MENSAGEM_FALHA_CARGA}
+        </p>
+      )}
+      <div className={styles.corpo}>
+        <div className={styles.quadro}>
+          <KanbanColumn
+            tom="espera"
+            titulo="AGUARDANDO_HUMANO"
+            textoVazio={vazio("Nenhuma conversa aguardando")}
             agora={agora}
-            aviso={aviso}
-            aoAssumir={assumir}
-            aoFechar={() => setSelecionadaId(null)}
+            cartoes={quadro?.aguardandoHumano ?? []}
+            selecionadaId={selecionadaId}
+            aoSelecionar={setSelecionadaId}
+          />
+          <KanbanColumn
+            tom="humano"
+            titulo="HUMANO"
+            textoVazio={vazio("Nenhuma conversa com atendente")}
+            agora={agora}
+            cartoes={quadro?.humano ?? []}
+            selecionadaId={selecionadaId}
+            aoSelecionar={setSelecionadaId}
+          />
+          <KanbanColumn
+            tom="bot"
+            titulo="BOT"
+            textoVazio={vazio("Nenhuma conversa com o bot nas últimas 24h")}
+            agora={agora}
+            cartoes={quadro?.bot ?? []}
+            selecionadaId={selecionadaId}
+            aoSelecionar={setSelecionadaId}
           />
         </div>
-      </main>
-    </div>
+        <PainelLateral
+          cartao={cartao}
+          chamado={chamado}
+          complemento={complemento}
+          agora={agora}
+          aviso={aviso}
+          aoAssumir={assumir}
+          aoFechar={() => setSelecionadaId(null)}
+        />
+      </div>
+    </main>
   )
 }

@@ -1,0 +1,31 @@
+.resumo {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+}
+
+.linha,
+.total {
+  display: flex;
+  justify-content: space-between;
+}
+
+.total {
+  padding-top: var(--spacing-3);
+  border-top: 1px solid var(--color-line);
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.resumo dd {
+  margin: 0;
+}
+
+.valor {
+  font-family: var(--font-mono);
+}

@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { carrinhoResposta, conversa, detalheDaConversa, pedidoResposta } from '../../test/fakes'
 import type { Conversa, ConversaDetalhe } from '../api/tipos'
-import type { Complemento, Secao } from '../hooks/useDetalhe'
+import type { Complemento } from '../hooks/useDetalhe'
+import type { Secao } from '../hooks/useSecao'
 import { PainelLateral } from './PainelLateral'
 
 const AGORA = Date.parse('2026-12-15T12:00:00Z')

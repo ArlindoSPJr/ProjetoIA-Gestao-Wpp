@@ -151,18 +151,15 @@ describe('AtendimentosPage', () => {
     expect(screen.getByText('há 1 min')).toBeInTheDocument()
   })
 
-  it('deveMostrarSidebarSoComAtendimentos_quandoPaginaCarrega', async () => {
+  it('deveMostrarSoOCabecalhoSemMenu_quandoPaginaCarrega', async () => {
     instalarEventSourceFalso()
     fakeFetch({ 'GET /api/conversas': { corpo: quadro() } })
 
     const { container } = render(<AtendimentosPage />)
     await screen.findByText('Nenhuma conversa aguardando')
 
-    // o NavItem é um <a> sem href (sem papel de link): conta pelo atributo que ele sempre carrega
-    const itens = container.querySelectorAll('nav [data-icone]')
-    expect(itens).toHaveLength(1)
-    expect(itens[0]).toHaveTextContent('Atendimentos')
-    expect(itens[0]).toHaveAttribute('aria-current', 'page')
+    // o menu lateral é do App (a página não monta Sidebar)
+    expect(container.querySelector('nav')).toBeNull()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Atendimentos')
   })
 })

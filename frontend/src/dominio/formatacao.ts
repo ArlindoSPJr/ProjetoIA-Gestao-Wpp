@@ -1,4 +1,5 @@
 import type {
+  EnderecoPedido,
   MotivoChamado,
   StatusPedido,
   UltimaMensagem,
@@ -57,4 +58,23 @@ export function formatarMoeda(valor: number): string {
 
 export function textoStatusPedido(status: StatusPedido): string {
   return TEXTO_DO_STATUS_PEDIDO[status]
+}
+
+const doisDigitos = (n: number) => String(n).padStart(2, '0')
+
+/** Data de criação do pedido no fuso de quem olha: "hoje 10:14" no mesmo dia, senão "16/12 18:02". */
+export function dataDoPedido(iso: string, agora: number): string {
+  const data = new Date(iso)
+  const hora = `${doisDigitos(data.getHours())}:${doisDigitos(data.getMinutes())}`
+  if (data.toDateString() === new Date(agora).toDateString()) {
+    return `hoje ${hora}`
+  }
+  return `${doisDigitos(data.getDate())}/${doisDigitos(data.getMonth() + 1)} ${hora}`
+}
+
+/** "Rua das Flores, 120 – Apto 4, Centro, Belo Horizonte/MG, CEP 30130-010" (complemento só se houver). */
+export function formatarEndereco(endereco: EnderecoPedido): string {
+  const complemento = endereco.complemento === null ? '' : ` – ${endereco.complemento}`
+  const cep = endereco.cep.replace(/^(\d{5})(\d{3})$/, '$1-$2')
+  return `${endereco.logradouro}, ${endereco.numero}${complemento}, ${endereco.bairro}, ${endereco.cidade}/${endereco.uf}, CEP ${cep}`
 }

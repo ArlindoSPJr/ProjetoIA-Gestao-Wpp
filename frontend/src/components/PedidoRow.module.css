@@ -1,0 +1,48 @@
+.linha {
+  cursor: pointer;
+  border-bottom: 1px solid var(--color-line);
+  font-size: var(--text-base);
+  color: var(--color-ink);
+}
+
+.linha td {
+  padding: var(--spacing-3) var(--spacing-4);
+  vertical-align: middle;
+}
+
+.linha:hover {
+  background: var(--color-sunken);
+}
+
+.linha[data-selecionado='sim'] {
+  background: var(--color-accent-soft);
+}
+
+.numero {
+  font-family: var(--font-mono);
+  font-weight: var(--font-weight-semibold);
+}
+
+.cliente {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+}
+
+.nome {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.valor {
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+.data {
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+  white-space: nowrap;
+}
