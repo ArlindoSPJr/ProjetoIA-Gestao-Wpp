@@ -1,5 +1,6 @@
 package app.gestaoIAWpp.pedido;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -34,6 +35,20 @@ interface PedidoRepository extends Repository<Pedido, UUID> {
             where p.empresaId = :empresaId and (:status is null or p.status = :status)
             """)
     long contar(@Param("empresaId") UUID empresaId, @Param("status") StatusPedido status);
+
+    /**
+     * RN04: valida o pedido. O UPDATE é condicional ao status {@code AGUARDANDO_VALIDACAO} e à empresa, então de dois
+     * atendentes simultâneos só um afeta a linha (D01). Devolve o id ou vazio se o pedido já não aguarda validação.
+     * {@code frete} nulo (retirada) grava NULL, por isso o {@code CAST}: o PostgreSQL não infere o tipo de um
+     * parâmetro nulo. Sem {@code @Modifying}: o {@code RETURNING} devolve valor.
+     */
+    @Query(nativeQuery = true, value = """
+            UPDATE pedido SET status = 'AGUARDANDO_PAGAMENTO', frete = CAST(:frete AS numeric), valor_total = :total
+            WHERE id = :id AND empresa_id = :empresaId AND status = 'AGUARDANDO_VALIDACAO'
+            RETURNING id
+            """)
+    Optional<UUID> validar(@Param("empresaId") UUID empresaId, @Param("id") UUID id,
+            @Param("frete") BigDecimal frete, @Param("total") BigDecimal total);
 
     boolean existsByEmpresaIdAndClienteIdAndStatus(UUID empresaId, UUID clienteId, StatusPedido status);
 
