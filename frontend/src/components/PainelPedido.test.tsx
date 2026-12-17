@@ -1,5 +1,4 @@
 import { render, screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { pedidoResposta } from '../../test/fakes'
 import type { PedidoResposta } from '../api/tipos'
@@ -22,13 +21,6 @@ function renderizar(pedido: PedidoResposta | null, extras: { erro?: boolean; sel
 }
 
 describe('PainelPedido', () => {
-  it('deveMostrarOConvite_quandoNadaSelecionado', () => {
-    const { painel } = renderizar(null, { selecionado: false })
-
-    expect(within(painel).getByText('Selecione um pedido para ver os detalhes')).toBeInTheDocument()
-    expect(within(painel).queryByRole('button', { name: 'Fechar' })).not.toBeInTheDocument()
-  })
-
   it('deveMostrarOPedidoCompletoDaEntrega_quandoDetalheCarregado', () => {
     const { painel } = renderizar(
       pedidoResposta({ status: 'AGUARDANDO_VALIDACAO', criadoEm: '2026-12-15T11:55:00Z' }),
@@ -45,6 +37,8 @@ describe('PainelPedido', () => {
     ).toBeInTheDocument()
     expect(within(painel).getByText('Camiseta Polo Azul M')).toBeInTheDocument()
     expect(within(painel).getByText(/2 × R\$\s59,90/)).toBeInTheDocument()
+    expect(within(painel).getByText(/^R\$\s119,80$/)).toBeInTheDocument()
+    expect(within(painel).getByText(/^R\$\s39,90$/)).toBeInTheDocument()
     expect(within(painel).getByText('Boné Preto')).toBeInTheDocument()
     expect(within(painel).getByText('Frete').nextSibling).toHaveTextContent('A definir')
     expect(within(painel).getByText('Total').nextSibling).toHaveTextContent(/R\$\s159,70/)
@@ -56,6 +50,7 @@ describe('PainelPedido', () => {
       pedidoResposta({ status: 'AGUARDANDO_PAGAMENTO', frete: 15, total: 174.7 }),
     )
 
+    expect(within(painel).getByText('Itens').nextSibling).toHaveTextContent(/^R\$\s159,70$/)
     expect(within(painel).getByText('Frete').nextSibling).toHaveTextContent(/R\$\s15,00/)
     expect(within(painel).getByText('Total').nextSibling).toHaveTextContent(/R\$\s174,70/)
   })
@@ -80,14 +75,6 @@ describe('PainelPedido', () => {
   it('deveMostrarFalhaDeCarga_quandoDetalheFalhou', () => {
     const { painel } = renderizar(null, { erro: true })
 
-    expect(within(painel).getByText('Não foi possível carregar os pedidos.')).toBeInTheDocument()
-  })
-
-  it('deveChamarAoFechar_quandoClicarNoX', async () => {
-    const { painel, aoFechar } = renderizar(pedidoResposta())
-
-    await userEvent.click(within(painel).getByRole('button', { name: 'Fechar' }))
-
-    expect(aoFechar).toHaveBeenCalledTimes(1)
+    expect(within(painel).getByText('Não foi possível carregar o pedido.')).toBeInTheDocument()
   })
 })

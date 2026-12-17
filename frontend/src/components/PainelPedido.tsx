@@ -1,5 +1,5 @@
 import type { PedidoResposta } from '../api/tipos'
-import { MENSAGEM_FALHA_CARGA_PEDIDOS } from '../dominio/mensagens'
+import { MENSAGEM_FALHA_CARGA_PEDIDO } from '../dominio/mensagens'
 import { dataDoPedido, formatarEndereco, iniciais, tempoRelativo } from '../dominio/formatacao'
 import type { Secao } from '../hooks/useSecao'
 import { Avatar } from './Avatar'
@@ -72,7 +72,7 @@ export function PainelPedido({ selecionado, pedido, agora, aoFechar }: Props) {
         {pedido.dados !== null ? (
           <Detalhe pedido={pedido.dados} agora={agora} />
         ) : (
-          <p className={styles.texto}>{pedido.erro ? MENSAGEM_FALHA_CARGA_PEDIDOS : 'Carregando…'}</p>
+          <p className={styles.texto}>{pedido.erro ? MENSAGEM_FALHA_CARGA_PEDIDO : 'Carregando…'}</p>
         )}
       </div>
     </aside>
