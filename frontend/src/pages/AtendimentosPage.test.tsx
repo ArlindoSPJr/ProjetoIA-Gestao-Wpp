@@ -490,6 +490,11 @@ describe('AtendimentosPage com painel lateral', () => {
     )
     expect(screen.queryByText('Mariana Souza')).not.toBeInTheDocument()
     expect(within(painelAberto()).queryByRole('button', { name: 'Fechar' })).not.toBeInTheDocument()
+    // a seleção se desfez de verdade: o card que volta ao quadro não reabre o painel
+    sumiu = false
+    act(() => FonteFalsa.instancias[0].emitir('NOVA_MENSAGEM'))
+    expect(await screen.findByRole('button', { name: /Mariana Souza/ })).not.toHaveAttribute('data-selecionado', 'sim')
+    expect(within(painelAberto()).getByText('Selecione um atendimento para ver os detalhes')).toBeInTheDocument()
   })
 
   it('deveBuscarSoChamadoECarrinhoEmParalelo_quandoCardSemPedidoIdEClicado', async () => {

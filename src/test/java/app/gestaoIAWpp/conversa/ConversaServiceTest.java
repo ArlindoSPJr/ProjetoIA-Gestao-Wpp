@@ -531,7 +531,7 @@ class ConversaServiceTest {
     }
 
     @Test
-    @DisplayName("T05 conversa que não é da empresa (ou não existe) devolve vazio sem consultar o chamado")
+    @DisplayName("RN02 conversa que não é da empresa (ou não existe) devolve vazio sem consultar o chamado")
     void deveDevolverVazio_quandoConversaNaoEhDaEmpresa() {
         when(conversas.findByEmpresaIdAndId(EMPRESA, CONVERSA)).thenReturn(Optional.empty());
 
