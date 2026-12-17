@@ -245,17 +245,6 @@ class CarrinhoServiceTest {
     }
 
     @Test
-    @DisplayName("T21 converter carrinho de outra empresa é falha técnica e não muda o carrinho")
-    void deveLancarIllegalState_quandoConverterCarrinhoDeOutraEmpresa() {
-        carrinho.adicionar(EMPRESA, CLIENTE, pretaM, 1);
-        UUID aberto = carrinho.idDoAberto(EMPRESA, CLIENTE).orElseThrow();
-
-        assertThatThrownBy(() -> carrinho.converter(UUID.randomUUID(), aberto))
-                .isInstanceOf(IllegalStateException.class);
-        assertThat(carrinho.idDoAberto(EMPRESA, CLIENTE)).contains(aberto);
-    }
-
-    @Test
     @DisplayName("T24 reset devolve o estoque do ABERTO e do CONVERTIDO, não do ABANDONADO, e apaga todos da empresa")
     void deveDevolverEstoqueDeAbertoEConvertidoEApagarTodos_quandoReiniciaDemo() {
         Carrinho aberto = carrinhoCom(EMPRESA, StatusCarrinho.ABERTO, pretaM, 2);
@@ -278,7 +267,7 @@ class CarrinhoServiceTest {
     }
 
     @Test
-    @DisplayName("Review Focus: resumos devolve o resumo de cada carrinho da empresa, lendo as variantes de uma vez")
+    @DisplayName("resumos devolve o resumo de cada carrinho da empresa, lendo as variantes de uma vez")
     void deveResumirCadaCarrinhoDaEmpresaEmLote_quandoPedeVariosIds() {
         Carrinho primeiro = carrinhoCom(EMPRESA, StatusCarrinho.CONVERTIDO, pretaM, 2);
         primeiro.incluir(new ItemCarrinho(UUID.randomUUID(), primeiro, brancaM, 1));

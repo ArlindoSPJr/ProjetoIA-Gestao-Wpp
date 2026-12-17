@@ -157,13 +157,15 @@ public class PedidoService {
 
     /**
      * A página da lista de pedidos da empresa (RN01, RN02), com o total do filtro; {@code status} nulo traz todos.
-     * Carrinhos e clientes da página vêm em lote, uma consulta cada. Página além do fim é lista vazia com o total
-     * (D10). Quem chama garante {@code pagina >= 0}.
+     * Carrinhos e clientes da página vêm em lote, uma consulta cada. Página além do fim, mesmo a que
+     * estoura o {@code OFFSET}, é lista vazia com o total (D10). Quem chama garante {@code pagina >= 0}.
      */
     @Transactional(readOnly = true)
     public PaginaPedidos listar(UUID empresaId, StatusPedido status, int pagina) {
-        List<Pedido> daPagina = pedidos.pagina(empresaId, status, PageRequest.of(pagina, TAMANHO_DA_PAGINA));
         long total = pedidos.contar(empresaId, status);
+        List<Pedido> daPagina = offsetCabeNoInt(pagina)
+                ? pedidos.pagina(empresaId, status, PageRequest.of(pagina, TAMANHO_DA_PAGINA))
+                : List.of();
         if (daPagina.isEmpty()) {
             return new PaginaPedidos(List.of(), pagina, total);
         }
@@ -175,6 +177,11 @@ public class PedidoService {
                 .map(p -> linha(p, daConsulta(itens, p.getCarrinhoId()), daConsulta(doClientes, p.getClienteId())))
                 .toList();
         return new PaginaPedidos(linhas, pagina, total);
+    }
+
+    /** O {@code OFFSET} da consulta é um {@code int}: página maior que isso está além do fim, sem ir ao banco. */
+    private static boolean offsetCabeNoInt(int pagina) {
+        return (long) pagina * TAMANHO_DA_PAGINA <= Integer.MAX_VALUE;
     }
 
     private static PedidoNaLista linha(Pedido pedido, CarrinhoResumo itens, ClienteResumo cliente) {

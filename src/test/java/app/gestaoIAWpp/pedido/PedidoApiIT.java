@@ -75,7 +75,7 @@ class PedidoApiIT {
     }
 
     @Test
-    @DisplayName("T33 devolve 200 com número, status e formas quando o pedido é da empresa atual")
+    @DisplayName("Detalhe: devolve 200 com número, status e formas quando o pedido é da empresa atual")
     void deveDevolverOPedido_quandoPedidoDaEmpresa() throws Exception {
         UUID daLoja = pedido(lojaDemo(), 7001, "Retirada IT", "Pix IT");
 
@@ -91,7 +91,7 @@ class PedidoApiIT {
     }
 
     @Test
-    @DisplayName("T33 responde 404 com erro fixo quando o pedido é de outra empresa")
+    @DisplayName("Detalhe: responde 404 com erro fixo quando o pedido é de outra empresa")
     void deveResponder404ComErro_quandoPedidoDeOutraEmpresa() throws Exception {
         UUID deOutra = pedido(outraEmpresa(), 7002, "Entrega Outra", "Cartão Outra");
 
@@ -101,7 +101,7 @@ class PedidoApiIT {
     }
 
     @Test
-    @DisplayName("T33 responde 404 com o mesmo erro quando o id não existe")
+    @DisplayName("Detalhe: responde 404 com o mesmo erro quando o id não existe")
     void deveResponder404ComErro_quandoIdInexistente() throws Exception {
         mvc.perform(get("/api/pedidos/{id}", UUID.randomUUID()))
                 .andExpect(status().isNotFound())
@@ -109,7 +109,7 @@ class PedidoApiIT {
     }
 
     @Test
-    @DisplayName("T33 responde 400 com erro fixo, sem ecoar a entrada, quando o id é malformado")
+    @DisplayName("Detalhe: responde 400 com erro fixo, sem ecoar a entrada, quando o id é malformado")
     void deveResponder400ComErro_quandoIdMalformado() throws Exception {
         mvc.perform(get("/api/pedidos/abc"))
                 .andExpect(status().isBadRequest())
@@ -208,6 +208,17 @@ class PedidoApiIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.pedidos", hasSize(0)))
                 .andExpect(jsonPath("$.pagina").value(5))
+                .andExpect(jsonPath("$.totalPedidos").value(12));
+    }
+
+    @Test
+    @DisplayName("T32 página gigante, cujo offset estoura o int, também devolve lista vazia com o total")
+    void deveDevolverListaVaziaComTotal_quandoPaginaGigante() throws Exception {
+        dozePedidosComEmpate();
+
+        mvc.perform(get("/api/pedidos").param("pagina", String.valueOf(Integer.MAX_VALUE)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pedidos", hasSize(0)))
                 .andExpect(jsonPath("$.totalPedidos").value(12));
     }
 

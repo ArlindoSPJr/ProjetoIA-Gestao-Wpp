@@ -471,6 +471,29 @@ class PedidoServiceTest {
     }
 
     @Test
+    @DisplayName("listar página cujo offset estoura o int devolve vazia com o total, sem consultar a página")
+    void deveDevolverVaziaSemConsultarAPagina_quandoOffsetEstouraOInt() {
+        when(pedidos.contar(EMPRESA, null)).thenReturn(12L);
+
+        PaginaPedidos pagina = service.listar(EMPRESA, null, Integer.MAX_VALUE);
+
+        assertThat(pagina).isEqualTo(new PaginaPedidos(List.of(), Integer.MAX_VALUE, 12));
+        verify(pedidos, never()).pagina(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("listar com o maior offset que cabe no int ainda consulta a página")
+    void devePedirAPagina_quandoOffsetNoLimiteDoInt() {
+        int ultimaPaginaValida = Integer.MAX_VALUE / PedidoService.TAMANHO_DA_PAGINA;
+        when(pedidos.pagina(eq(EMPRESA), isNull(), any(Pageable.class))).thenReturn(List.of());
+        when(pedidos.contar(EMPRESA, null)).thenReturn(12L);
+
+        service.listar(EMPRESA, null, ultimaPaginaValida);
+
+        verify(pedidos).pagina(eq(EMPRESA), isNull(), any(Pageable.class));
+    }
+
+    @Test
     @DisplayName("listar página vazia não consulta carrinhos nem clientes")
     void deveDevolverVaziaSemConsultarCarrinhosNemClientes_quandoPaginaSemPedidos() {
         when(pedidos.pagina(eq(EMPRESA), isNull(), any(Pageable.class))).thenReturn(List.of());
