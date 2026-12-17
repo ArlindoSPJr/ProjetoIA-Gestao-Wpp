@@ -251,7 +251,7 @@ class ConversaApiIT {
     }
 
     @Test
-    @DisplayName("T03 detalhe em aguardando humano: só os 5 campos, motivos em ordem, data e pedido do chamado")
+    @DisplayName("RN02 detalhe em aguardando humano: só os 5 campos, motivos em ordem, data e pedido do chamado")
     void deveDetalharSoChamadoEPedido_quandoConversaAguardaHumano() throws Exception {
         UUID cliente = banco.cliente(loja, "Ana Souza", null, "5511999990004");
         UUID conversa = banco.conversa(loja, cliente, "AGUARDANDO_HUMANO", AGORA.minusMinutes(40));
@@ -274,7 +274,7 @@ class ConversaApiIT {
     }
 
     @Test
-    @DisplayName("T04 detalhe em BOT sem chamado: motivos vazios, data do chamado e pedido nulos")
+    @DisplayName("RN02 detalhe em BOT sem chamado: motivos vazios, data do chamado e pedido nulos")
     void deveDetalharSemChamado_quandoConversaEstaEmBot() throws Exception {
         UUID conversa = conversa("BOT", AGORA.minusMinutes(5));
 
@@ -287,7 +287,7 @@ class ConversaApiIT {
     }
 
     @Test
-    @DisplayName("T04 detalhe com chamado atendido e outro aberto mais recente usa o mais recente")
+    @DisplayName("RN02 detalhe com chamado atendido e outro aberto mais recente usa o mais recente")
     void deveUsarChamadoMaisRecente_quandoHaAtendidoEAberto() throws Exception {
         UUID cliente = banco.cliente(loja);
         UUID conversa = banco.conversa(loja, cliente, "AGUARDANDO_HUMANO", AGORA.minusMinutes(40));
@@ -319,7 +319,7 @@ class ConversaApiIT {
     }
 
     @Test
-    @DisplayName("T12 conversa de outra empresa responde 404 com erro fixo, igual à inexistente")
+    @DisplayName("RN02 conversa de outra empresa responde 404 com erro fixo, igual à inexistente")
     void deveResponder404_quandoConversaEDeOutraEmpresa() throws Exception {
         UUID outra = banco.empresa(BancoDeConversa.DOCUMENTO_OUTRA_EMPRESA);
         UUID conversaDeOutra = banco.conversa(outra, banco.cliente(outra));
