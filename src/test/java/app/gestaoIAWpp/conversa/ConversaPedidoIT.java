@@ -150,7 +150,7 @@ class ConversaPedidoIT {
                 .isEqualTo("AGUARDANDO_VALIDACAO");
         assertThat(enderecosDoCliente(cliente)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT status FROM carrinho WHERE cliente_id = ?", String.class, cliente))
-                .isEqualTo("ABERTO");
+                .isEqualTo("CONVERTIDO");
         assertThat(jdbc.queryForList("SELECT estado FROM conversa WHERE cliente_id = ?", String.class, cliente))
                 .containsExactly("AGUARDANDO_HUMANO");
         Map<String, Object> chamado = jdbc.queryForMap("""

@@ -1,12 +1,16 @@
 package app.gestaoIAWpp.pedido;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import app.gestaoIAWpp.TestcontainersConfiguration;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,7 +23,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Contrato HTTP de {@code GET /api/pedidos/{id}} (RN04b, RN12, RN13, CA20): aplicação inteira, SQL real e PostgreSQL via
+ * Contrato HTTP de {@code GET /api/pedidos} e {@code GET /api/pedidos/{id}} (RN04b, RN12, RN13, CA20; aba Pedidos RN01-RN03): aplicação inteira, SQL real e PostgreSQL via
  * Testcontainers. O MockMvc roda na thread do teste, então o JDBC do teste e o controller enxergam os mesmos dados e
  * tudo reverte no fim ({@code @Transactional}).
  */
@@ -28,6 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Import(TestcontainersConfiguration.class)
 @Transactional
 class PedidoApiIT {
+
+    private static final Instant BASE = Instant.parse("2026-12-01T10:00:00Z");
 
     private static final String DOCUMENTO_OUTRA_EMPRESA = "12345678000195";
 
@@ -108,5 +114,223 @@ class PedidoApiIT {
         mvc.perform(get("/api/pedidos/abc"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.erro").value("Id inválido."));
+    }
+
+    /** As formas de entrega e de pagamento da empresa, criadas uma vez por teste (o nome é único por empresa). */
+    private record Formas(UUID entrega, UUID pagamento) {
+    }
+
+    private Formas formas(UUID empresa, boolean exigeEndereco) {
+        return new Formas(
+                jdbc.queryForObject("""
+                        INSERT INTO forma_entrega (empresa_id, nome, exige_endereco) VALUES (?, 'Entrega IT', ?)
+                        RETURNING id
+                        """, UUID.class, empresa, exigeEndereco),
+                jdbc.queryForObject(
+                        "INSERT INTO forma_pagamento (empresa_id, nome) VALUES (?, 'Pix IT') RETURNING id",
+                        UUID.class, empresa));
+    }
+
+    private UUID novoCliente(UUID empresa, String nome, String nomePerfil, String telefone) {
+        return jdbc.queryForObject("""
+                INSERT INTO cliente (empresa_id, user_id, nome, nome_perfil, telefone) VALUES (?, ?, ?, ?, ?)
+                RETURNING id
+                """, UUID.class, empresa, "u-" + UUID.randomUUID(), nome, nomePerfil, telefone);
+    }
+
+    /** Pedido com cliente e carrinho (um item da variante dada) próprios; {@code criadoEm} e {@code numero} explícitos. */
+    private UUID pedidoEm(UUID empresa, Formas formas, int numero, Instant criadoEm, String status, UUID cliente,
+            UUID variante, int quantidade) {
+        UUID carrinho = jdbc.queryForObject(
+                "INSERT INTO carrinho (empresa_id, cliente_id, status) VALUES (?, ?, 'CONVERTIDO') RETURNING id",
+                UUID.class, empresa, cliente);
+        jdbc.update("INSERT INTO item_carrinho (carrinho_id, variante_id, quantidade) VALUES (?, ?, ?)", carrinho,
+                variante, quantidade);
+        return jdbc.queryForObject("""
+                INSERT INTO pedido (empresa_id, cliente_id, carrinho_id, forma_entrega_id, forma_pagamento_id, status,
+                                    numero, criado_em)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+                """, UUID.class, empresa, cliente, carrinho, formas.entrega(), formas.pagamento(), status, numero,
+                Timestamp.from(criadoEm));
+    }
+
+    /** A Camisa Básica Preta/M do seed da Loja Demo (49,90). */
+    private UUID pretaM() {
+        return jdbc.queryForObject("""
+                SELECT v.id FROM variante v JOIN produto p ON p.id = v.produto_id
+                WHERE p.nome = 'Camisa Básica' AND v.quantidade_estoque = 12
+                """, UUID.class);
+    }
+
+    /** 12 pedidos da loja: os numerados 1 a 12 em ordem de criação, menos o 5 e o 6, que têm o mesmo {@code criado_em}. */
+    private void dozePedidosComEmpate() {
+        UUID loja = lojaDemo();
+        Formas formas = formas(loja, false);
+        UUID variante = pretaM();
+        for (int numero = 1; numero <= 12; numero++) {
+            Instant criadoEm = BASE.plusSeconds(60L * (numero == 6 ? 5 : numero));
+            pedidoEm(loja, formas, numero, criadoEm, "AGUARDANDO_VALIDACAO", novoCliente(loja, null, "p" + numero, "5511999990000"),
+                    variante, 1);
+        }
+    }
+
+    @Test
+    @DisplayName("T31 página 0 traz 10 pedidos do mais novo ao mais antigo, desempata pelo número maior e conta 12")
+    void deveListarDezDoMaisNovoAoMaisAntigoComDesempate_quandoPrimeiraPagina() throws Exception {
+        dozePedidosComEmpate();
+
+        mvc.perform(get("/api/pedidos"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pagina").value(0))
+                .andExpect(jsonPath("$.totalPedidos").value(12))
+                .andExpect(jsonPath("$.pedidos", hasSize(10)))
+                .andExpect(jsonPath("$.pedidos[*].numero", contains(12, 11, 10, 9, 8, 7, 6, 5, 4, 3)));
+    }
+
+    @Test
+    @DisplayName("T31 página 1 traz os 2 pedidos que sobram")
+    void deveListarOsDoisQueSobram_quandoSegundaPagina() throws Exception {
+        dozePedidosComEmpate();
+
+        mvc.perform(get("/api/pedidos").param("pagina", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pagina").value(1))
+                .andExpect(jsonPath("$.totalPedidos").value(12))
+                .andExpect(jsonPath("$.pedidos[*].numero", contains(2, 1)));
+    }
+
+    @Test
+    @DisplayName("T32 página além do fim devolve lista vazia com o total")
+    void deveDevolverListaVaziaComTotal_quandoPaginaAlemDoFim() throws Exception {
+        dozePedidosComEmpate();
+
+        mvc.perform(get("/api/pedidos").param("pagina", "5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pedidos", hasSize(0)))
+                .andExpect(jsonPath("$.pagina").value(5))
+                .andExpect(jsonPath("$.totalPedidos").value(12));
+    }
+
+    @Test
+    @DisplayName("T33 filtra por status e, sem status, traz todos, inclusive os cancelados")
+    void deveFiltrarPorStatus_quandoStatusInformado() throws Exception {
+        UUID loja = lojaDemo();
+        Formas formas = formas(loja, false);
+        UUID variante = pretaM();
+        pedidoEm(loja, formas, 1, BASE, "CANCELADO", novoCliente(loja, "Ana", null, "5511999990000"), variante, 1);
+        pedidoEm(loja, formas, 2, BASE.plusSeconds(60), "CONCLUIDO", novoCliente(loja, "Bia", null, "5511999990000"), variante, 1);
+        pedidoEm(loja, formas, 3, BASE.plusSeconds(120), "CANCELADO", novoCliente(loja, "Cris", null, "5511999990000"), variante, 1);
+
+        mvc.perform(get("/api/pedidos").param("status", "CANCELADO"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalPedidos").value(2))
+                .andExpect(jsonPath("$.pedidos[*].numero", contains(3, 1)));
+        mvc.perform(get("/api/pedidos").param("status", ""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalPedidos").value(3));
+    }
+
+    @Test
+    @DisplayName("T34 status fora do enum responde 400 com erro fixo")
+    void deveResponder400_quandoStatusInvalido() throws Exception {
+        mvc.perform(get("/api/pedidos").param("status", "EXPIRADO"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erro").value("Status inválido."));
+    }
+
+    @Test
+    @DisplayName("T35 página negativa ou não numérica responde 400 com erro fixo")
+    void deveResponder400_quandoPaginaNegativaOuNaoNumerica() throws Exception {
+        mvc.perform(get("/api/pedidos").param("pagina", "-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erro").value("Página inválida."));
+        mvc.perform(get("/api/pedidos").param("pagina", "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erro").value("Página inválida."));
+    }
+
+    @Test
+    @DisplayName("T36 a lista não traz pedido de outra empresa")
+    void deveNaoListarPedidoDeOutraEmpresa_quandoExistemPedidosDasDuas() throws Exception {
+        UUID loja = lojaDemo();
+        UUID outra = outraEmpresa();
+        UUID variante = pretaM();
+        pedidoEm(loja, formas(loja, false), 1, BASE, "AGUARDANDO_VALIDACAO", novoCliente(loja, "Ana", null, "5511999990000"),
+                variante, 1);
+        pedidoEm(outra, formas(outra, false), 1, BASE, "AGUARDANDO_VALIDACAO", novoCliente(outra, "Zé", null, "5511999990000"),
+                variante, 1);
+
+        mvc.perform(get("/api/pedidos"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalPedidos").value(1))
+                .andExpect(jsonPath("$.pedidos[0].cliente").value("Ana"));
+    }
+
+    @Test
+    @DisplayName("T36 linha da lista traz cliente, soma das quantidades e total a preço atual")
+    void deveTrazerClienteQuantidadeETotal_quandoPedidoSemTotalGravado() throws Exception {
+        UUID loja = lojaDemo();
+        UUID pedido = pedidoEm(loja, formas(loja, false), 7, BASE, "AGUARDANDO_VALIDACAO",
+                novoCliente(loja, null, "ana_s", "5511999990000"), pretaM(), 2);
+
+        mvc.perform(get("/api/pedidos"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pedidos[0].id").value(pedido.toString()))
+                .andExpect(jsonPath("$.pedidos[0].numero").value(7))
+                .andExpect(jsonPath("$.pedidos[0].cliente").value("ana_s"))
+                .andExpect(jsonPath("$.pedidos[0].quantidadeItens").value(2))
+                .andExpect(jsonPath("$.pedidos[0].total").value(99.80))
+                .andExpect(jsonPath("$.pedidos[0].status").value("AGUARDANDO_VALIDACAO"))
+                .andExpect(jsonPath("$.pedidos[0].criadoEm").exists());
+    }
+
+    @Test
+    @DisplayName("T37 detalhe de entrega traz os campos de sempre mais endereço, cliente, itens, subtotal e total")
+    void deveTrazerDetalheCompleto_quandoPedidoComEntregaEEndereco() throws Exception {
+        UUID loja = lojaDemo();
+        Formas formas = formas(loja, true);
+        UUID pedido = pedidoEm(loja, formas, 8, BASE, "AGUARDANDO_VALIDACAO", novoCliente(loja, "Ana", null, "5511999990000"),
+                pretaM(), 2);
+        jdbc.update("""
+                INSERT INTO pedido_endereco (pedido_id, cep, logradouro, numero, bairro, cidade, uf)
+                VALUES (?, '01310100', 'Avenida Paulista', '1000', 'Bela Vista', 'São Paulo', 'SP')
+                """, pedido);
+
+        mvc.perform(get("/api/pedidos/{id}", pedido))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(pedido.toString()))
+                .andExpect(jsonPath("$.numero").value(8))
+                .andExpect(jsonPath("$.status").value("AGUARDANDO_VALIDACAO"))
+                .andExpect(jsonPath("$.formaEntrega").value("Entrega IT"))
+                .andExpect(jsonPath("$.formaPagamento").value("Pix IT"))
+                .andExpect(jsonPath("$.exigeEndereco").value(true))
+                .andExpect(jsonPath("$.endereco.logradouro").value("Avenida Paulista"))
+                .andExpect(jsonPath("$.endereco.uf").value("SP"))
+                .andExpect(jsonPath("$.cliente").value("Ana"))
+                .andExpect(jsonPath("$.criadoEm").exists())
+                .andExpect(jsonPath("$.itens", hasSize(1)))
+                .andExpect(jsonPath("$.itens[0].nome").value("Camisa Básica (Preta / M)"))
+                .andExpect(jsonPath("$.itens[0].precoUnitario").value(49.90))
+                .andExpect(jsonPath("$.itens[0].quantidade").value(2))
+                .andExpect(jsonPath("$.itens[0].subtotal").value(99.80))
+                .andExpect(jsonPath("$.quantidadeItens").value(2))
+                .andExpect(jsonPath("$.subtotalItens").value(99.80))
+                .andExpect(jsonPath("$.frete").value(nullValue()))
+                .andExpect(jsonPath("$.total").value(99.80));
+    }
+
+    @Test
+    @DisplayName("T37 detalhe usa o total e o frete gravados quando o pedido já foi validado")
+    void deveUsarTotalEFreteGravados_quandoPedidoValidado() throws Exception {
+        UUID loja = lojaDemo();
+        UUID pedido = pedidoEm(loja, formas(loja, true), 9, BASE, "AGUARDANDO_PAGAMENTO",
+                novoCliente(loja, "Ana", null, "5511999990000"), pretaM(), 2);
+        jdbc.update("UPDATE pedido SET frete = 15.00, valor_total = 100.00 WHERE id = ?", pedido);
+
+        mvc.perform(get("/api/pedidos/{id}", pedido))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.frete").value(15.00))
+                .andExpect(jsonPath("$.subtotalItens").value(99.80))
+                .andExpect(jsonPath("$.total").value(100.00));
     }
 }
