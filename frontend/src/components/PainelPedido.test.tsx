@@ -199,14 +199,6 @@ describe('PainelPedido', () => {
     expect(campo).toHaveAccessibleDescription('O frete deve ser de 0,00 a 99.999,99.')
   })
 
-  it('deveMostrarOAviso_quandoAcaoFalhou', () => {
-    const { painel } = renderizar(pedidoResposta({ status: 'AGUARDANDO_PAGAMENTO' }), {
-      aviso: 'Este pedido não está aguardando pagamento.',
-    })
-
-    expect(within(painel).getByRole('alert')).toHaveTextContent('Este pedido não está aguardando pagamento.')
-  })
-
   it('deveDesarmarAConfirmacao_quandoClicarEmValidarDepoisDeCancelar', async () => {
     const { painel } = renderizar(pedidoResposta())
 

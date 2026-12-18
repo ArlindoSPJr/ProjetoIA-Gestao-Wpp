@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import {
@@ -343,6 +343,33 @@ describe('PedidosPage', () => {
       expect(await within(painel).findByRole('alert')).toHaveTextContent('Informe o frete.')
       expect(within(painel).getByLabelText('Valor do frete')).toHaveAccessibleDescription('Informe o frete.')
       expect(within(painel).getByText('Aguardando validação')).toBeInTheDocument()
+    })
+
+    it('deveManterOPainelDoOutroPedido_quandoAcaoDoAnteriorRetorna404DepoisDeTrocar', async () => {
+      let responder404: () => void = () => {}
+      const { chamadas } = fakeFetch({
+        'GET /api/pedidos': {
+          corpo: paginaDePedidos({
+            totalPedidos: 2,
+            pedidos: [pedidoNaLista({ id: 'ped-1', numero: 42 }), pedidoNaLista({ id: 'ped-2', numero: 43 })],
+          }),
+        },
+        'GET /api/pedidos/ped-1': { corpo: pedidoResposta({ status: 'AGUARDANDO_PAGAMENTO' }) },
+        'GET /api/pedidos/ped-2': { corpo: pedidoResposta({ id: 'ped-2', numero: 43 }) },
+        'POST /api/pedidos/ped-1/concluir': () =>
+          new Promise<Rota>((resolver) => {
+            responder404 = () => resolver({ status: 404, corpo: { erro: 'Pedido não encontrado.' } })
+          }),
+      })
+      const painel = await abrirPedido()
+      await userEvent.click(within(painel).getByRole('button', { name: 'Concluir pedido' }))
+      await userEvent.click(screen.getByText('#43'))
+      await within(painel).findByText('Pedido #43')
+
+      await act(async () => responder404())
+
+      await waitFor(() => expect(GETS_DA_LISTA(chamadas)).toBe(2))
+      expect(within(painel).getByText('Pedido #43')).toBeInTheDocument()
     })
   })
 })

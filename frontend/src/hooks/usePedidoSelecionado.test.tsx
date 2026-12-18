@@ -72,4 +72,22 @@ describe('usePedidoSelecionado', () => {
 
     expect(result.current.pedido.dados?.numero).toBe(2)
   })
+
+  it('deveDescartarOGetEmAndamento_quandoSubstituirAntesDeEleChegar', async () => {
+    let liberar: () => void = () => {}
+    fakeFetch({
+      'GET /api/pedidos/ped-1': () =>
+        new Promise<Rota>((resolver) => {
+          liberar = () => resolver({ corpo: pedidoResposta() })
+        }),
+    })
+    const { result } = renderHook(() => usePedidoSelecionado('ped-1', vi.fn()))
+
+    act(() => {
+      result.current.substituir(pedidoResposta({ status: 'AGUARDANDO_PAGAMENTO' }))
+    })
+    await act(async () => liberar())
+
+    expect(result.current.pedido.dados?.status).toBe('AGUARDANDO_PAGAMENTO')
+  })
 })

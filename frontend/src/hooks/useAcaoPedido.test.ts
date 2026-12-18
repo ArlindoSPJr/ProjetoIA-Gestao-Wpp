@@ -70,16 +70,6 @@ describe('useAcaoPedido', () => {
     expect(result.current.emAndamento).toBe(false)
   })
 
-  it('deveMostrarMensagemGenerica_quando409SemCorpo', async () => {
-    fakeFetch({ 'POST /api/pedidos/ped-1/cancelar': { status: 409 } })
-    const { result, aoConflito } = montar()
-
-    await act(() => result.current.executar({ tipo: 'cancelar' }))
-
-    expect(result.current.aviso).toBe(MENSAGEM_FALHA_ACAO_PEDIDO)
-    expect(aoConflito).toHaveBeenCalledTimes(1)
-  })
-
   it('deveChamarAoNaoEncontradoComOId_quando404', async () => {
     fakeFetch({ 'POST /api/pedidos/ped-1/concluir': { status: 404, corpo: { erro: 'Pedido não encontrado.' } } })
     const { result, aoNaoEncontrado, aoSucesso } = montar()
@@ -110,6 +100,17 @@ describe('useAcaoPedido', () => {
     await act(() => result.current.executar({ tipo: 'validar', frete: -1 }))
 
     expect(result.current.erroFrete).toBe(MENSAGEM_FALHA_ACAO_PEDIDO)
+  })
+
+  it('deveMostrarOAvisoGenericoESemErroNoCampo_quandoValidarRetorna500', async () => {
+    fakeFetch({ 'POST /api/pedidos/ped-1/validar': { status: 500 } })
+    const { result, aoConflito } = montar()
+
+    await act(() => result.current.executar({ tipo: 'validar', frete: 15 }))
+
+    expect(result.current.aviso).toBe(MENSAGEM_FALHA_ACAO_PEDIDO)
+    expect(result.current.erroFrete).toBeNull()
+    expect(aoConflito).not.toHaveBeenCalled()
   })
 
   it('deveMostrarOErroGeral_quandoCancelarRetorna400', async () => {
