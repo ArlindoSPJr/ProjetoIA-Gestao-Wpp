@@ -97,7 +97,7 @@ describe('tokens do Doop', () => {
   })
 
   it('deveTerRegraHoverEmCardMenuEBotoes_quandoLerCssModules', () => {
-    const modulos = ['KanbanCard', 'NavItem', 'Button', 'PainelLateral', 'PedidoRow', 'PainelPedido', 'Segmented']
+    const modulos = ['KanbanCard', 'NavItem', 'Button', 'PainelLateral', 'PedidoRow', 'PainelPedido', 'Segmented', 'CategoriaRow', 'Modal']
 
     const semHover = modulos.filter((modulo) => {
       const caminho = Object.keys(fontes).find((c) => c.endsWith(`/${modulo}.module.css`))

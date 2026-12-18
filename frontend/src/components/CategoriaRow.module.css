@@ -1,0 +1,60 @@
+.linha {
+  border-bottom: 1px solid var(--color-line);
+  font-size: var(--text-sm);
+  color: var(--color-ink);
+  background: var(--color-surface);
+}
+
+.linha:hover {
+  background: var(--color-tile);
+}
+
+.linha td {
+  height: 60px;
+  padding: 0 var(--spacing-4);
+  vertical-align: middle;
+}
+
+.nome {
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+
+.descricao {
+  color: var(--color-ink-soft);
+  max-width: 0;
+  width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quantidade {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-align: right;
+}
+
+.acoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--spacing-4);
+}
+
+.acao {
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+  cursor: pointer;
+}
+
+.acao:hover {
+  color: var(--color-ink);
+}
+
+.acao[data-perigo='sim']:hover {
+  color: var(--color-warn);
+}

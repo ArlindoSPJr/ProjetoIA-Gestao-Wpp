@@ -104,3 +104,14 @@ export type CarrinhoResposta = {
   total: number
   itens: ItemCarrinho[]
 }
+
+// `CategoriaResumo` do backend: `quantidadeProdutos` conta produtos ativos e inativos.
+export type Categoria = {
+  id: string
+  nome: string
+  descricao: string | null
+  quantidadeProdutos: number
+}
+
+// O que o modal envia ao criar e ao editar (descrição vazia vira nula no backend).
+export type DadosCategoria = { nome: string; descricao: string }

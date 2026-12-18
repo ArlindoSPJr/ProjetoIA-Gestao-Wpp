@@ -1,6 +1,8 @@
 import type {
   CarrinhoResposta,
+  Categoria,
   ConversaDetalhe,
+  DadosCategoria,
   PaginaPedidos,
   PedidoResposta,
   QuadroResposta,
@@ -86,4 +88,31 @@ export function cancelarPedido(id: string): Promise<PedidoResposta> {
 
 export function concluirPedido(id: string): Promise<PedidoResposta> {
   return postarPedido(`/api/pedidos/${id}/concluir`)
+}
+
+export function buscarCategorias(): Promise<Categoria[]> {
+  return obter<Categoria[]>('/api/categorias')
+}
+
+async function enviarCategoria(metodo: 'POST' | 'PUT', url: string, dados: DadosCategoria): Promise<Categoria> {
+  const resposta = await fetch(url, {
+    method: metodo,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(dados),
+  })
+  await garantirOk(resposta)
+  return (await resposta.json()) as Categoria
+}
+
+export function criarCategoria(dados: DadosCategoria): Promise<Categoria> {
+  return enviarCategoria('POST', '/api/categorias', dados)
+}
+
+export function editarCategoria(id: string, dados: DadosCategoria): Promise<Categoria> {
+  return enviarCategoria('PUT', `/api/categorias/${id}`, dados)
+}
+
+export async function apagarCategoria(id: string): Promise<void> {
+  const resposta = await fetch(`/api/categorias/${id}`, { method: 'DELETE' })
+  await garantirOk(resposta)
 }
