@@ -731,4 +731,94 @@ class PedidoServiceTest {
 
         verify(pedidos, times(1)).findByIdAndEmpresaId(PEDIDO, EMPRESA);
     }
+
+    private static PedidoRepository.DoCancelamento cancelado() {
+        return new PedidoRepository.DoCancelamento() {
+            @Override
+            public UUID getCarrinhoId() {
+                return CARRINHO;
+            }
+
+            @Override
+            public UUID getClienteId() {
+                return CLIENTE;
+            }
+        };
+    }
+
+    /** O detalhe que o serviço devolve depois da ação: o pedido relido do banco já com o status novo. */
+    private void pedidoRelidoCom(StatusPedido status) {
+        when(pedidos.findByIdAndEmpresaId(PEDIDO, EMPRESA)).thenReturn(Optional.of(pedidoComStatus(status, null, null)));
+        when(entregas.findByIdAndEmpresaId(ENTREGA_ID, EMPRESA)).thenReturn(Optional.of(formaDeEntrega(false)));
+        when(pagamentos.findByIdAndEmpresaId(PAGAMENTO_ID, EMPRESA)).thenReturn(Optional.of(formaDePagamento()));
+        when(carrinho.resumos(eq(EMPRESA), anyCollection())).thenReturn(Map.of(CARRINHO, carrinhoDe("50.00", 2)));
+        when(clientes.resumos(eq(EMPRESA), anyCollection())).thenReturn(Map.of(CLIENTE, clienteComPerfil(CLIENTE)));
+    }
+
+    @Test
+    @DisplayName("T13 cancelar abandona o carrinho, publica PedidoCancelado depois e devolve o detalhe CANCELADO")
+    void deveAbandonarCarrinhoPublicarEventoEDevolverCancelado_quandoCancelaPedidoQueAguardaValidacao() {
+        when(pedidos.cancelar(EMPRESA, PEDIDO)).thenReturn(Optional.of(cancelado()));
+        pedidoRelidoCom(StatusPedido.CANCELADO);
+
+        PedidoDetalhe detalhe = service.cancelar(EMPRESA, PEDIDO);
+
+        InOrder ordem = inOrder(carrinho, eventos);
+        ordem.verify(carrinho).abandonar(EMPRESA, CARRINHO);
+        ordem.verify(eventos).publishEvent(new PedidoCancelado(PEDIDO, EMPRESA, CLIENTE));
+        assertThat(detalhe.status()).isEqualTo(StatusPedido.CANCELADO);
+    }
+
+    @Test
+    @DisplayName("T14 cancelar sem linha afetada com o pedido existente é 409 e não abandona carrinho nem publica evento")
+    void deveLancarStatusNaoPermite_quandoCancelarSemLinhaEPedidoExiste() {
+        when(pedidos.cancelar(EMPRESA, PEDIDO)).thenReturn(Optional.empty());
+        when(pedidos.existsByIdAndEmpresaId(PEDIDO, EMPRESA)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.cancelar(EMPRESA, PEDIDO))
+                .isInstanceOf(StatusPedidoNaoPermiteException.class)
+                .hasMessage("Este pedido não está aguardando validação.");
+
+        verifyNoInteractions(carrinho, eventos);
+    }
+
+    @Test
+    @DisplayName("T15 ação sem linha afetada com o pedido inexistente ou de outra empresa é PedidoNaoEncontradoException")
+    void deveLancarNaoEncontrado_quandoAcaoSemLinhaEPedidoNaoExiste() {
+        when(pedidos.cancelar(EMPRESA, PEDIDO)).thenReturn(Optional.empty());
+        when(pedidos.concluir(EMPRESA, PEDIDO)).thenReturn(Optional.empty());
+        when(pedidos.existsByIdAndEmpresaId(PEDIDO, EMPRESA)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.cancelar(EMPRESA, PEDIDO)).isInstanceOf(PedidoNaoEncontradoException.class);
+        assertThatThrownBy(() -> service.concluir(EMPRESA, PEDIDO)).isInstanceOf(PedidoNaoEncontradoException.class);
+
+        verifyNoInteractions(carrinho, eventos);
+    }
+
+    @Test
+    @DisplayName("T16 concluir publica PedidoConcluido, não toca o carrinho e devolve o detalhe CONCLUIDO")
+    void devePublicarEventoSemTocarOCarrinho_quandoConcluiPedidoQueAguardaPagamento() {
+        when(pedidos.concluir(EMPRESA, PEDIDO)).thenReturn(Optional.of(CLIENTE));
+        pedidoRelidoCom(StatusPedido.CONCLUIDO);
+
+        PedidoDetalhe detalhe = service.concluir(EMPRESA, PEDIDO);
+
+        verify(eventos).publishEvent(new PedidoConcluido(PEDIDO, EMPRESA, CLIENTE));
+        verify(carrinho, never()).abandonar(any(), any());
+        verify(carrinho, never()).converter(any(), any());
+        assertThat(detalhe.status()).isEqualTo(StatusPedido.CONCLUIDO);
+    }
+
+    @Test
+    @DisplayName("T17 concluir sem linha afetada com o pedido existente é 409 e não publica evento")
+    void deveLancarStatusNaoPermite_quandoConcluirSemLinhaEPedidoExiste() {
+        when(pedidos.concluir(EMPRESA, PEDIDO)).thenReturn(Optional.empty());
+        when(pedidos.existsByIdAndEmpresaId(PEDIDO, EMPRESA)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.concluir(EMPRESA, PEDIDO))
+                .isInstanceOf(StatusPedidoNaoPermiteException.class)
+                .hasMessage("Este pedido não está aguardando pagamento.");
+
+        verifyNoInteractions(eventos);
+    }
 }

@@ -13,6 +13,8 @@ import static org.mockito.Mockito.when;
 
 import app.gestaoIAWpp.cliente.ClienteResumo;
 import app.gestaoIAWpp.cliente.ClienteService;
+import app.gestaoIAWpp.pedido.PedidoCancelado;
+import app.gestaoIAWpp.pedido.PedidoConcluido;
 import app.gestaoIAWpp.pedido.PedidoFinalizado;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -600,5 +602,96 @@ class ConversaServiceTest {
         assertThat(quadro.humano()).isEmpty();
         assertThat(quadro.bot()).isEmpty();
         verifyNoInteractions(mensagens, chamados, clientes);
+    }
+
+    @Test
+    @DisplayName("T25 cancelar com a conversa em HUMANO e o chamado ATENDIDO: volta ao bot, encerra e publica CHAMADO_ENCERRADO")
+    void deveDevolverAoBotEEncerrarChamado_quandoPedidoCancelado() {
+        conversaExistente();
+        when(conversas.devolverAoBot(EMPRESA, CONVERSA)).thenReturn(Optional.of(CONVERSA));
+        when(chamados.encerrarDaConversa(EMPRESA, CONVERSA)).thenReturn(List.of(CHAMADO));
+
+        service.aoCancelarPedido(new PedidoCancelado(PEDIDO, EMPRESA, CLIENTE));
+
+        verify(eventos).publishEvent(
+                new EventoAtendimento(TipoEventoAtendimento.CHAMADO_ENCERRADO, EMPRESA, CLIENTE, CHAMADO));
+    }
+
+    @Test
+    @DisplayName("T26 conversa já em BOT e sem chamado: nada muda e nenhum evento é publicado")
+    void naoDevePublicarEvento_quandoNadaMudouAoEncerrarOAtendimento() {
+        conversaExistente();
+        when(conversas.devolverAoBot(EMPRESA, CONVERSA)).thenReturn(Optional.empty());
+        when(chamados.encerrarDaConversa(EMPRESA, CONVERSA)).thenReturn(List.of());
+
+        service.aoCancelarPedido(new PedidoCancelado(PEDIDO, EMPRESA, CLIENTE));
+
+        verify(eventos, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    @DisplayName("T27 conversa já em BOT com chamado aberto sobrando: encerra o chamado e publica o evento com o id dele")
+    void devePublicarEvento_quandoSoOChamadoMudou() {
+        conversaExistente();
+        when(conversas.devolverAoBot(EMPRESA, CONVERSA)).thenReturn(Optional.empty());
+        when(chamados.encerrarDaConversa(EMPRESA, CONVERSA)).thenReturn(List.of(CHAMADO));
+
+        service.aoCancelarPedido(new PedidoCancelado(PEDIDO, EMPRESA, CLIENTE));
+
+        verify(eventos).publishEvent(
+                new EventoAtendimento(TipoEventoAtendimento.CHAMADO_ENCERRADO, EMPRESA, CLIENTE, CHAMADO));
+    }
+
+    @Test
+    @DisplayName("T27b só a conversa voltou ao bot, sem chamado a encerrar: publica o evento com chamadoId nulo")
+    void devePublicarEventoSemChamado_quandoSoAConversaMudou() {
+        conversaExistente();
+        when(conversas.devolverAoBot(EMPRESA, CONVERSA)).thenReturn(Optional.of(CONVERSA));
+        when(chamados.encerrarDaConversa(EMPRESA, CONVERSA)).thenReturn(List.of());
+
+        service.aoCancelarPedido(new PedidoCancelado(PEDIDO, EMPRESA, CLIENTE));
+
+        verify(eventos).publishEvent(
+                new EventoAtendimento(TipoEventoAtendimento.CHAMADO_ENCERRADO, EMPRESA, CLIENTE, null));
+    }
+
+    @Test
+    @DisplayName("T25 com mais de um chamado encerrado, o evento leva o último da lista")
+    void devePublicarOUltimoChamadoEncerrado_quandoEncerraMaisDeUm() {
+        UUID outro = UUID.randomUUID();
+        conversaExistente();
+        when(conversas.devolverAoBot(EMPRESA, CONVERSA)).thenReturn(Optional.of(CONVERSA));
+        when(chamados.encerrarDaConversa(EMPRESA, CONVERSA)).thenReturn(List.of(outro, CHAMADO));
+
+        service.aoCancelarPedido(new PedidoCancelado(PEDIDO, EMPRESA, CLIENTE));
+
+        verify(eventos).publishEvent(
+                new EventoAtendimento(TipoEventoAtendimento.CHAMADO_ENCERRADO, EMPRESA, CLIENTE, CHAMADO));
+    }
+
+    @Test
+    @DisplayName("T28 concluir tem o mesmo efeito do cancelar na conversa e nos chamados")
+    void deveDevolverAoBotEEncerrarChamado_quandoPedidoConcluido() {
+        conversaExistente();
+        when(conversas.devolverAoBot(EMPRESA, CONVERSA)).thenReturn(Optional.of(CONVERSA));
+        when(chamados.encerrarDaConversa(EMPRESA, CONVERSA)).thenReturn(List.of(CHAMADO));
+
+        service.aoConcluirPedido(new PedidoConcluido(PEDIDO, EMPRESA, CLIENTE));
+
+        verify(eventos).publishEvent(
+                new EventoAtendimento(TipoEventoAtendimento.CHAMADO_ENCERRADO, EMPRESA, CLIENTE, CHAMADO));
+    }
+
+    @Test
+    @DisplayName("T29 o pedido do cartão ignora chamado ENCERRADO: conversa só com chamado encerrado fica sem pedido")
+    void devePedidoNulo_quandoUnicoChamadoEstaEncerrado() {
+        Conversa bot = conversa(EstadoConversa.BOT);
+        Chamado encerrado = chamadoDa(bot, PEDIDO, "2026-12-16T12:00:00-03:00");
+        ReflectionTestUtils.setField(encerrado, "status", StatusChamado.ENCERRADO);
+        stubQuadro(List.of(bot), List.of(), List.of(encerrado), resumos(bot));
+
+        Quadro quadro = service.quadro(EMPRESA, DESDE);
+
+        assertThat(quadro.bot().get(0).pedidoId()).isNull();
     }
 }

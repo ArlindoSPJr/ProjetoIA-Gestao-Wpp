@@ -245,6 +245,51 @@ class CarrinhoServiceTest {
     }
 
     @Test
+    @DisplayName("T22 abandonar o carrinho CONVERTIDO devolve o estoque de cada item e o deixa ABANDONADO")
+    void deveDevolverEstoqueDeCadaItemEAbandonar_quandoCarrinhoConvertido() {
+        Carrinho convertido = carrinhoCom(EMPRESA, StatusCarrinho.CONVERTIDO, pretaM, 2);
+        convertido.incluir(new ItemCarrinho(UUID.randomUUID(), convertido, brancaM, 3));
+        carrinhos = CarrinhoTeste.repositorioCom(List.of(convertido));
+        carrinho = new CarrinhoService(produtos, carrinhos);
+
+        carrinho.abandonar(EMPRESA, convertido.getId());
+
+        verify(produtos).devolverEstoque(pretaM, 2);
+        verify(produtos).devolverEstoque(brancaM, 3);
+        assertThat(convertido.getStatus()).isEqualTo(StatusCarrinho.ABANDONADO);
+    }
+
+    @Test
+    @DisplayName("T22 abandonar devolve o estoque em ordem de variante, qualquer que seja a ordem dos itens (sem deadlock)")
+    void deveDevolverEstoqueEmOrdemDeVariante_quandoAbandonar() {
+        UUID menor = new UUID(0, 1);
+        UUID maior = new UUID(0, 2);
+        Carrinho convertido = carrinhoCom(EMPRESA, StatusCarrinho.CONVERTIDO, maior, 2);
+        convertido.incluir(new ItemCarrinho(UUID.randomUUID(), convertido, menor, 3));
+        carrinhos = CarrinhoTeste.repositorioCom(List.of(convertido));
+        carrinho = new CarrinhoService(produtos, carrinhos);
+
+        carrinho.abandonar(EMPRESA, convertido.getId());
+
+        var ordem = org.mockito.Mockito.inOrder(produtos);
+        ordem.verify(produtos).devolverEstoque(menor, 3);
+        ordem.verify(produtos).devolverEstoque(maior, 2);
+    }
+
+    @Test
+    @DisplayName("T23 abandonar carrinho que não está CONVERTIDO é falha técnica e não devolve estoque")
+    void deveLancarIllegalStateSemDevolverEstoque_quandoAbandonarCarrinhoNaoConvertido() {
+        Carrinho aberto = carrinhoCom(EMPRESA, StatusCarrinho.ABERTO, pretaM, 2);
+        carrinhos = CarrinhoTeste.repositorioCom(List.of(aberto));
+        carrinho = new CarrinhoService(produtos, carrinhos);
+
+        assertThatThrownBy(() -> carrinho.abandonar(EMPRESA, aberto.getId()))
+                .isInstanceOf(IllegalStateException.class);
+
+        verify(produtos, never()).devolverEstoque(any(), anyInt());
+    }
+
+    @Test
     @DisplayName("T24 reset devolve o estoque do ABERTO e do CONVERTIDO, não do ABANDONADO, e apaga todos da empresa")
     void deveDevolverEstoqueDeAbertoEConvertidoEApagarTodos_quandoReiniciaDemo() {
         Carrinho aberto = carrinhoCom(EMPRESA, StatusCarrinho.ABERTO, pretaM, 2);

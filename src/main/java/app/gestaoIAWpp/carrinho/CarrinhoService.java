@@ -4,6 +4,7 @@ import app.gestaoIAWpp.produto.ProdutoService;
 import app.gestaoIAWpp.produto.VarianteResumo;
 import java.math.BigDecimal;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -96,6 +97,26 @@ public class CarrinhoService {
         if (carrinhos.converter(empresaId, carrinhoId) == 0) {
             throw new IllegalStateException("Carrinho " + carrinhoId + " não está ABERTO na empresa " + empresaId + ".");
         }
+    }
+
+    /**
+     * RN06: passa o carrinho do pedido cancelado de CONVERTIDO a ABANDONADO e devolve ao estoque os itens, na
+     * transação de quem cancela. O {@code UPDATE} condicional trava o carrinho antes das variantes (a ordem de
+     * trava do resto da classe). Carrinho que não está CONVERTIDO na empresa (ou não existe) é estado inconsistente:
+     * falha técnica, que desfaz o cancelamento sem devolver estoque.
+     */
+    @Transactional
+    public void abandonar(UUID empresaId, UUID carrinhoId) {
+        if (carrinhos.abandonar(empresaId, carrinhoId) == 0) {
+            throw new IllegalStateException(
+                    "Carrinho " + carrinhoId + " não está CONVERTIDO na empresa " + empresaId + ".");
+        }
+        // O UPDATE limpou o contexto de persistência: os itens vêm do banco, de uma vez. As variantes são travadas
+        // em ordem de id, para dois cancelamentos com variantes em comum não se travarem em ordem cruzada.
+        carrinhos.findByEmpresaIdAndIdIn(empresaId, List.of(carrinhoId)).stream()
+                .flatMap(c -> c.getItens().stream())
+                .sorted(Comparator.comparing(ItemCarrinho::getVarianteId))
+                .forEach(i -> produtos.devolverEstoque(i.getVarianteId(), i.getQuantidade()));
     }
 
     /**

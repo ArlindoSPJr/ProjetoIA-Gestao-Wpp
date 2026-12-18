@@ -268,6 +268,42 @@ public class PedidoService {
         return new StatusPedidoNaoPermiteException("Este pedido não está aguardando validação.");
     }
 
+    private static StatusPedidoNaoPermiteException naoAguardaPagamento() {
+        return new StatusPedidoNaoPermiteException("Este pedido não está aguardando pagamento.");
+    }
+
+    /**
+     * Cancela o pedido (RN06, RN08): de {@code AGUARDANDO_VALIDACAO} a {@code CANCELADO}, abandona o carrinho (que
+     * devolve o estoque) e publica {@link PedidoCancelado}, tudo na mesma transação; o {@code conversa} ouve o evento
+     * de forma síncrona e, se falhar, o cancelamento inteiro é desfeito. O pedido não é lido antes do UPDATE
+     * condicional (D01): sem linha, uma consulta separa 404 de 409.
+     */
+    @Transactional
+    public PedidoDetalhe cancelar(UUID empresaId, UUID id) {
+        PedidoRepository.DoCancelamento cancelado = pedidos.cancelar(empresaId, id)
+                .orElseThrow(() -> recusaDaAcao(empresaId, id, naoAguardaValidacao()));
+        carrinho.abandonar(empresaId, cancelado.getCarrinhoId());
+        eventos.publishEvent(new PedidoCancelado(id, empresaId, cancelado.getClienteId()));
+        return detalhe(empresaId, id).orElseThrow();
+    }
+
+    /**
+     * Conclui o pedido (RN07, RN08): de {@code AGUARDANDO_PAGAMENTO} a {@code CONCLUIDO}, publicando
+     * {@link PedidoConcluido}. Não mexe no carrinho nem no estoque.
+     */
+    @Transactional
+    public PedidoDetalhe concluir(UUID empresaId, UUID id) {
+        UUID clienteId = pedidos.concluir(empresaId, id)
+                .orElseThrow(() -> recusaDaAcao(empresaId, id, naoAguardaPagamento()));
+        eventos.publishEvent(new PedidoConcluido(id, empresaId, clienteId));
+        return detalhe(empresaId, id).orElseThrow();
+    }
+
+    /** RN08: o UPDATE condicional não afetou linha; 404 se o pedido não existe na empresa, senão o 409 recebido. */
+    private RuntimeException recusaDaAcao(UUID empresaId, UUID id, StatusPedidoNaoPermiteException statusNaoPermite) {
+        return pedidos.existsByIdAndEmpresaId(id, empresaId) ? statusNaoPermite : new PedidoNaoEncontradoException();
+    }
+
     /** RN05: obrigatório se a entrega exige endereço, proibido se não exige; de 0,00 a 99.999,99, até 2 casas. */
     private static void validarFrete(FormaEntrega entrega, BigDecimal frete) {
         if (!entrega.isExigeEndereco()) {
