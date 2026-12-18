@@ -99,6 +99,24 @@ public class CarrinhoService {
     }
 
     /**
+     * RN06: passa o carrinho do pedido cancelado de CONVERTIDO a ABANDONADO e devolve ao estoque os itens, na
+     * transação de quem cancela. O {@code UPDATE} condicional trava o carrinho antes das variantes (a ordem de
+     * trava do resto da classe). Carrinho que não está CONVERTIDO na empresa (ou não existe) é estado inconsistente:
+     * falha técnica, que desfaz o cancelamento sem devolver estoque.
+     */
+    @Transactional
+    public void abandonar(UUID empresaId, UUID carrinhoId) {
+        if (carrinhos.abandonar(empresaId, carrinhoId) == 0) {
+            throw new IllegalStateException(
+                    "Carrinho " + carrinhoId + " não está CONVERTIDO na empresa " + empresaId + ".");
+        }
+        // O UPDATE limpou o contexto de persistência: os itens vêm do banco, de uma vez.
+        carrinhos.findByEmpresaIdAndIdIn(empresaId, List.of(carrinhoId)).stream()
+                .flatMap(c -> c.getItens().stream())
+                .forEach(i -> produtos.devolverEstoque(i.getVarianteId(), i.getQuantidade()));
+    }
+
+    /**
      * Resumos em lote por id de carrinho, de qualquer status, só da empresa informada (id de outra empresa ou
      * inexistente fica fora do mapa). Lê os carrinhos com os itens e as variantes numa consulta cada, com o preço
      * atual (RN08).

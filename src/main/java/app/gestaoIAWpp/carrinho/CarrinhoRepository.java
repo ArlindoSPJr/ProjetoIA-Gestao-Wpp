@@ -72,6 +72,18 @@ interface CarrinhoRepository extends JpaRepository<Carrinho, UUID> {
             """)
     int converter(@Param("empresaId") UUID empresaId, @Param("carrinhoId") UUID carrinhoId);
 
+    /**
+     * RN06: passa o carrinho de CONVERTIDO a ABANDONADO. O {@code UPDATE} condicional devolve 0 linhas se o carrinho
+     * não existe na empresa ou não está CONVERTIDO, e segura a linha do carrinho até o fim da transação (ordem de
+     * trava carrinho, depois variante). Limpa o contexto de persistência: leia de novo o que precisar depois.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(nativeQuery = true, value = """
+            UPDATE carrinho SET status = 'ABANDONADO', atualizado_em = now()
+            WHERE id = :carrinhoId AND empresa_id = :empresaId AND status = 'CONVERTIDO'
+            """)
+    int abandonar(@Param("empresaId") UUID empresaId, @Param("carrinhoId") UUID carrinhoId);
+
     /** Leitura em lote: só os carrinhos da empresa, com os itens (uma consulta, sem N+1). */
     @EntityGraph(attributePaths = "itens")
     List<Carrinho> findByEmpresaIdAndIdIn(UUID empresaId, Collection<UUID> ids);

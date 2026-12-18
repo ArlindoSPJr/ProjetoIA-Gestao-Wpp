@@ -17,7 +17,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 /**
  * {@link CarrinhoRepository} mockado com estado em memória, para os testes unitários (sem banco).
  * Imita o que o SQL faz: um carrinho ABERTO por cliente, upsert que soma a quantidade do item e
- * exclusão por empresa, conversão condicional e leitura em lote. Os itens guardam só o id da variante,
+ * exclusão por empresa, conversão e abandono condicionais e leitura em lote. Os itens guardam só o id da variante,
  * então o repositório não precisa conhecer o catálogo.
  */
 public final class CarrinhoTeste {
@@ -60,6 +60,7 @@ public final class CarrinhoTeste {
                         && ((Collection<UUID>) inv.getArgument(1)).contains(c.getId()))
                 .toList());
         when(repo.converter(any(), any())).thenAnswer(inv -> converter(inv.getArgument(0), inv.getArgument(1)));
+        when(repo.abandonar(any(), any())).thenAnswer(inv -> abandonar(inv.getArgument(0), inv.getArgument(1)));
         doAnswer(inv -> {
             carrinhos.removeIf(c -> c.getEmpresaId().equals(inv.getArgument(0)));
             return null;
@@ -77,6 +78,19 @@ public final class CarrinhoTeste {
                 .findFirst()
                 .map(c -> {
                     ReflectionTestUtils.setField(c, "status", StatusCarrinho.CONVERTIDO);
+                    return 1;
+                })
+                .orElse(0);
+    }
+
+    /** O UPDATE condicional do banco: só um carrinho CONVERTIDO da empresa muda; senão 0 linhas. */
+    private int abandonar(UUID empresaId, UUID carrinhoId) {
+        return carrinhos.stream()
+                .filter(c -> c.getId().equals(carrinhoId) && c.getEmpresaId().equals(empresaId)
+                        && c.getStatus() == StatusCarrinho.CONVERTIDO)
+                .findFirst()
+                .map(c -> {
+                    ReflectionTestUtils.setField(c, "status", StatusCarrinho.ABANDONADO);
                     return 1;
                 })
                 .orElse(0);
