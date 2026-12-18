@@ -115,3 +115,41 @@ _Evitar_: frete, envio, modalidade
 **Forma de pagamento**:
 Um meio de pagamento que a empresa aceita (ex.: Pix, cartão por link, dinheiro). O bot só registra a preferência do cliente, nunca dados de pagamento.
 _Evitar_: meio de pagamento, método de pagamento
+
+## Catálogo
+
+**Produto**:
+O que a loja vende, com nome, descrição e opções (ex.: Camisa Básica com Cor e Tamanho). O cliente não compra o produto em si, compra uma das suas variantes.
+_Evitar_: item, mercadoria, SKU
+
+**Variante**:
+Uma combinação de valores das opções de um produto (ex.: Camisa Básica Preta · M), com preço e estoque próprios. É o que entra no carrinho.
+_Evitar_: SKU, modelo, versão
+
+**Categoria**:
+Um agrupamento de produtos que a empresa cria e nomeia (ex.: Camisas, Acessórios). É opcional: um produto pode não ter categoria.
+_Evitar_: tipo, seção, departamento
+
+**Estoque**:
+Quantas unidades de uma variante ainda podem ser vendidas. Uma unidade que vai para um carrinho sai do estoque.
+_Evitar_: saldo, inventário
+
+**Estoque baixo**:
+Situação de um produto com alguma variante ativa que tem estoque acima de zero e igual ou abaixo do limite que a empresa configurou.
+_Evitar_: estoque crítico, acabando
+
+**Esgotado**:
+Situação de um produto em que todas as variantes ativas estão com estoque zero.
+_Evitar_: sem estoque, indisponível
+
+**Ajustar estoque**:
+O atendente corrige o estoque de uma ou mais variantes de um produto, informando o novo valor.
+_Evitar_: repor, movimentar estoque
+
+**Item indisponível**:
+Item de um carrinho ou de um pedido cuja variante ou produto foi desativado depois de entrar nele. Não pode mais ser comprado: fica fora do total do carrinho e impede finalizar e validar o pedido.
+_Evitar_: item removido, item excluído, item arquivado
+
+**Limite de estoque baixo**:
+Quantidade, configurada por cada empresa, abaixo da qual (inclusive) uma variante ativa conta como estoque baixo. Zero desliga o aviso.
+_Evitar_: estoque mínimo, ponto de reposição
