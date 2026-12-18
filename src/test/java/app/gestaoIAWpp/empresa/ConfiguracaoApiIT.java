@@ -48,7 +48,7 @@ class ConfiguracaoApiIT {
 
 	@Test
 	@DisplayName("T56 o GET devolve o limite 3 que a migration deu à empresa")
-	void deveDevolverOPadrao_quandoEmpresaNuncaConfigurou() throws Exception {
+	void deveDevolverOLimite3_quandoEmpresaVemDaMigration() throws Exception {
 		mvc.perform(get("/api/empresa/configuracao"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.limiteEstoqueBaixo").value(3));

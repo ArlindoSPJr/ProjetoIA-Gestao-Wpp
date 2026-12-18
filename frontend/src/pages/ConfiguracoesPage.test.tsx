@@ -114,6 +114,17 @@ describe('ConfiguracoesPage', () => {
     expect(campo).toBeValid()
   })
 
+  it('T72 deveMostrarMensagemGenericaForaDoCampo_quandoPutResponde400SemCorpo', async () => {
+    rotas({ 'PUT /api/empresa/configuracao': { status: 400 } })
+    render(<ConfiguracoesPage />)
+    const campo = await campoCarregado()
+
+    await salvar()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível salvar as configurações. Tente de novo.')
+    expect(campo).toBeValid()
+  })
+
   it('deveEnviarUmaVezSo_quandoSalvarClicadoComEnvioEmAndamento', async () => {
     let liberar: () => void = () => {}
     const espera = new Promise<void>((resolve) => {

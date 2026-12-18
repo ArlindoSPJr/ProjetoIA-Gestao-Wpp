@@ -84,8 +84,8 @@ class EmpresaMigracaoV12IT {
 	}
 
 	@Test
-	@DisplayName("RN18 o banco recusa limite fora de 0 a 9.999 e uma segunda configuração da mesma empresa")
-	void deveRecusarLimiteForaDaFaixaEConfiguracaoRepetida_quandoGravaDireto() {
+	@DisplayName("RN18 o banco aceita os limites 0 e 9.999 e recusa o que está fora da faixa")
+	void deveRecusarLimiteForaDaFaixa_quandoGravaDireto() {
 		jdbc.update("UPDATE empresa_configuracao SET limite_estoque_baixo = 0 WHERE empresa_id = ?", lojaDemo);
 		jdbc.update("UPDATE empresa_configuracao SET limite_estoque_baixo = 9999 WHERE empresa_id = ?", lojaDemo);
 
@@ -95,6 +95,11 @@ class EmpresaMigracaoV12IT {
 		assertThatThrownBy(() -> jdbc.update(
 				"UPDATE empresa_configuracao SET limite_estoque_baixo = 10000 WHERE empresa_id = ?", lojaDemo))
 				.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	@Test
+	@DisplayName("RN18 o banco recusa uma segunda configuração da mesma empresa")
+	void deveRecusarConfiguracaoRepetida_quandoEmpresaJaTemUma() {
 		assertThatThrownBy(() -> jdbc.update("INSERT INTO empresa_configuracao (empresa_id) VALUES (?)", lojaDemo))
 				.isInstanceOf(DataIntegrityViolationException.class);
 	}
