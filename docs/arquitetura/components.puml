@@ -34,6 +34,7 @@ System_Boundary("GestaoIaWppApplication_boundary", "GestaoIaWppApplication", $ta
 
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Conhecimento, GestaoIaWppApplication.GestaoIaWppApplication.Comum, "depends on", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Produto, GestaoIaWppApplication.GestaoIaWppApplication.Comum, "depends on", $techn="", $tags="", $link="")
+Rel(GestaoIaWppApplication.GestaoIaWppApplication.Produto, GestaoIaWppApplication.GestaoIaWppApplication.Empresa, "uses", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Carrinho, GestaoIaWppApplication.GestaoIaWppApplication.Comum, "depends on", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Carrinho, GestaoIaWppApplication.GestaoIaWppApplication.Empresa, "uses", $techn="", $tags="", $link="")
 Rel(GestaoIaWppApplication.GestaoIaWppApplication.Carrinho, GestaoIaWppApplication.GestaoIaWppApplication.Produto, "uses", $techn="", $tags="", $link="")
