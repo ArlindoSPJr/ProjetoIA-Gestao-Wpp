@@ -63,6 +63,18 @@ interface ConversaRepository extends Repository<Conversa, UUID> {
             """)
     Optional<UUID> assumir(@Param("empresaId") UUID empresaId, @Param("conversaId") UUID conversaId);
 
+    /**
+     * Devolve a conversa ao bot (RN11): só uma conversa em {@code HUMANO} ou {@code AGUARDANDO_HUMANO} muda; em
+     * {@code BOT} (ou {@code ENCERRADA}) o UPDATE não afeta linha. Devolve o id da conversa que mudou, ou vazio.
+     * Sem {@code @Modifying}: o {@code RETURNING} devolve valor.
+     */
+    @Query(nativeQuery = true, value = """
+            UPDATE conversa SET estado = 'BOT'
+            WHERE id = :conversaId AND empresa_id = :empresaId AND estado IN ('HUMANO', 'AGUARDANDO_HUMANO')
+            RETURNING id
+            """)
+    Optional<UUID> devolverAoBot(@Param("empresaId") UUID empresaId, @Param("conversaId") UUID conversaId);
+
     boolean existsByEmpresaIdAndId(UUID empresaId, UUID id);
 
     /** Mensagens, chamados e motivos saem pelo {@code ON DELETE CASCADE} da V8: é um DELETE em massa. */

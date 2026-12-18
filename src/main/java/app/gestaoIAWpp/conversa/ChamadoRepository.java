@@ -22,7 +22,7 @@ interface ChamadoRepository extends Repository<Chamado, UUID> {
     List<Chamado> findByEmpresaIdAndConversaIdInOrderByCriadoEmDesc(UUID empresaId, Collection<UUID> conversaIds);
 
     /**
-     * O chamado mais recente da conversa, aberto ou atendido, com os motivos no mesmo SELECT (sem uma segunda consulta
+     * O chamado mais recente da conversa, aberto ou atendido (o encerrado não conta, RN13), com os motivos no mesmo SELECT (sem uma segunda consulta
      * para a coleção preguiçosa).
      */
     @EntityGraph(attributePaths = "motivos")
@@ -30,6 +30,8 @@ interface ChamadoRepository extends Repository<Chamado, UUID> {
             SELECT c FROM Chamado c
             WHERE c.id = (SELECT u.id FROM Chamado u
                           WHERE u.conversaId = :conversaId AND u.empresaId = :empresaId
+                            AND u.status IN (app.gestaoIAWpp.conversa.StatusChamado.ABERTO,
+                                             app.gestaoIAWpp.conversa.StatusChamado.ATENDIDO)
                           ORDER BY u.criadoEm DESC LIMIT 1)
             """)
     Optional<Chamado> maisRecenteDaConversa(@Param("empresaId") UUID empresaId, @Param("conversaId") UUID conversaId);
@@ -44,4 +46,15 @@ interface ChamadoRepository extends Repository<Chamado, UUID> {
             RETURNING id
             """)
     Optional<UUID> atenderAberto(@Param("empresaId") UUID empresaId, @Param("conversaId") UUID conversaId);
+
+    /**
+     * Encerra os chamados {@code ABERTO} e {@code ATENDIDO} da conversa (RN11) e devolve os ids; lista vazia se não
+     * havia nenhum. Sem {@code @Modifying}: o {@code RETURNING} devolve valor.
+     */
+    @Query(nativeQuery = true, value = """
+            UPDATE chamado SET status = 'ENCERRADO'
+            WHERE conversa_id = :conversaId AND empresa_id = :empresaId AND status IN ('ABERTO', 'ATENDIDO')
+            RETURNING id
+            """)
+    List<UUID> encerrarDaConversa(@Param("empresaId") UUID empresaId, @Param("conversaId") UUID conversaId);
 }

@@ -2,6 +2,8 @@ package app.gestaoIAWpp.conversa;
 
 import app.gestaoIAWpp.cliente.ClienteResumo;
 import app.gestaoIAWpp.cliente.ClienteService;
+import app.gestaoIAWpp.pedido.PedidoCancelado;
+import app.gestaoIAWpp.pedido.PedidoConcluido;
 import app.gestaoIAWpp.pedido.PedidoFinalizado;
 import java.time.OffsetDateTime;
 import java.util.Comparator;
@@ -99,6 +101,36 @@ public class ConversaService {
         chamarAtendente(evento.empresaId(), evento.clienteId(), MotivoChamado.PEDIDO_FINALIZADO, evento.pedidoId());
     }
 
+    /** Síncrono, na transação do cancelamento (ADR 0005): se falhar, o cancelamento inteiro é desfeito. */
+    @EventListener
+    @Transactional
+    public void aoCancelarPedido(PedidoCancelado evento) {
+        encerrarAtendimento(evento.empresaId(), evento.clienteId());
+    }
+
+    /** Síncrono, na transação da conclusão (ADR 0005): se falhar, a conclusão inteira é desfeita. */
+    @EventListener
+    @Transactional
+    public void aoConcluirPedido(PedidoConcluido evento) {
+        encerrarAtendimento(evento.empresaId(), evento.clienteId());
+    }
+
+    /**
+     * RN11: a conversa em HUMANO ou AGUARDANDO_HUMANO volta a BOT (em BOT fica como está) e os chamados ABERTO ou
+     * ATENDIDO viram ENCERRADO. Se algo mudou, publica CHAMADO_ENCERRADO com o id do último chamado encerrado (nulo se
+     * nenhum); se nada mudou, nenhum evento. A conversa é lida com trava, como nas outras escritas dela.
+     */
+    private void encerrarAtendimento(UUID empresaId, UUID clienteId) {
+        UUID conversaId = conversaDoCliente(empresaId, clienteId).getId();
+        boolean voltouAoBot = conversas.devolverAoBot(empresaId, conversaId).isPresent();
+        List<UUID> encerrados = chamados.encerrarDaConversa(empresaId, conversaId);
+        if (voltouAoBot || !encerrados.isEmpty()) {
+            UUID ultimo = encerrados.isEmpty() ? null : encerrados.get(encerrados.size() - 1);
+            eventos.publishEvent(new EventoAtendimento(TipoEventoAtendimento.CHAMADO_ENCERRADO, empresaId, clienteId,
+                    ultimo));
+        }
+    }
+
     @Transactional(readOnly = true)
     public List<ChamadoResumo> chamadosAbertos(UUID empresaId) {
         List<Chamado> abertos = chamados.findByEmpresaIdAndStatusOrderByCriadoEmAsc(empresaId, StatusChamado.ABERTO);
@@ -188,9 +220,16 @@ public class ConversaService {
         return cliente;
     }
 
-    /** RN05: o pedido é o do chamado mais recente (o primeiro da lista), aberto ou atendido; sem chamado, nulo. */
+    /**
+     * RN05, RN13: o pedido é o do chamado mais recente (o primeiro da lista) que não está encerrado, aberto ou
+     * atendido; sem chamado, ou só com chamado encerrado, nulo.
+     */
     private static UUID pedidoDoChamadoMaisRecente(List<Chamado> chamadosDaConversa) {
-        return chamadosDaConversa.isEmpty() ? null : chamadosDaConversa.get(0).getPedidoId();
+        return chamadosDaConversa.stream()
+                .filter(c -> c.getStatus() != StatusChamado.ENCERRADO)
+                .findFirst()
+                .map(Chamado::getPedidoId)
+                .orElse(null);
     }
 
     /** Os chamados de cada conversa, do mais recente para o mais antigo. */
