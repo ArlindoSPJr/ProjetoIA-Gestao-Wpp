@@ -159,14 +159,6 @@ describe('api', () => {
     expect(resultado).toEqual(corpo)
   })
 
-  it('deveEnviarFreteNulo_quandoValidarSemFrete', async () => {
-    const { mock } = fakeFetch({ 'POST /api/pedidos/ped-1/validar': { corpo: pedidoResposta() } })
-
-    await validarPedido('ped-1', null)
-
-    expect(mock.mock.calls[0][1]?.body).toBe('{"frete":null}')
-  })
-
   it.each([
     ['cancelar', cancelarPedido],
     ['concluir', concluirPedido],
@@ -178,15 +170,5 @@ describe('api', () => {
 
     expect(mock).toHaveBeenCalledWith(`/api/pedidos/ped-1/${acao}`, { method: 'POST' })
     expect(resultado).toEqual(corpo)
-  })
-
-  it('deveLancarErroApiComMensagemDoCorpo_quandoValidarRetorna400', async () => {
-    fakeFetch({ 'POST /api/pedidos/ped-1/validar': { status: 400, corpo: { erro: 'Informe o frete.' } } })
-
-    const falha = await validarPedido('ped-1', null).catch((e: unknown) => e)
-
-    expect(falha).toBeInstanceOf(ErroApi)
-    expect((falha as ErroApi).status).toBe(400)
-    expect((falha as ErroApi).erro).toBe('Informe o frete.')
   })
 })

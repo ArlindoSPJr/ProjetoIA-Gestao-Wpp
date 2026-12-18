@@ -69,8 +69,16 @@ export function useAcaoPedido({ pedidoId, aoSucesso, aoConflito, aoNaoEncontrado
   const [aviso, definirAviso] = useState<Mensagem | null>(null)
   const [erroFrete, definirErroFrete] = useState<Mensagem | null>(null)
   const [emAndamento, definirEmAndamento] = useState(false)
+  const [pedidoDoEstado, definirPedidoDoEstado] = useState(pedidoId)
   const bloqueado = useRef(false)
   const callbacks = useRef({ aoSucesso, aoConflito, aoNaoEncontrado })
+
+  // outro pedido selecionado: os avisos do anterior não voltam se ele for reaberto
+  if (pedidoDoEstado !== pedidoId) {
+    definirPedidoDoEstado(pedidoId)
+    definirAviso(null)
+    definirErroFrete(null)
+  }
 
   useEffect(() => {
     callbacks.current = { aoSucesso, aoConflito, aoNaoEncontrado }

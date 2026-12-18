@@ -150,7 +150,7 @@ describe('parsearFrete', () => {
     expect(parsearFrete(texto)).toBe(esperado)
   })
 
-  it.each([[''], ['   '], ['abc'], ['1.000,50']])('deveDevolverNulo_quandoTexto%sNaoEhNumero', (texto) => {
+  it.each([[''], ['   '], ['abc'], ['1.000,50'], ['1e3'], ['0x10']])('deveDevolverNulo_quandoTexto%sNaoEhNumero', (texto) => {
     expect(parsearFrete(texto)).toBeNull()
   })
 })

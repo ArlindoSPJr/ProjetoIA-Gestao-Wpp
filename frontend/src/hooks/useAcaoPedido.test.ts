@@ -177,6 +177,18 @@ describe('useAcaoPedido', () => {
     expect(result.current.aviso).toBeNull()
   })
 
+  it('deveNaoVoltarOAvisoAntigo_quandoReabrirOMesmoPedido', async () => {
+    fakeFetch({ 'POST /api/pedidos/ped-1/validar': { status: 400, corpo: { erro: 'Informe o frete.' } } })
+    const { result, rerender } = montar('ped-1')
+    await act(() => result.current.executar({ tipo: 'validar', frete: null }))
+    expect(result.current.erroFrete).toBe('Informe o frete.')
+
+    rerender({ id: 'ped-2' })
+    rerender({ id: 'ped-1' })
+
+    expect(result.current.erroFrete).toBeNull()
+  })
+
   it('deveNaoPostar_quandoNenhumPedidoSelecionado', async () => {
     const { mock } = fakeFetch({})
     const { result } = montar(null)

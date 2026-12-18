@@ -122,7 +122,8 @@
 }
 
 .aviso {
-  margin: 0;
+  flex: none;
+  margin: 0 var(--spacing-6) var(--spacing-3);
   padding: var(--spacing-3);
   border-radius: var(--radius-md);
   background: var(--color-warn-soft);

@@ -206,4 +206,36 @@ describe('PainelPedido', () => {
 
     expect(within(painel).getByRole('alert')).toHaveTextContent('Este pedido não está aguardando pagamento.')
   })
+
+  it('deveDesarmarAConfirmacao_quandoClicarEmValidarDepoisDeCancelar', async () => {
+    const { painel } = renderizar(pedidoResposta())
+
+    await userEvent.click(within(painel).getByRole('button', { name: 'Cancelar pedido' }))
+    await userEvent.click(within(painel).getByRole('button', { name: 'Validar' }))
+
+    expect(botoes(painel)).toEqual(['Cancelar pedido', 'Validar'])
+  })
+
+  it('deveLimparFreteEConfirmacao_quandoTrocarDePedido', async () => {
+    const acao = { executar: vi.fn(), emAndamento: false, aviso: null, erroFrete: null }
+    const propsDe = (pedido: PedidoResposta) => (
+      <PainelPedido selecionado pedido={{ dados: pedido, erro: false }} agora={AGORA} acao={acao} aoFechar={vi.fn()} />
+    )
+    const { rerender } = render(propsDe(pedidoResposta({ id: 'A' })))
+    const painel = screen.getByRole('complementary', { name: NOME })
+    await userEvent.type(within(painel).getByLabelText('Valor do frete'), '15')
+    await userEvent.click(within(painel).getByRole('button', { name: 'Cancelar pedido' }))
+
+    rerender(propsDe(pedidoResposta({ id: 'B', numero: 43 })))
+
+    expect(within(painel).getByLabelText('Valor do frete')).toHaveValue('')
+    expect(botoes(painel)).toEqual(['Cancelar pedido', 'Validar'])
+  })
+
+  it('deveMostrarOAvisoForaDaAreaQueRola_quandoAcaoFalhou', () => {
+    const { painel } = renderizar(pedidoResposta({ status: 'AGUARDANDO_PAGAMENTO' }), { aviso: 'Falhou.' })
+
+    const aviso = within(painel).getByRole('alert')
+    expect(aviso.closest('.conteudo')).toBeNull()
+  })
 })

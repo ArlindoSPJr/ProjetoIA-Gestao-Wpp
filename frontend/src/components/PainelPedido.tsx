@@ -81,11 +81,6 @@ function Detalhe({ pedido, agora, acao, frete, aoMudarFrete }: PropsDetalhe) {
         frete={digitando ? freteDigitado : pedido.frete}
         total={digitando ? pedido.subtotalItens + (freteDigitado ?? 0) : pedido.total}
       />
-      {acao.aviso !== null && (
-        <p className={styles.aviso} role="alert">
-          {acao.aviso}
-        </p>
-      )}
     </>
   )
 }
@@ -93,7 +88,7 @@ function Detalhe({ pedido, agora, acao, frete, aoMudarFrete }: PropsDetalhe) {
 type PropsRodape = { pedido: PedidoResposta; acao: AcaoDoPainel; frete: string }
 
 // O primeiro clique em "Cancelar pedido" só pede a confirmação; o segundo envia (D11).
-// O pai troca a `key` com o status, então a confirmação não sobrevive a uma mudança de status.
+// O pai usa `key={pedido.id}`, então a confirmação não passa de um pedido para outro.
 function Rodape({ pedido, acao, frete }: PropsRodape) {
   const [confirmando, definirConfirmando] = useState(false)
   if (pedido.status === 'AGUARDANDO_PAGAMENTO') {
@@ -107,8 +102,10 @@ function Rodape({ pedido, acao, frete }: PropsRodape) {
     return null
   }
   const cancelar = () => (confirmando ? acao.executar({ tipo: 'cancelar' }) : definirConfirmando(true))
-  const validar = () =>
+  const validar = () => {
+    definirConfirmando(false)
     acao.executar({ tipo: 'validar', frete: pedido.exigeEndereco ? parsearFrete(frete) : null })
+  }
   return (
     <footer className={styles.rodape}>
       <Button
@@ -130,7 +127,13 @@ function PedidoAberto({ pedido, agora, acao }: Omit<PropsDetalhe, 'frete' | 'aoM
       <div className={styles.conteudo}>
         <Detalhe pedido={pedido} agora={agora} acao={acao} frete={frete} aoMudarFrete={definirFrete} />
       </div>
-      <Rodape key={pedido.status} pedido={pedido} acao={acao} frete={frete} />
+      {/* fora da área que rola: o aviso da ação fica à vista junto dos botões */}
+      {acao.aviso !== null && (
+        <p className={styles.aviso} role="alert">
+          {acao.aviso}
+        </p>
+      )}
+      <Rodape pedido={pedido} acao={acao} frete={frete} />
     </>
   )
 }
