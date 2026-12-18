@@ -8,33 +8,41 @@ type Props = {
   // Várias linhas (descrição) em vez de uma (nome).
   multilinha?: boolean
   disabled?: boolean
+  // Texto de apoio abaixo do campo (ex.: a unidade e o que o zero faz).
+  ajuda?: string
+  // Mensagem de erro abaixo do campo (lida como alerta); troca a ajuda enquanto existir.
+  erro?: string | null
 }
 
-export function CampoTexto({ rotulo, valor, aoMudar, multilinha = false, disabled = false }: Props) {
+export function CampoTexto({ rotulo, valor, aoMudar, multilinha = false, disabled = false, ajuda, erro = null }: Props) {
   const id = useId()
+  const idNota = `${id}-nota`
+  const comNota = erro !== null || ajuda !== undefined
+  const atributos = {
+    id,
+    className: styles.entrada,
+    value: valor,
+    disabled,
+    'aria-invalid': erro !== null,
+    'aria-describedby': comNota ? idNota : undefined,
+    onChange: (evento: { target: { value: string } }) => aoMudar(evento.target.value),
+  }
   return (
     <div className={styles.campo}>
       <label className={styles.rotulo} htmlFor={id}>
         {rotulo}
       </label>
-      {multilinha ? (
-        <textarea
-          id={id}
-          className={styles.entrada}
-          rows={4}
-          value={valor}
-          disabled={disabled}
-          onChange={(evento) => aoMudar(evento.target.value)}
-        />
+      {multilinha ? <textarea {...atributos} rows={4} /> : <input {...atributos} type="text" />}
+      {erro !== null ? (
+        <p id={idNota} className={styles.erro} role="alert">
+          {erro}
+        </p>
       ) : (
-        <input
-          id={id}
-          className={styles.entrada}
-          type="text"
-          value={valor}
-          disabled={disabled}
-          onChange={(evento) => aoMudar(evento.target.value)}
-        />
+        ajuda !== undefined && (
+          <p id={idNota} className={styles.ajuda}>
+            {ajuda}
+          </p>
+        )
       )}
     </div>
   )

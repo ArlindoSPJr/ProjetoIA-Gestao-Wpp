@@ -52,3 +52,9 @@
   flex-direction: column;
   gap: calc(var(--spacing-1) / 2);
 }
+
+.grupoLoja {
+  margin-top: var(--spacing-5);
+  padding-top: var(--spacing-5);
+  border-top: 1px solid var(--color-line);
+}

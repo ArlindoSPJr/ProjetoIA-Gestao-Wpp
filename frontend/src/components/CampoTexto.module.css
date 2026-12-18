@@ -30,3 +30,21 @@
 .entrada:disabled {
   opacity: 0.5;
 }
+
+.entrada[aria-invalid='true'] {
+  border-color: var(--color-warn);
+}
+
+.ajuda,
+.erro {
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.ajuda {
+  color: var(--color-ink-faint);
+}
+
+.erro {
+  color: var(--color-warn);
+}

@@ -1,0 +1,31 @@
+.secao {
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  font-family: var(--font-sans);
+}
+
+.cabecalho {
+  padding: var(--spacing-4) var(--spacing-5);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.titulo {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.subtitulo {
+  margin: var(--spacing-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-soft);
+}
+
+.conteudo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+  padding: var(--spacing-5);
+}
