@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import styles from './Sidebar.module.css'
 
-export function Sidebar({ children }: { children: ReactNode }) {
+// `loja`: os itens do grupo LOJA (ajustes da empresa), embaixo do menu principal; sem itens, o grupo não aparece.
+export function Sidebar({ children, loja }: { children: ReactNode; loja?: ReactNode }) {
   return (
     <nav className={styles.sidebar}>
       <div className={styles.marca}>
@@ -10,6 +11,12 @@ export function Sidebar({ children }: { children: ReactNode }) {
       </div>
       <div className={styles.grupo}>MENU PRINCIPAL</div>
       <div className={styles.menu}>{children}</div>
+      {loja !== undefined && (
+        <>
+          <div className={`${styles.grupo} ${styles.grupoLoja}`}>LOJA</div>
+          <div className={styles.menu}>{loja}</div>
+        </>
+      )}
     </nav>
   )
 }
