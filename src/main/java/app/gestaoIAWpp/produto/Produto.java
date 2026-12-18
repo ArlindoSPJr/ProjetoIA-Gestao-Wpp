@@ -30,7 +30,11 @@ class Produto {
 
     private String descricao;
 
-    private String categoria;
+    @Column(name = "categoria_id")
+    private UUID categoriaId;
+
+    @Column(nullable = false)
+    private int versao;
 
     @Column(nullable = false)
     private boolean ativo;
@@ -44,12 +48,12 @@ class Produto {
     protected Produto() {
     }
 
-    Produto(UUID id, UUID empresaId, String nome, String descricao, String categoria, boolean ativo) {
+    Produto(UUID id, UUID empresaId, String nome, String descricao, UUID categoriaId, boolean ativo) {
         this.id = id;
         this.empresaId = empresaId;
         this.nome = nome;
         this.descricao = descricao;
-        this.categoria = categoria;
+        this.categoriaId = categoriaId;
         this.ativo = ativo;
     }
 
@@ -77,8 +81,12 @@ class Produto {
         return descricao;
     }
 
-    public String getCategoria() {
-        return categoria;
+    public UUID getCategoriaId() {
+        return categoriaId;
+    }
+
+    public int getVersao() {
+        return versao;
     }
 
     public boolean isAtivo() {

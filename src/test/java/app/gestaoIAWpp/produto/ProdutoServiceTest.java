@@ -57,6 +57,44 @@ class ProdutoServiceTest {
         assertThat(r.totalEncontrado()).isZero();
     }
 
+    @Test
+    @DisplayName("T55 termo que é o nome da categoria acha o produto, sem acento e sem maiúscula")
+    void deveEncontrarProduto_quandoTermoCasaNomeDaCategoria() {
+        var c = new CatalogoTeste(EMPRESA);
+        Produto bone = c.produto("Boné Ajustável", "Boné preto de aba curva", "Acessórios");
+        c.variante(bone, "39.90", 15);
+        Produto camisa = c.produto("Camisa Lisa", "algodão", "Camisas");
+        c.variante(camisa, "49.90", 4);
+
+        var r = service(c).buscar(EMPRESA, "acessorios");
+
+        assertThat(r.produtos()).extracting(ProdutoResumo::nome).containsExactly("Boné Ajustável");
+        assertThat(r.totalEncontrado()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("T55 produto sem categoria continua achado pelo nome")
+    void deveEncontrarProduto_quandoSemCategoria() {
+        var c = new CatalogoTeste(EMPRESA);
+        c.variante(c.produto("Meia Esportiva", "par de meias", null), "19.90", 9);
+
+        var r = service(c).buscar(EMPRESA, "meia");
+
+        assertThat(r.produtos()).extracting(ProdutoResumo::nome).containsExactly("Meia Esportiva");
+    }
+
+    @Test
+    @DisplayName("T55 produto inativo não é achado nem pelo nome da categoria")
+    void deveNaoEncontrarProduto_quandoInativo() {
+        var c = new CatalogoTeste(EMPRESA);
+        c.variante(c.produtoInativo("Boné Ajustável", "Boné preto", "Acessórios"), "39.90", 15);
+
+        var r = service(c).buscar(EMPRESA, "acessorios");
+
+        assertThat(r.produtos()).isEmpty();
+        assertThat(r.totalEncontrado()).isZero();
+    }
+
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"de", "a"})
@@ -216,7 +254,7 @@ class ProdutoServiceTest {
         var c = new CatalogoTeste(EMPRESA);
         Variante v = c.variante(c.produto("Camisa", null, null), "10.00", 2);
         var variantes = c.varianteRepository();
-        var service = new ProdutoService(c.produtoRepository(), variantes);
+        var service = new ProdutoService(c.produtoRepository(), variantes, c.categoriaRepository());
 
         service.baixarEstoque(v.getId(), 2);
 
@@ -255,7 +293,7 @@ class ProdutoServiceTest {
     void deveDevolverEstoque_quandoChamado() {
         var c = CatalogoTeste.lojaDemo(EMPRESA);
         var variantes = c.varianteRepository();
-        var service = new ProdutoService(c.produtoRepository(), variantes);
+        var service = new ProdutoService(c.produtoRepository(), variantes, c.categoriaRepository());
         UUID id = UUID.randomUUID();
 
         service.devolverEstoque(id, 3);
@@ -294,7 +332,7 @@ class ProdutoServiceTest {
     void deveDevolverMapaVazioSemConsultar_quandoListaDeIdsVazia() {
         var c = CatalogoTeste.lojaDemo(EMPRESA);
         var variantes = c.varianteRepository();
-        var service = new ProdutoService(c.produtoRepository(), variantes);
+        var service = new ProdutoService(c.produtoRepository(), variantes, c.categoriaRepository());
 
         assertThat(service.resumirVariantes(List.of())).isEmpty();
         verifyNoInteractions(variantes);

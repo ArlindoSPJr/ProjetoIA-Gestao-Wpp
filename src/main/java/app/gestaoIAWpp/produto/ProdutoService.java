@@ -1,6 +1,5 @@
 package app.gestaoIAWpp.produto;
 
-import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
@@ -40,24 +39,17 @@ public class ProdutoService {
 
     private final ProdutoRepository produtos;
     private final VarianteRepository variantes;
+    private final CategoriaRepository categorias;
 
-    ProdutoService(ProdutoRepository produtos, VarianteRepository variantes) {
+    ProdutoService(ProdutoRepository produtos, VarianteRepository variantes, CategoriaRepository categorias) {
         this.produtos = produtos;
         this.variantes = variantes;
+        this.categorias = categorias;
     }
 
     public ResultadoBusca buscar(UUID empresaId, String termo) {
         List<String> palavras = palavras(termo);
-        List<Encontrado> encontrados = palavras.isEmpty() ? List.of() : produtos.catalogoAtivo(empresaId).stream()
-                .map(p -> new Encontrado(p, variantesAtivas(p)))
-                .filter(e -> !e.variantes().isEmpty())
-                .map(e -> e.comPontuacao(pontuar(e, palavras)))
-                .filter(e -> e.pontos() > 0)
-                .sorted(Comparator.comparingInt(Encontrado::pontos).reversed()
-                        .thenComparing(Encontrado::semEstoque)
-                        .thenComparing(e -> normalizar(e.produto().getNome()))
-                        .thenComparing(e -> e.produto().getId()))
-                .toList();
+        List<Encontrado> encontrados = palavras.isEmpty() ? List.of() : encontrar(empresaId, palavras);
 
         List<ProdutoResumo> lista = encontrados.stream()
                 .limit(LIMITE_RESULTADOS_BUSCA)
@@ -73,6 +65,21 @@ public class ProdutoService {
                     + "detalhes (modelo, cor ou tamanho) para refinar a busca.";
         }
         return new ResultadoBusca(lista, encontrados.size(), mensagem);
+    }
+
+    private List<Encontrado> encontrar(UUID empresaId, List<String> palavras) {
+        Map<UUID, String> nomesDeCategoria = categorias.findByEmpresaId(empresaId).stream()
+                .collect(Collectors.toMap(Categoria::getId, c -> normalizar(c.getNome())));
+        return produtos.catalogoAtivo(empresaId).stream()
+                .map(p -> new Encontrado(p, variantesAtivas(p)))
+                .filter(e -> !e.variantes().isEmpty())
+                .map(e -> e.comPontuacao(pontuar(e, nomesDeCategoria.get(e.produto().getCategoriaId()), palavras)))
+                .filter(e -> e.pontos() > 0)
+                .sorted(Comparator.comparingInt(Encontrado::pontos).reversed()
+                        .thenComparing(Encontrado::semEstoque)
+                        .thenComparing(e -> normalizar(e.produto().getNome()))
+                        .thenComparing(e -> e.produto().getId()))
+                .toList();
     }
 
     public DisponibilidadeVariante consultarDisponibilidade(UUID empresaId, UUID varianteId) {
@@ -139,11 +146,14 @@ public class ProdutoService {
                 e.variantes().stream().map(VarianteResumo::de).toList());
     }
 
-    /** RN09: 2 pontos por palavra no nome; senão 1 se estiver na descrição, na categoria ou num valor de opção. */
-    private static int pontuar(Encontrado e, List<String> palavras) {
+    /**
+     * RN09: 2 pontos por palavra no nome; senão 1 se estiver na descrição, no nome da categoria (RN14; já normalizado,
+     * nulo sem categoria) ou num valor de opção.
+     */
+    private static int pontuar(Encontrado e, String categoria, List<String> palavras) {
         Produto p = e.produto();
         String nome = normalizar(p.getNome());
-        String outros = normalizar(p.getDescricao()) + " " + normalizar(p.getCategoria()) + " "
+        String outros = normalizar(p.getDescricao()) + " " + (categoria == null ? "" : categoria) + " "
                 + e.variantes().stream()
                         .flatMap(v -> v.getValores().stream())
                         .map(vo -> normalizar(vo.getValor()))
@@ -170,10 +180,7 @@ public class ProdutoService {
     }
 
     private static String normalizar(String texto) {
-        if (texto == null) {
-            return "";
-        }
-        return Normalizer.normalize(texto.toLowerCase(), Normalizer.Form.NFD).replaceAll("\\p{M}", "").trim();
+        return Normalizacao.semAcento(texto);
     }
 
     private record Encontrado(Produto produto, List<Variante> variantes, int pontos) {
