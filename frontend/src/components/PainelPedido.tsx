@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { PedidoResposta } from '../api/tipos'
-import { MENSAGEM_FALHA_CARGA_PEDIDO } from '../dominio/mensagens'
+import { MENSAGEM_FALHA_CARGA_PEDIDO, MENSAGEM_FRETE_INVALIDO } from '../dominio/mensagens'
 import { dataDoPedido, formatarEndereco, iniciais, parsearFrete, tempoRelativo } from '../dominio/formatacao'
 import type { AcaoPedido } from '../hooks/useAcaoPedido'
 import type { Secao } from '../hooks/useSecao'
@@ -34,13 +34,14 @@ type PropsDetalhe = {
   agora: number
   acao: AcaoDoPainel
   frete: string
+  erroFrete: string | null
   aoMudarFrete: (frete: string) => void
 }
 
 // O frete só se digita antes da validação, na entrega que exige endereço (RN15).
 const digitaFrete = (pedido: PedidoResposta) => pedido.status === 'AGUARDANDO_VALIDACAO' && pedido.exigeEndereco
 
-function Detalhe({ pedido, agora, acao, frete, aoMudarFrete }: PropsDetalhe) {
+function Detalhe({ pedido, agora, acao, frete, erroFrete, aoMudarFrete }: PropsDetalhe) {
   const digitando = digitaFrete(pedido)
   const freteDigitado = parsearFrete(frete)
   return (
@@ -71,7 +72,7 @@ function Detalhe({ pedido, agora, acao, frete, aoMudarFrete }: PropsDetalhe) {
           rotulo="Valor do frete"
           valor={frete}
           aoMudar={aoMudarFrete}
-          erro={acao.erroFrete}
+          erro={erroFrete}
           disabled={acao.emAndamento}
         />
       )}
@@ -85,11 +86,11 @@ function Detalhe({ pedido, agora, acao, frete, aoMudarFrete }: PropsDetalhe) {
   )
 }
 
-type PropsRodape = { pedido: PedidoResposta; acao: AcaoDoPainel; frete: string }
+type PropsRodape = { pedido: PedidoResposta; acao: AcaoDoPainel; aoValidar: () => void }
 
 // O primeiro clique em "Cancelar pedido" só pede a confirmação; o segundo envia (D11).
 // O pai usa `key={pedido.id}`, então a confirmação não passa de um pedido para outro.
-function Rodape({ pedido, acao, frete }: PropsRodape) {
+function Rodape({ pedido, acao, aoValidar }: PropsRodape) {
   const [confirmando, definirConfirmando] = useState(false)
   if (pedido.status === 'AGUARDANDO_PAGAMENTO') {
     return (
@@ -104,7 +105,7 @@ function Rodape({ pedido, acao, frete }: PropsRodape) {
   const cancelar = () => (confirmando ? acao.executar({ tipo: 'cancelar' }) : definirConfirmando(true))
   const validar = () => {
     definirConfirmando(false)
-    acao.executar({ tipo: 'validar', frete: pedido.exigeEndereco ? parsearFrete(frete) : null })
+    aoValidar()
   }
   return (
     <footer className={styles.rodape}>
@@ -120,12 +121,33 @@ function Rodape({ pedido, acao, frete }: PropsRodape) {
 }
 
 // Estado do frete digitado: o pai usa `key={pedido.id}`, então trocar de pedido o limpa.
-function PedidoAberto({ pedido, agora, acao }: Omit<PropsDetalhe, 'frete' | 'aoMudarFrete'>) {
+// Texto preenchido que não é preço não vai ao backend: o erro aparece no campo, sem POST.
+function PedidoAberto({ pedido, agora, acao }: Omit<PropsDetalhe, 'frete' | 'erroFrete' | 'aoMudarFrete'>) {
   const [frete, definirFrete] = useState('')
+  const [erroLocal, definirErroLocal] = useState<string | null>(null)
+  const mudarFrete = (novo: string) => {
+    definirErroLocal(null)
+    definirFrete(novo)
+  }
+  const validar = () => {
+    const valor = pedido.exigeEndereco ? parsearFrete(frete) : null
+    if (pedido.exigeEndereco && frete.trim() !== '' && valor === null) {
+      definirErroLocal(MENSAGEM_FRETE_INVALIDO)
+      return
+    }
+    acao.executar({ tipo: 'validar', frete: valor })
+  }
   return (
     <>
       <div className={styles.conteudo}>
-        <Detalhe pedido={pedido} agora={agora} acao={acao} frete={frete} aoMudarFrete={definirFrete} />
+        <Detalhe
+          pedido={pedido}
+          agora={agora}
+          acao={acao}
+          frete={frete}
+          erroFrete={erroLocal ?? acao.erroFrete}
+          aoMudarFrete={mudarFrete}
+        />
       </div>
       {/* fora da área que rola: o aviso da ação fica à vista junto dos botões */}
       {acao.aviso !== null && (
@@ -133,7 +155,7 @@ function PedidoAberto({ pedido, agora, acao }: Omit<PropsDetalhe, 'frete' | 'aoM
           {acao.aviso}
         </p>
       )}
-      <Rodape pedido={pedido} acao={acao} frete={frete} />
+      <Rodape pedido={pedido} acao={acao} aoValidar={validar} />
     </>
   )
 }

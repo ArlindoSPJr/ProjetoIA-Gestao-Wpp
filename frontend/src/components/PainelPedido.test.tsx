@@ -230,4 +230,26 @@ describe('PainelPedido', () => {
     const aviso = within(painel).getByRole('alert')
     expect(aviso.closest('.conteudo')).toBeNull()
   })
+
+  it('deveMostrarFreteInvalidoNoCampoSemEnviar_quandoTextoNaoEhNumero', async () => {
+    const { painel, executar } = renderizar(pedidoResposta())
+    await userEvent.type(within(painel).getByLabelText('Valor do frete'), 'abc')
+
+    await userEvent.click(within(painel).getByRole('button', { name: 'Validar' }))
+
+    expect(executar).not.toHaveBeenCalled()
+    expect(within(painel).getByRole('alert')).toHaveTextContent('Valor de frete inválido')
+    expect(within(painel).getByLabelText('Valor do frete')).toHaveAccessibleDescription('Valor de frete inválido')
+  })
+
+  it('deveLimparOErroDoFrete_quandoVoltarADigitar', async () => {
+    const { painel } = renderizar(pedidoResposta())
+    const campo = within(painel).getByLabelText('Valor do frete')
+    await userEvent.type(campo, 'abc')
+    await userEvent.click(within(painel).getByRole('button', { name: 'Validar' }))
+
+    await userEvent.type(campo, '1')
+
+    expect(within(painel).queryByRole('alert')).not.toBeInTheDocument()
+  })
 })

@@ -65,7 +65,7 @@ describe('useAcaoPedido', () => {
     await act(() => result.current.executar({ tipo: 'cancelar' }))
 
     expect(result.current.aviso).toBe('Este pedido não está aguardando validação.')
-    expect(aoConflito).toHaveBeenCalledTimes(1)
+    expect(aoConflito).toHaveBeenCalledWith('ped-1')
     expect(aoSucesso).not.toHaveBeenCalled()
     expect(result.current.emAndamento).toBe(false)
   })

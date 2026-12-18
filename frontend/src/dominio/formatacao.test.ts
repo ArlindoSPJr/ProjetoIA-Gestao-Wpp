@@ -143,14 +143,21 @@ describe('parsearFrete', () => {
   it.each([
     ['15', 15],
     ['15,50', 15.5],
-    ['15.5', 15.5],
+    ['15,5', 15.5],
+    ['1.500', 1500],
+    ['10.000', 10000],
+    ['99.999,99', 99999.99],
+    ['1.000.000', 1000000],
     [' 0 ', 0],
     ['-1', -1],
-  ])('deveConverterONumero_quandoTexto%sEhPreco', (texto, esperado) => {
+  ])('deveConverterONumero_quandoTexto%sEhPrecoPtBr', (texto, esperado) => {
     expect(parsearFrete(texto)).toBe(esperado)
   })
 
-  it.each([[''], ['abc'], ['1.000,50'], ['1e3']])('deveDevolverNulo_quandoTexto%sNaoEhNumero', (texto) => {
-    expect(parsearFrete(texto)).toBeNull()
-  })
+  it.each([[''], ['abc'], ['1e3'], ['15.5'], ['1.50'], ['1.5000'], ['1.500.00'], ['1,5,5']])(
+    'deveDevolverNulo_quandoTexto%sNaoEhPrecoPtBr',
+    (texto) => {
+      expect(parsearFrete(texto)).toBeNull()
+    },
+  )
 })

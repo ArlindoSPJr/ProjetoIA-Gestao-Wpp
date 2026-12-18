@@ -57,8 +57,11 @@ export function PedidosPage() {
       substituir(novo)
       void recarregarLista()
     },
-    aoConflito: () => {
-      void recarregarDetalhe()
+    // o detalhe só recarrega se ainda é o do pedido que deu conflito (o atendente pode ter aberto outro)
+    aoConflito: (id) => {
+      if (id === selecionadoId) {
+        void recarregarDetalhe()
+      }
       void recarregarLista()
     },
     // o POST pode voltar depois de o atendente abrir outro pedido: só fecha o painel se ainda é o dele

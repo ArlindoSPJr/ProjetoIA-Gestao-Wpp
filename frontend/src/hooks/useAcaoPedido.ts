@@ -11,7 +11,7 @@ export type AcaoPedido =
 type Opcoes = {
   pedidoId: string | null
   aoSucesso: (pedido: PedidoResposta) => void
-  aoConflito: () => void
+  aoConflito: (pedidoId: string) => void
   aoNaoEncontrado: (pedidoId: string) => void
 }
 
@@ -61,7 +61,7 @@ async function postar(pedidoId: string, acao: AcaoPedido): Promise<Resultado> {
 
 /**
  * `POST /api/pedidos/{id}/validar|cancelar|concluir`. Sucesso entrega o corpo da resposta (`aoSucesso`: o painel
- * passa a mostrá-lo e a lista recarrega uma vez); 409 mostra o `erro` do corpo e chama `aoConflito` (recarrega
+ * passa a mostrá-lo e a lista recarrega uma vez); 409 mostra o `erro` do corpo e chama `aoConflito` com o id (recarrega
  * detalhe e lista); 404 chama `aoNaoEncontrado` (o pedido sumiu); 400 do validar vai para `erroFrete`, abaixo do
  * campo; outra falha mostra a mensagem genérica em `aviso`. Um POST em andamento bloqueia o seguinte.
  */
@@ -107,7 +107,7 @@ export function useAcaoPedido({ pedidoId, aoSucesso, aoConflito, aoNaoEncontrado
             break
           case 'conflito':
             definirAviso({ pedidoId, texto: resultado.texto })
-            callbacks.current.aoConflito()
+            callbacks.current.aoConflito(pedidoId)
             break
           case 'falha':
             definirAviso({ pedidoId, texto: resultado.texto })

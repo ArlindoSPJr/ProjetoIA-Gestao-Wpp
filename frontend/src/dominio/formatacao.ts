@@ -79,14 +79,15 @@ export function formatarEndereco(endereco: EnderecoPedido): string {
   return `${endereco.logradouro}, ${endereco.numero}${complemento}, ${endereco.bairro}, ${endereco.cidade}/${endereco.uf}, CEP ${cep}`
 }
 
-// Número com sinal opcional e vírgula ou ponto decimal; sem notação científica nem hexadecimal.
-const FRETE_DIGITADO = /^-?\d+([.,]\d+)?$/
+// Formato pt-BR: vírgula decimal e ponto só como milhar, em grupos de 3 ("1.500", "99.999,99"); sinal opcional.
+// Ponto isolado ("15.5") é ambíguo e fica de fora, assim como notação científica.
+const FRETE_DIGITADO = /^-?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?$/
 
 /**
- * O frete digitado como número: aceita vírgula ou ponto decimal; vazio ou fora desse formato vira `null`.
+ * O frete digitado em pt-BR como número; vazio ou fora desse formato vira `null`.
  * Não valida a faixa nem as casas: quem recusa frete inválido é o backend (400).
  */
 export function parsearFrete(texto: string): number | null {
   const limpo = texto.trim()
-  return FRETE_DIGITADO.test(limpo) ? Number(limpo.replace(',', '.')) : null
+  return FRETE_DIGITADO.test(limpo) ? Number(limpo.replaceAll('.', '').replace(',', '.')) : null
 }

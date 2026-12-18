@@ -371,5 +371,33 @@ describe('PedidosPage', () => {
       await waitFor(() => expect(GETS_DA_LISTA(chamadas)).toBe(2))
       expect(within(painel).getByText('Pedido #43')).toBeInTheDocument()
     })
+
+    it('deveNaoRecarregarODetalheDoOutroPedido_quandoAcaoDoAnteriorRetorna409DepoisDeTrocar', async () => {
+      let responder409: () => void = () => {}
+      const { chamadas } = fakeFetch({
+        'GET /api/pedidos': {
+          corpo: paginaDePedidos({
+            totalPedidos: 2,
+            pedidos: [pedidoNaLista({ id: 'ped-1', numero: 42 }), pedidoNaLista({ id: 'ped-2', numero: 43 })],
+          }),
+        },
+        'GET /api/pedidos/ped-1': { corpo: pedidoResposta({ status: 'AGUARDANDO_PAGAMENTO' }) },
+        'GET /api/pedidos/ped-2': { corpo: pedidoResposta({ id: 'ped-2', numero: 43 }) },
+        'POST /api/pedidos/ped-1/concluir': () =>
+          new Promise<Rota>((resolver) => {
+            responder409 = () => resolver({ status: 409, corpo: { erro: 'Mudou.' } })
+          }),
+      })
+      const painel = await abrirPedido()
+      await userEvent.click(within(painel).getByRole('button', { name: 'Concluir pedido' }))
+      await userEvent.click(screen.getByText('#43'))
+      await within(painel).findByText('Pedido #43')
+
+      await act(async () => responder409())
+
+      await waitFor(() => expect(GETS_DA_LISTA(chamadas)).toBe(2))
+      expect(chamadas.filter((url) => url === '/api/pedidos/ped-2')).toHaveLength(1)
+      expect(within(painel).getByText('Pedido #43')).toBeInTheDocument()
+    })
   })
 })
