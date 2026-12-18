@@ -48,9 +48,11 @@ export function useSecao<T>(chave: string | null, buscar: Busca<T>, aoNulo: () =
   const [estado, definir] = useState<Estado<T>>({ chave: null, dados: null, erro: false })
   const sequencia = useRef(0)
   const ultimo = useRef<Ultimo<T>>({ buscar, aoNulo })
+  const chaveAtual = useRef(chave)
 
   useEffect(() => {
     ultimo.current = { buscar, aoNulo }
+    chaveAtual.current = chave
   })
 
   const recarregar = useCallback(async () => {
@@ -58,6 +60,15 @@ export function useSecao<T>(chave: string | null, buscar: Busca<T>, aoNulo: () =
       await atualizar(chave, { sequencia, definir, ultimo })
     }
   }, [chave])
+
+  // Troca os dados por um resultado que já veio de outro lugar (ex.: a resposta de um POST), sem nova busca.
+  // Só vale se a chave ainda é a atual; uma busca em andamento deixa de valer.
+  const substituir = useCallback((chaveAlvo: string, dados: T) => {
+    if (chaveAtual.current === chaveAlvo) {
+      sequencia.current += 1
+      definir({ chave: chaveAlvo, dados, erro: false })
+    }
+  }, [])
 
   useEffect(() => {
     if (chave !== null) {
@@ -71,5 +82,5 @@ export function useSecao<T>(chave: string | null, buscar: Busca<T>, aoNulo: () =
 
   const daChave = chave !== null && estado.chave === chave
   const secao: Secao<T> = { dados: daChave ? estado.dados : null, erro: daChave && estado.erro }
-  return { secao, recarregar }
+  return { secao, recarregar, substituir }
 }

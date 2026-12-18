@@ -65,3 +65,25 @@ export function buscarPedidos(status: StatusPedido | null, pagina: number): Prom
   const filtro = status === null ? '' : `&status=${status}`
   return obter<PaginaPedidos>(`/api/pedidos?pagina=${pagina}${filtro}`)
 }
+
+async function postarPedido(url: string, init: RequestInit = {}): Promise<PedidoResposta> {
+  const resposta = await fetch(url, { method: 'POST', ...init })
+  await garantirOk(resposta)
+  return (await resposta.json()) as PedidoResposta
+}
+
+// `frete` nulo na retirada; na entrega o backend recusa nulo com 400.
+export function validarPedido(id: string, frete: number | null): Promise<PedidoResposta> {
+  return postarPedido(`/api/pedidos/${id}/validar`, {
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ frete }),
+  })
+}
+
+export function cancelarPedido(id: string): Promise<PedidoResposta> {
+  return postarPedido(`/api/pedidos/${id}/cancelar`)
+}
+
+export function concluirPedido(id: string): Promise<PedidoResposta> {
+  return postarPedido(`/api/pedidos/${id}/concluir`)
+}

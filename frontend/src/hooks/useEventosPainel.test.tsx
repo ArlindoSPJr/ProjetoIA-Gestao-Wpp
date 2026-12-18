@@ -43,6 +43,19 @@ describe('useEventosPainel', () => {
     expect(aoEvento).toHaveBeenCalledWith({ tipo: 'NOVA_MENSAGEM', clienteId: 'cli-1' })
   })
 
+  it('deveEntregarTipoEClienteId_quandoChegaChamadoEncerrado', () => {
+    const { aoEvento, fonte } = montar()
+
+    fonte.emitir('CHAMADO_ENCERRADO', {
+      tipo: 'CHAMADO_ENCERRADO',
+      empresaId: 'emp-1',
+      clienteId: 'cli-1',
+      chamadoId: 'cha-1',
+    })
+
+    expect(aoEvento).toHaveBeenCalledWith({ tipo: 'CHAMADO_ENCERRADO', clienteId: 'cli-1' })
+  })
+
   it('deveEntregarClienteIdNulo_quandoEventoSemCorpo', () => {
     const { aoEvento, fonte } = montar()
 

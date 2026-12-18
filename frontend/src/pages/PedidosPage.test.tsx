@@ -261,4 +261,88 @@ describe('PedidosPage', () => {
 
     expect(fonte.instancias).toHaveLength(0)
   })
+
+  describe('ações do painel', () => {
+    const listaComUmPedido = { corpo: paginaDePedidos({ pedidos: [pedidoNaLista({ id: 'ped-1', numero: 42 })] }) }
+    const GETS_DA_LISTA = (chamadas: string[]) => chamadas.filter((url) => url.startsWith('/api/pedidos?')).length
+    const GETS_DO_DETALHE = (chamadas: string[]) => chamadas.filter((url) => url === '/api/pedidos/ped-1').length
+
+    async function abrirPedido() {
+      render(<PedidosPage />)
+      await userEvent.click(await screen.findByText('#42'))
+      await screen.findByText('Pedido #42')
+      return screen.getByRole('complementary', { name: NOME_PAINEL })
+    }
+
+    it('deveMostrarOCorpoDaRespostaERecarregarAListaUmaVez_quandoValidarComSucesso', async () => {
+      const validado = pedidoResposta({ status: 'AGUARDANDO_PAGAMENTO', frete: 15, total: 174.7 })
+      const { chamadas } = fakeFetch({
+        'GET /api/pedidos': listaComUmPedido,
+        'GET /api/pedidos/ped-1': { corpo: pedidoResposta() },
+        'POST /api/pedidos/ped-1/validar': { corpo: validado },
+      })
+      const painel = await abrirPedido()
+
+      await userEvent.type(within(painel).getByLabelText('Valor do frete'), '15')
+      await userEvent.click(within(painel).getByRole('button', { name: 'Validar' }))
+
+      expect(await within(painel).findByRole('button', { name: 'Concluir pedido' })).toBeInTheDocument()
+      expect(within(painel).getByText('Aguardando pagamento')).toBeInTheDocument()
+      expect(within(painel).getByText('Total').nextSibling).toHaveTextContent(/R\$\s174,70/)
+      await waitFor(() => expect(GETS_DA_LISTA(chamadas)).toBe(2))
+      expect(GETS_DO_DETALHE(chamadas)).toBe(1)
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('deveMostrarOErroERecarregarDetalheELista_quandoAcaoRetorna409', async () => {
+      const { chamadas } = fakeFetch({
+        'GET /api/pedidos': listaComUmPedido,
+        'GET /api/pedidos/ped-1': { corpo: pedidoResposta() },
+        'POST /api/pedidos/ped-1/cancelar': {
+          status: 409,
+          corpo: { erro: 'Este pedido não está aguardando validação.' },
+        },
+      })
+      const painel = await abrirPedido()
+
+      await userEvent.click(within(painel).getByRole('button', { name: 'Cancelar pedido' }))
+      await userEvent.click(within(painel).getByRole('button', { name: 'Confirmar cancelamento' }))
+
+      expect(await within(painel).findByRole('alert')).toHaveTextContent('Este pedido não está aguardando validação.')
+      await waitFor(() => expect(GETS_DO_DETALHE(chamadas)).toBe(2))
+      await waitFor(() => expect(GETS_DA_LISTA(chamadas)).toBe(2))
+    })
+
+    it('deveFecharOPainelERecarregarALista_quandoAcaoRetorna404', async () => {
+      const { chamadas } = fakeFetch({
+        'GET /api/pedidos': listaComUmPedido,
+        'GET /api/pedidos/ped-1': { corpo: pedidoResposta({ status: 'AGUARDANDO_PAGAMENTO' }) },
+        'POST /api/pedidos/ped-1/concluir': { status: 404, corpo: { erro: 'Pedido não encontrado.' } },
+      })
+      const painel = await abrirPedido()
+
+      await userEvent.click(within(painel).getByRole('button', { name: 'Concluir pedido' }))
+
+      await waitFor(() =>
+        expect(within(painel).getByText('Selecione um pedido para ver os detalhes')).toBeInTheDocument(),
+      )
+      await waitFor(() => expect(GETS_DA_LISTA(chamadas)).toBe(2))
+      expect(GETS_DO_DETALHE(chamadas)).toBe(1)
+    })
+
+    it('deveMostrarOErroAbaixoDoFrete_quandoValidarRetorna400', async () => {
+      fakeFetch({
+        'GET /api/pedidos': listaComUmPedido,
+        'GET /api/pedidos/ped-1': { corpo: pedidoResposta() },
+        'POST /api/pedidos/ped-1/validar': { status: 400, corpo: { erro: 'Informe o frete.' } },
+      })
+      const painel = await abrirPedido()
+
+      await userEvent.click(within(painel).getByRole('button', { name: 'Validar' }))
+
+      expect(await within(painel).findByRole('alert')).toHaveTextContent('Informe o frete.')
+      expect(within(painel).getByLabelText('Valor do frete')).toHaveAccessibleDescription('Informe o frete.')
+      expect(within(painel).getByText('Aguardando validação')).toBeInTheDocument()
+    })
+  })
 })

@@ -9,6 +9,7 @@ import {
   formatarEndereco,
   formatarMoeda,
   iniciais,
+  parsearFrete,
   previaDaMensagem,
   tempoRelativo,
   textoMotivo,
@@ -135,5 +136,21 @@ describe('formatarEndereco', () => {
     expect(formatarEndereco({ ...endereco, complemento: null })).toBe(
       'Rua das Flores, 120, Centro, Belo Horizonte/MG, CEP 30130-010',
     )
+  })
+})
+
+describe('parsearFrete', () => {
+  it.each([
+    ['15', 15],
+    ['15,50', 15.5],
+    ['15.5', 15.5],
+    [' 0 ', 0],
+    ['-1', -1],
+  ])('deveConverterONumero_quandoTexto%sEhPreco', (texto, esperado) => {
+    expect(parsearFrete(texto)).toBe(esperado)
+  })
+
+  it.each([[''], ['   '], ['abc'], ['1.000,50']])('deveDevolverNulo_quandoTexto%sNaoEhNumero', (texto) => {
+    expect(parsearFrete(texto)).toBeNull()
   })
 })

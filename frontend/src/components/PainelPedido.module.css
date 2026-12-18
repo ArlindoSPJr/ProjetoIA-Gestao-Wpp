@@ -10,7 +10,7 @@
   color: var(--color-ink);
 }
 
-/* Rola sozinho: o rodapé de ações (próximo ticket) fica fixo embaixo. */
+/* Rola sozinho: o rodapé de ações fica fixo embaixo. */
 .conteudo {
   flex: 1;
   min-height: 0;
@@ -109,4 +109,23 @@
   margin: 0;
   font-size: var(--text-sm);
   color: var(--color-ink-soft);
+}
+
+.rodape {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--spacing-2);
+  padding: var(--spacing-4) var(--spacing-6);
+  border-top: 1px solid var(--color-line);
+  background: var(--color-surface);
+}
+
+.aviso {
+  margin: 0;
+  padding: var(--spacing-3);
+  border-radius: var(--radius-md);
+  background: var(--color-warn-soft);
+  color: var(--color-warn);
+  font-size: var(--text-sm);
 }

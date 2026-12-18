@@ -1,24 +1,48 @@
+import { useState } from 'react'
 import type { PedidoResposta } from '../api/tipos'
 import { MENSAGEM_FALHA_CARGA_PEDIDO } from '../dominio/mensagens'
-import { dataDoPedido, formatarEndereco, iniciais, tempoRelativo } from '../dominio/formatacao'
+import { dataDoPedido, formatarEndereco, iniciais, parsearFrete, tempoRelativo } from '../dominio/formatacao'
+import type { AcaoPedido } from '../hooks/useAcaoPedido'
 import type { Secao } from '../hooks/useSecao'
 import { Avatar } from './Avatar'
 import { BadgeStatusPedido } from './BadgeStatusPedido'
+import { Button } from './Button'
 import { CartItem } from './CartItem'
 import { InfoRow } from './InfoRow'
 import { ResumoTotal } from './ResumoTotal'
+import { TextField } from './TextField'
 import styles from './PainelPedido.module.css'
+
+/** O que o painel precisa da ação em curso (o retorno do `useAcaoPedido`). */
+export type AcaoDoPainel = {
+  executar: (acao: AcaoPedido) => void
+  emAndamento: boolean
+  aviso: string | null
+  erroFrete: string | null
+}
 
 type Props = {
   selecionado: boolean
   pedido: Secao<PedidoResposta>
   agora: number
+  acao: AcaoDoPainel
   aoFechar: () => void
 }
 
-type PropsDetalhe = { pedido: PedidoResposta; agora: number }
+type PropsDetalhe = {
+  pedido: PedidoResposta
+  agora: number
+  acao: AcaoDoPainel
+  frete: string
+  aoMudarFrete: (frete: string) => void
+}
 
-function Detalhe({ pedido, agora }: PropsDetalhe) {
+// O frete só se digita antes da validação, na entrega que exige endereço (RN15).
+const digitaFrete = (pedido: PedidoResposta) => pedido.status === 'AGUARDANDO_VALIDACAO' && pedido.exigeEndereco
+
+function Detalhe({ pedido, agora, acao, frete, aoMudarFrete }: PropsDetalhe) {
+  const digitando = digitaFrete(pedido)
+  const freteDigitado = parsearFrete(frete)
   return (
     <>
       <header className={styles.cabecalho}>
@@ -42,18 +66,77 @@ function Detalhe({ pedido, agora }: PropsDetalhe) {
           <CartItem key={item.varianteId} item={item} />
         ))}
       </ul>
+      {digitando && (
+        <TextField
+          rotulo="Valor do frete"
+          valor={frete}
+          aoMudar={aoMudarFrete}
+          erro={acao.erroFrete}
+          disabled={acao.emAndamento}
+        />
+      )}
       <ResumoTotal
         subtotalItens={pedido.subtotalItens}
         exigeFrete={pedido.exigeEndereco}
-        frete={pedido.frete}
-        total={pedido.total}
+        frete={digitando ? freteDigitado : pedido.frete}
+        total={digitando ? pedido.subtotalItens + (freteDigitado ?? 0) : pedido.total}
       />
+      {acao.aviso !== null && (
+        <p className={styles.aviso} role="alert">
+          {acao.aviso}
+        </p>
+      )}
+    </>
+  )
+}
+
+type PropsRodape = { pedido: PedidoResposta; acao: AcaoDoPainel; frete: string }
+
+// O primeiro clique em "Cancelar pedido" só pede a confirmação; o segundo envia (D11).
+// O pai troca a `key` com o status, então a confirmação não sobrevive a uma mudança de status.
+function Rodape({ pedido, acao, frete }: PropsRodape) {
+  const [confirmando, definirConfirmando] = useState(false)
+  if (pedido.status === 'AGUARDANDO_PAGAMENTO') {
+    return (
+      <footer className={styles.rodape}>
+        <Button label="Concluir pedido" disabled={acao.emAndamento} onClick={() => acao.executar({ tipo: 'concluir' })} />
+      </footer>
+    )
+  }
+  if (pedido.status !== 'AGUARDANDO_VALIDACAO') {
+    return null
+  }
+  const cancelar = () => (confirmando ? acao.executar({ tipo: 'cancelar' }) : definirConfirmando(true))
+  const validar = () =>
+    acao.executar({ tipo: 'validar', frete: pedido.exigeEndereco ? parsearFrete(frete) : null })
+  return (
+    <footer className={styles.rodape}>
+      <Button
+        tone="ghost"
+        label={confirmando ? 'Confirmar cancelamento' : 'Cancelar pedido'}
+        disabled={acao.emAndamento}
+        onClick={cancelar}
+      />
+      <Button label="Validar" disabled={acao.emAndamento} onClick={validar} />
+    </footer>
+  )
+}
+
+// Estado do frete digitado: o pai usa `key={pedido.id}`, então trocar de pedido o limpa.
+function PedidoAberto({ pedido, agora, acao }: Omit<PropsDetalhe, 'frete' | 'aoMudarFrete'>) {
+  const [frete, definirFrete] = useState('')
+  return (
+    <>
+      <div className={styles.conteudo}>
+        <Detalhe pedido={pedido} agora={agora} acao={acao} frete={frete} aoMudarFrete={definirFrete} />
+      </div>
+      <Rodape key={pedido.status} pedido={pedido} acao={acao} frete={frete} />
     </>
   )
 }
 
 // Sempre montado, como o `PainelLateral`: a tabela não muda de largura com a seleção.
-export function PainelPedido({ selecionado, pedido, agora, aoFechar }: Props) {
+export function PainelPedido({ selecionado, pedido, agora, acao, aoFechar }: Props) {
   if (!selecionado) {
     return (
       <aside className={styles.painel} aria-label="Detalhe do pedido">
@@ -68,13 +151,13 @@ export function PainelPedido({ selecionado, pedido, agora, aoFechar }: Props) {
           ×
         </button>
       </div>
-      <div className={styles.conteudo}>
-        {pedido.dados !== null ? (
-          <Detalhe pedido={pedido.dados} agora={agora} />
-        ) : (
+      {pedido.dados !== null ? (
+        <PedidoAberto key={pedido.dados.id} pedido={pedido.dados} agora={agora} acao={acao} />
+      ) : (
+        <div className={styles.conteudo}>
           <p className={styles.texto}>{pedido.erro ? MENSAGEM_FALHA_CARGA_PEDIDO : 'Carregando…'}</p>
-        )}
-      </div>
+        </div>
+      )}
     </aside>
   )
 }

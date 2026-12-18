@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { pedidoResposta } from '../../test/fakes'
 import type { PedidoResposta } from '../api/tipos'
@@ -7,18 +8,40 @@ import { PainelPedido } from './PainelPedido'
 const AGORA = Date.parse('2026-12-15T12:00:00Z')
 const NOME = 'Detalhe do pedido'
 
-function renderizar(pedido: PedidoResposta | null, extras: { erro?: boolean; selecionado?: boolean } = {}) {
+type Extras = {
+  erro?: boolean
+  selecionado?: boolean
+  emAndamento?: boolean
+  aviso?: string | null
+  erroFrete?: string | null
+}
+
+function renderizar(pedido: PedidoResposta | null, extras: Extras = {}) {
   const aoFechar = vi.fn()
+  const executar = vi.fn()
+  const acao = {
+    executar,
+    emAndamento: extras.emAndamento ?? false,
+    aviso: extras.aviso ?? null,
+    erroFrete: extras.erroFrete ?? null,
+  }
   render(
     <PainelPedido
       selecionado={extras.selecionado ?? true}
       pedido={{ dados: pedido, erro: extras.erro ?? false }}
       agora={AGORA}
+      acao={acao}
       aoFechar={aoFechar}
     />,
   )
-  return { painel: screen.getByRole('complementary', { name: NOME }), aoFechar }
+  return { painel: screen.getByRole('complementary', { name: NOME }), aoFechar, executar }
 }
+
+const botoes = (painel: HTMLElement) =>
+  within(painel)
+    .queryAllByRole('button')
+    .map((b) => b.textContent)
+    .filter((texto) => texto !== '×')
 
 describe('PainelPedido', () => {
   it('deveMostrarOPedidoCompletoDaEntrega_quandoDetalheCarregado', () => {
@@ -42,7 +65,6 @@ describe('PainelPedido', () => {
     expect(within(painel).getByText('Boné Preto')).toBeInTheDocument()
     expect(within(painel).getByText('Frete').nextSibling).toHaveTextContent('A definir')
     expect(within(painel).getByText('Total').nextSibling).toHaveTextContent(/R\$\s159,70/)
-    expect(within(painel).queryByRole('button', { name: /Cancelar|Validar|Concluir/ })).not.toBeInTheDocument()
   })
 
   it('deveMostrarFreteGravado_quandoPedidoValidado', () => {
@@ -76,5 +98,112 @@ describe('PainelPedido', () => {
     const { painel } = renderizar(null, { erro: true })
 
     expect(within(painel).getByText('Não foi possível carregar o pedido.')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['AGUARDANDO_VALIDACAO', ['Cancelar pedido', 'Validar']],
+    ['AGUARDANDO_PAGAMENTO', ['Concluir pedido']],
+    ['CONCLUIDO', []],
+    ['CANCELADO', []],
+  ] as const)('deveMostrarOsBotoesDoStatus_quando%s', (status, esperados) => {
+    const { painel } = renderizar(pedidoResposta({ status }))
+
+    expect(botoes(painel)).toEqual(esperados)
+  })
+
+  it('deveMostrarCampoDeFreteETotalAoVivo_quandoEntregaAguardandoValidacao', async () => {
+    const { painel } = renderizar(pedidoResposta({ subtotalItens: 100, total: 100 }))
+    expect(within(painel).getByText('Total').nextSibling).toHaveTextContent(/R\$\s100,00/)
+
+    await userEvent.type(within(painel).getByLabelText('Valor do frete'), '15')
+
+    expect(within(painel).getByText('Total').nextSibling).toHaveTextContent(/R\$\s115,00/)
+    expect(within(painel).getByText('Frete').nextSibling).toHaveTextContent(/R\$\s15,00/)
+  })
+
+  it('deveNaoMostrarCampoDeFrete_quandoRetirada', () => {
+    const { painel } = renderizar(
+      pedidoResposta({ formaEntrega: 'Retirada na loja', exigeEndereco: false, endereco: null }),
+    )
+
+    expect(within(painel).queryByLabelText('Valor do frete')).not.toBeInTheDocument()
+    expect(within(painel).queryByText('Frete')).not.toBeInTheDocument()
+  })
+
+  it('deveNaoMostrarCampoDeFrete_quandoPedidoJaValidado', () => {
+    const { painel } = renderizar(pedidoResposta({ status: 'AGUARDANDO_PAGAMENTO', frete: 15, total: 174.7 }))
+
+    expect(within(painel).queryByLabelText('Valor do frete')).not.toBeInTheDocument()
+  })
+
+  it('deveEnviarOFreteDigitado_quandoValidarNaEntrega', async () => {
+    const { painel, executar } = renderizar(pedidoResposta())
+
+    await userEvent.type(within(painel).getByLabelText('Valor do frete'), '15,5')
+    await userEvent.click(within(painel).getByRole('button', { name: 'Validar' }))
+
+    expect(executar).toHaveBeenCalledWith({ tipo: 'validar', frete: 15.5 })
+  })
+
+  it('deveEnviarFreteNulo_quandoValidarNaEntregaSemDigitar', async () => {
+    const { painel, executar } = renderizar(pedidoResposta())
+
+    await userEvent.click(within(painel).getByRole('button', { name: 'Validar' }))
+
+    expect(executar).toHaveBeenCalledWith({ tipo: 'validar', frete: null })
+  })
+
+  it('deveEnviarFreteNulo_quandoValidarNaRetirada', async () => {
+    const { painel, executar } = renderizar(
+      pedidoResposta({ formaEntrega: 'Retirada na loja', exigeEndereco: false, endereco: null }),
+    )
+
+    await userEvent.click(within(painel).getByRole('button', { name: 'Validar' }))
+
+    expect(executar).toHaveBeenCalledWith({ tipo: 'validar', frete: null })
+  })
+
+  it('deveEnviarSoNoSegundoClique_quandoCancelarPedirConfirmacao', async () => {
+    const { painel, executar } = renderizar(pedidoResposta())
+
+    await userEvent.click(within(painel).getByRole('button', { name: 'Cancelar pedido' }))
+
+    expect(executar).not.toHaveBeenCalled()
+    expect(botoes(painel)).toEqual(['Confirmar cancelamento', 'Validar'])
+    await userEvent.click(within(painel).getByRole('button', { name: 'Confirmar cancelamento' }))
+    expect(executar).toHaveBeenCalledTimes(1)
+    expect(executar).toHaveBeenCalledWith({ tipo: 'cancelar' })
+  })
+
+  it('deveConcluir_quandoClicarEmConcluirPedido', async () => {
+    const { painel, executar } = renderizar(pedidoResposta({ status: 'AGUARDANDO_PAGAMENTO' }))
+
+    await userEvent.click(within(painel).getByRole('button', { name: 'Concluir pedido' }))
+
+    expect(executar).toHaveBeenCalledWith({ tipo: 'concluir' })
+  })
+
+  it('deveDesabilitarOsBotoes_quandoAcaoEmAndamento', () => {
+    const { painel } = renderizar(pedidoResposta(), { emAndamento: true })
+
+    expect(within(painel).getByRole('button', { name: 'Cancelar pedido' })).toBeDisabled()
+    expect(within(painel).getByRole('button', { name: 'Validar' })).toBeDisabled()
+  })
+
+  it('deveMostrarOErroAbaixoDoCampoDeFrete_quandoErroFrete', () => {
+    const { painel } = renderizar(pedidoResposta(), { erroFrete: 'O frete deve ser de 0,00 a 99.999,99.' })
+
+    const campo = within(painel).getByLabelText('Valor do frete')
+    expect(within(painel).getByRole('alert')).toHaveTextContent('O frete deve ser de 0,00 a 99.999,99.')
+    expect(campo).toHaveAttribute('aria-invalid', 'true')
+    expect(campo).toHaveAccessibleDescription('O frete deve ser de 0,00 a 99.999,99.')
+  })
+
+  it('deveMostrarOAviso_quandoAcaoFalhou', () => {
+    const { painel } = renderizar(pedidoResposta({ status: 'AGUARDANDO_PAGAMENTO' }), {
+      aviso: 'Este pedido não está aguardando pagamento.',
+    })
+
+    expect(within(painel).getByRole('alert')).toHaveTextContent('Este pedido não está aguardando pagamento.')
   })
 })

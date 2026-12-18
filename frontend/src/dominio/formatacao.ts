@@ -78,3 +78,16 @@ export function formatarEndereco(endereco: EnderecoPedido): string {
   const cep = endereco.cep.replace(/^(\d{5})(\d{3})$/, '$1-$2')
   return `${endereco.logradouro}, ${endereco.numero}${complemento}, ${endereco.bairro}, ${endereco.cidade}/${endereco.uf}, CEP ${cep}`
 }
+
+/**
+ * O frete digitado como número: aceita vírgula ou ponto decimal; vazio ou que não é número vira `null`.
+ * Não valida a faixa nem as casas: quem recusa frete inválido é o backend (400).
+ */
+export function parsearFrete(texto: string): number | null {
+  const limpo = texto.trim().replace(',', '.')
+  if (limpo === '') {
+    return null
+  }
+  const valor = Number(limpo)
+  return Number.isFinite(valor) ? valor : null
+}

@@ -17,8 +17,15 @@ async function buscarOuNulo(id: string): Promise<PedidoResposta | null> {
 /**
  * O detalhe do pedido selecionado (`GET /api/pedidos/{id}`). Trocar o id descarta a resposta atrasada do anterior;
  * 404 chama `aoNaoEncontrado` (o pedido sumiu) sem marcar erro; outra falha marca `erro` na seção.
+ * `substituir` põe o corpo de uma ação no lugar do detalhe, sem GET.
  */
 export function usePedidoSelecionado(id: string | null, aoNaoEncontrado: () => void) {
-  const { secao: pedido, recarregar } = useSecao(id, () => buscarOuNulo(id as string), aoNaoEncontrado)
-  return { pedido, recarregar }
+  const {
+    secao: pedido,
+    recarregar,
+    substituir: substituirNaSecao,
+  } = useSecao(id, () => buscarOuNulo(id as string), aoNaoEncontrado)
+  // o corpo de uma ação vale como o detalhe, desde que o pedido dele ainda seja o selecionado
+  const substituir = (novo: PedidoResposta) => substituirNaSecao(novo.id, novo)
+  return { pedido, recarregar, substituir }
 }
