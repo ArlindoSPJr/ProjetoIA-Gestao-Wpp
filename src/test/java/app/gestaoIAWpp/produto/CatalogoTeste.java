@@ -66,15 +66,7 @@ public final class CatalogoTeste {
 
     /** Produto ativo; a categoria (pelo nome, ou nula) é criada na primeira vez que aparece. */
     public Produto produto(String nome, String descricao, String categoria) {
-        return produto(nome, descricao, categoria, true);
-    }
-
-    public Produto produtoInativo(String nome, String descricao, String categoria) {
-        return produto(nome, descricao, categoria, false);
-    }
-
-    private Produto produto(String nome, String descricao, String categoria, boolean ativo) {
-        Produto p = new Produto(proximoId(), empresaId, nome, descricao, idDaCategoria(categoria), ativo);
+        Produto p = new Produto(proximoId(), empresaId, nome, descricao, idDaCategoria(categoria), true);
         produtos.add(p);
         return p;
     }

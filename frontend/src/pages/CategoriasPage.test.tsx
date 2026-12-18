@@ -295,4 +295,50 @@ describe('CategoriasPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível apagar a categoria. Tente de novo.')
     expect(screen.getByRole('dialog', { name: 'Apagar categoria?' })).toBeInTheDocument()
   })
+
+  it('T66 deveManterOModalAberto_quandoTentaFecharComDeleteEmAndamento', async () => {
+    let liberar: () => void = () => {}
+    const { mock } = rotas({
+      'DELETE /api/categorias/cat-1': () =>
+        new Promise((resolver) => {
+          liberar = () => resolver({ status: 204 })
+        }),
+    })
+    render(<CategoriasPage />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Apagar Camisas' }))
+    const modal = screen.getByRole('dialog')
+    await userEvent.click(within(modal).getByRole('button', { name: 'Apagar categoria' }))
+
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(screen.getByRole('button', { name: 'Fechar' }))
+
+    expect(screen.getByRole('dialog', { name: 'Apagar categoria?' })).toBeInTheDocument()
+    expect(within(modal).getByRole('button', { name: 'Cancelar' })).toBeDisabled()
+    liberar()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(chamadasDe(mock, 'DELETE')).toHaveLength(1)
+  })
+
+  it('T65 deveMostrarMensagemGenerica_quandoPostResponde409SemCorpo', async () => {
+    rotas({ 'POST /api/categorias': { status: 409 } })
+    render(<CategoriasPage />)
+    const modal = await abrirNovaCategoria()
+
+    await userEvent.type(within(modal).getByLabelText('Nome'), 'Blusas')
+    await userEvent.click(within(modal).getByRole('button', { name: 'Criar categoria' }))
+
+    expect(await within(modal).findByRole('alert')).toHaveTextContent('Não foi possível salvar a categoria. Tente de novo.')
+  })
+
+  it('T65 deveMostrarMensagemGenericaEReabilitar_quandoRedeFalha', async () => {
+    rotas({ 'POST /api/categorias': { erro: new Error('rede fora do ar') } })
+    render(<CategoriasPage />)
+    const modal = await abrirNovaCategoria()
+
+    await userEvent.type(within(modal).getByLabelText('Nome'), 'Blusas')
+    await userEvent.click(within(modal).getByRole('button', { name: 'Criar categoria' }))
+
+    expect(await within(modal).findByRole('alert')).toHaveTextContent('Não foi possível salvar a categoria. Tente de novo.')
+    expect(within(modal).getByRole('button', { name: 'Criar categoria' })).toBeEnabled()
+  })
 })

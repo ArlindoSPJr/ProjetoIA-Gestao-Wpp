@@ -47,6 +47,16 @@ class CategoriaServiceTest {
     }
 
     @Test
+    @DisplayName("T05 a chave de unicidade reduz os espaços internos a um (RN01)")
+    void deveReduzirEspacosInternosNaChave_quandoNomeTemEspacosDuplicados() {
+        when(repositorio.inserir(any(), any(), any(), any(), any())).thenReturn(1);
+
+        service.criar(EMPRESA, "Camisas   Polo", null);
+
+        verify(repositorio).inserir(any(), eq(EMPRESA), eq("Camisas   Polo"), eq("camisas polo"), isNull());
+    }
+
+    @Test
     @DisplayName("T01 a descrição preenchida é guardada sem os espaços das pontas")
     void deveGuardarDescricaoAparada_quandoDescricaoPreenchida() {
         when(repositorio.inserir(any(), any(), any(), any(), any())).thenReturn(1);
