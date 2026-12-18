@@ -22,6 +22,7 @@ public final class CatalogoTeste {
 
     private final UUID empresaId;
     private final List<Produto> produtos = new ArrayList<>();
+    private final List<Categoria> categorias = new ArrayList<>();
     private long sequencia;
 
     public CatalogoTeste(UUID empresaId) {
@@ -63,10 +64,26 @@ public final class CatalogoTeste {
         return produtos;
     }
 
+    /** Produto ativo; a categoria (pelo nome, ou nula) é criada na primeira vez que aparece. */
     public Produto produto(String nome, String descricao, String categoria) {
-        Produto p = new Produto(proximoId(), empresaId, nome, descricao, categoria, true);
+        Produto p = new Produto(proximoId(), empresaId, nome, descricao, idDaCategoria(categoria), true);
         produtos.add(p);
         return p;
+    }
+
+    private UUID idDaCategoria(String nome) {
+        if (nome == null) {
+            return null;
+        }
+        return categorias.stream()
+                .filter(c -> c.getNome().equals(nome))
+                .findFirst()
+                .orElseGet(() -> {
+                    Categoria nova = new Categoria(proximoId(), empresaId, nome, Normalizacao.chave(nome), null);
+                    categorias.add(nova);
+                    return nova;
+                })
+                .getId();
     }
 
     public ValorOpcao[] opcao(Produto produto, String nome, int posicao, String... valores) {
@@ -115,7 +132,14 @@ public final class CatalogoTeste {
 
     /** O {@link ProdutoService} real sobre os repositórios mockados deste catálogo. */
     public ProdutoService produtoService() {
-        return new ProdutoService(produtoRepository(), varianteRepository());
+        return new ProdutoService(produtoRepository(), varianteRepository(), categoriaRepository());
+    }
+
+    /** {@code findByEmpresaId(empresaId)} devolve as categorias deste catálogo. */
+    CategoriaRepository categoriaRepository() {
+        CategoriaRepository repo = mock(CategoriaRepository.class);
+        when(repo.findByEmpresaId(empresaId)).thenReturn(List.copyOf(categorias));
+        return repo;
     }
 
     /** {@code catalogoAtivo(empresaId)} devolve os produtos ativos deste catálogo. */

@@ -1,6 +1,7 @@
 import { vi } from 'vitest'
 import type {
   CarrinhoResposta,
+  Categoria,
   Conversa,
   ConversaDetalhe,
   PaginaPedidos,
@@ -208,4 +209,8 @@ export function instalarEventSourceFalso(): typeof FakeEventSource {
   FakeEventSource.instancias = []
   vi.stubGlobal('EventSource', FakeEventSource)
   return FakeEventSource
+}
+
+export function categoria(sobrescritas: Partial<Categoria> = {}): Categoria {
+  return { id: 'cat-1', nome: 'Camisas', descricao: 'Camisas de algodão', quantidadeProdutos: 3, ...sobrescritas }
 }

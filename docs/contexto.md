@@ -18,7 +18,8 @@ Descrição curta: "sistema que transforma conversas de WhatsApp em pedidos regi
 - Realizar pedido (reaproveitando produtos já consultados e/ou buscando produtos dentro do fluxo)
 - Tirar dúvidas sobre a loja (trocas, frete, horários) via documento enviado pela loja (RAG)
 - Human-in-the-loop: o atendente valida o pedido antes do pagamento
-- Fora do escopo por enquanto: cadastros no sistema de gestão (clientes, produtos etc.)
+- Cadastro de produtos, variantes e categorias pela empresa no painel (spec `docs/specs/2026-12-18-cadastro-produtos-categorias.md`)
+- Fora do escopo por enquanto: outros cadastros no sistema de gestão (clientes etc.)
 
 ## Fluxo de pedido (definido pelo usuário)
 1. Iniciar pedido

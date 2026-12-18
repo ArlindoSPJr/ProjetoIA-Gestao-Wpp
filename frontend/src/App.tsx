@@ -1,13 +1,21 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { NavItem } from './components/NavItem'
 import { Sidebar } from './components/Sidebar'
 import { AtendimentosPage } from './pages/AtendimentosPage'
+import { CategoriasPage } from './pages/CategoriasPage'
 import { PedidosPage } from './pages/PedidosPage'
 import styles from './App.module.css'
 
-type Tela = 'atendimentos' | 'pedidos'
+type Tela = 'atendimentos' | 'pedidos' | 'categorias'
 
-// A tela atual é estado React (sem router: são duas telas). Cada página só existe montada enquanto é a atual,
+const PAGINAS: Record<Tela, ReactNode> = {
+  atendimentos: <AtendimentosPage />,
+  pedidos: <PedidosPage />,
+  categorias: <CategoriasPage />,
+}
+
+// A tela atual é estado React (sem router: são poucas telas). Cada página só existe montada enquanto é a atual,
 // então a de Atendimentos fecha a conexão SSE ao sair e a de Pedidos nunca abre uma.
 export function App() {
   const [tela, setTela] = useState<Tela>('atendimentos')
@@ -22,8 +30,14 @@ export function App() {
           aoClicar={() => setTela('atendimentos')}
         />
         <NavItem ativo={tela === 'pedidos'} icone="pedidos" label="Pedidos" aoClicar={() => setTela('pedidos')} />
+        <NavItem
+          ativo={tela === 'categorias'}
+          icone="categorias"
+          label="Categorias"
+          aoClicar={() => setTela('categorias')}
+        />
       </Sidebar>
-      {tela === 'atendimentos' ? <AtendimentosPage /> : <PedidosPage />}
+      {PAGINAS[tela]}
     </div>
   )
 }

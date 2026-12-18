@@ -3,3 +3,6 @@ export const MENSAGEM_FALHA_CARGA_PEDIDOS = 'Não foi possível carregar os pedi
 export const MENSAGEM_FALHA_CARGA_PEDIDO = 'Não foi possível carregar o pedido.'
 export const MENSAGEM_FALHA_ACAO_PEDIDO = 'Não foi possível concluir a ação. Tente de novo.'
 export const MENSAGEM_FRETE_INVALIDO = 'Valor de frete inválido'
+export const MENSAGEM_FALHA_CARGA_CATEGORIAS = 'Não foi possível carregar as categorias.'
+export const MENSAGEM_FALHA_SALVAR_CATEGORIA = 'Não foi possível salvar a categoria. Tente de novo.'
+export const MENSAGEM_FALHA_APAGAR_CATEGORIA = 'Não foi possível apagar a categoria. Tente de novo.'

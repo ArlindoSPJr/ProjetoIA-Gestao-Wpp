@@ -31,4 +31,10 @@ describe('NavItem', () => {
     expect(naoCancelado).toBe(false)
     expect(item).toHaveAttribute('data-icone', 'pedidos')
   })
+
+  it('deveMostrarOIconeDeCategorias_quandoIconeCategorias', () => {
+    render(<NavItem icone="categorias" label="Categorias" />)
+
+    expect(screen.getByRole('link', { name: 'Categorias' })).toHaveAttribute('data-icone', 'categorias')
+  })
 })
