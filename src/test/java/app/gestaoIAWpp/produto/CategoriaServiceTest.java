@@ -16,6 +16,9 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.dao.DataIntegrityViolationException;
 
 class CategoriaServiceTest {
@@ -53,14 +56,14 @@ class CategoriaServiceTest {
         assertThat(criada.descricao()).isEqualTo("Camisas de algodão");
     }
 
-    @Test
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   "})
     @DisplayName("T02 nome nulo, vazio ou só espaços é recusado antes de tocar o banco")
-    void deveRecusarComCadastroInvalido_quandoNomeVazio() {
-        for (String nome : new String[] {null, "", "   "}) {
-            assertThatThrownBy(() -> service.criar(EMPRESA, nome, null))
-                    .isInstanceOf(CadastroInvalidoException.class)
-                    .hasMessage("Informe o nome da categoria.");
-        }
+    void deveRecusarComCadastroInvalido_quandoNomeVazio(String nome) {
+        assertThatThrownBy(() -> service.criar(EMPRESA, nome, null))
+                .isInstanceOf(CadastroInvalidoException.class)
+                .hasMessage("Informe o nome da categoria.");
         verifyNoInteractions(repositorio);
     }
 

@@ -28,7 +28,8 @@ CREATE INDEX ix_produto_categoria ON produto (empresa_id, categoria_id);
 ALTER TABLE produto ADD COLUMN versao int NOT NULL DEFAULT 0;
 
 -- D03: uma categoria por empresa e texto. O nome e o texto com inicial maiuscula; a chave e o texto sem acento,
--- em minusculas e com espacos reduzidos. Textos que so diferem em caixa, acento ou espacos viram uma categoria so.
+-- em minusculas e com espacos reduzidos (unaccent do Postgres; letras sem decomposicao, como ø e ß, nao batem com a
+-- chave que o servico calcula, o que nao afeta o seed). Textos que so diferem em caixa, acento ou espacos viram uma categoria so.
 INSERT INTO categoria (empresa_id, nome, nome_normalizado)
 SELECT DISTINCT ON (empresa_id, chave) empresa_id, nome, chave
 FROM (

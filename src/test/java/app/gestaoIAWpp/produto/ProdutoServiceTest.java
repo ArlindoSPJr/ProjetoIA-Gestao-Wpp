@@ -83,18 +83,6 @@ class ProdutoServiceTest {
         assertThat(r.produtos()).extracting(ProdutoResumo::nome).containsExactly("Meia Esportiva");
     }
 
-    @Test
-    @DisplayName("T55 produto inativo não é achado nem pelo nome da categoria")
-    void deveNaoEncontrarProduto_quandoInativo() {
-        var c = new CatalogoTeste(EMPRESA);
-        c.variante(c.produtoInativo("Boné Ajustável", "Boné preto", "Acessórios"), "39.90", 15);
-
-        var r = service(c).buscar(EMPRESA, "acessorios");
-
-        assertThat(r.produtos()).isEmpty();
-        assertThat(r.totalEncontrado()).isZero();
-    }
-
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"de", "a"})

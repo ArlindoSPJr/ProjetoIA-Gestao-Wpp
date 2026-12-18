@@ -42,14 +42,21 @@ export function ModalApagarCategoria({ categoria, aoFechar, aoApagada, aoNaoEnco
     }
   }
 
+  // com o envio em andamento o modal não fecha: a resposta fecharia outro modal aberto depois
+  const fechar = () => {
+    if (!enviando) {
+      aoFechar()
+    }
+  }
+
   return (
     <Modal
       titulo="Apagar categoria?"
       subtitulo={categoria.nome}
-      aoFechar={aoFechar}
+      aoFechar={fechar}
       acoes={
         <>
-          <Button tone="ghost" label="Cancelar" onClick={aoFechar} />
+          <Button tone="ghost" label="Cancelar" disabled={enviando} onClick={fechar} />
           <Button label="Apagar categoria" disabled={enviando} onClick={() => void apagar()} />
         </>
       }

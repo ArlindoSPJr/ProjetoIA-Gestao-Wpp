@@ -147,22 +147,56 @@ describe('CategoriasPage', () => {
     await waitFor(() => expect(chamadasDe(mock, 'GET')).toHaveLength(2))
   })
 
-  it('T65 deveFecharSemEnviar_quandoCancelarOuFecharOuEscape', async () => {
+  it('T65 deveFecharSemEnviar_quandoCancelar', async () => {
     const { mock } = rotas()
     render(<CategoriasPage />)
     const modal = await abrirNovaCategoria()
 
     await userEvent.click(within(modal).getByRole('button', { name: 'Cancelar' }))
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
-    await abrirNovaCategoria()
-    await userEvent.click(screen.getByRole('button', { name: 'Fechar' }))
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-
-    await abrirNovaCategoria()
-    await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(chamadasDe(mock, 'POST')).toHaveLength(0)
+  })
+
+  it('T65 deveFecharSemEnviar_quandoClicaNoX', async () => {
+    rotas()
+    render(<CategoriasPage />)
+    await abrirNovaCategoria()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Fechar' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('T65 deveFecharSemEnviar_quandoApertaEscape', async () => {
+    rotas()
+    render(<CategoriasPage />)
+    await abrirNovaCategoria()
+
+    await userEvent.keyboard('{Escape}')
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('T65 deveManterOModalAberto_quandoTentaFecharComPostEmAndamento', async () => {
+    let liberar: () => void = () => {}
+    rotas({
+      'POST /api/categorias': () =>
+        new Promise((resolver) => {
+          liberar = () => resolver({ status: 201, corpo: categoria({ id: 'cat-3', nome: 'Blusas' }) })
+        }),
+    })
+    render(<CategoriasPage />)
+    const modal = await abrirNovaCategoria()
+    await userEvent.type(within(modal).getByLabelText('Nome'), 'Blusas')
+    await userEvent.click(within(modal).getByRole('button', { name: 'Criar categoria' }))
+
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(screen.getByRole('button', { name: 'Fechar' }))
+
+    expect(screen.getByRole('dialog', { name: 'Nova categoria' })).toBeInTheDocument()
+    liberar()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
   it('T65 deveBloquearSegundoEnvio_quandoPostEmAndamento', async () => {
