@@ -115,3 +115,6 @@ export type Categoria = {
 
 // O que o modal envia ao criar e ao editar (descrição vazia vira nula no backend).
 export type DadosCategoria = { nome: string; descricao: string }
+
+// `ConfiguracaoEmpresa` do backend: unidades por variante a partir das quais o catálogo avisa "estoque baixo" (0 desliga).
+export type ConfiguracaoEmpresa = { limiteEstoqueBaixo: number }
