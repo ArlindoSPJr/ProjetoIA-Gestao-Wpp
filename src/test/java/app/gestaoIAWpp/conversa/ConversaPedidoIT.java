@@ -351,4 +351,46 @@ class ConversaPedidoIT {
         assertThat(novo.motivos()).containsExactly(MotivoChamado.CLIENTE_PEDIU);
         assertThat(statusDosChamados(cliente)).containsExactlyInAnyOrder("ENCERRADO", "ABERTO");
     }
+
+    @Test
+    @DisplayName("T46 cancelar antes de o atendente assumir: conversa AGUARDANDO_HUMANO volta ao BOT e o chamado ABERTO é encerrado")
+    void deveDevolverAoBotEEncerrarChamadoAberto_quandoCancelaAntesDeAssumir() {
+        UUID empresa = banco.lojaDemo();
+        UUID cliente = clienteComCarrinho(empresa);
+        PedidoResumo resumo = pedidos.finalizar(empresa, cliente, pedidoCompleto(empresa));
+        em.flush();
+        assertThat(estadoDaConversa(cliente)).isEqualTo("AGUARDANDO_HUMANO");
+        assertThat(statusDosChamados(cliente)).containsExactly("ABERTO");
+        eventos.clear();
+        em.clear();
+
+        pedidos.cancelar(empresa, resumo.id());
+
+        assertThat(estadoDaConversa(cliente)).isEqualTo("BOT");
+        assertThat(statusDosChamados(cliente)).containsExactly("ENCERRADO");
+        assertThat(eventosDeAtendimento()).singleElement()
+                .satisfies(e -> assertThat(e.tipo()).isEqualTo(TipoEventoAtendimento.CHAMADO_ENCERRADO));
+    }
+
+    @Test
+    @DisplayName("T26 conversa já em BOT e sem chamado aberto: concluir não muda nada e não publica evento")
+    void naoDevePublicarEvento_quandoConversaJaEstaEmBotESemChamadoAberto() {
+        UUID empresa = banco.lojaDemo();
+        UUID cliente = clienteComCarrinho(empresa);
+        PedidoResumo resumo = pedidoAssumido(empresa, cliente);
+        em.clear();
+        pedidos.validar(empresa, resumo.id(), FRETE);
+        em.clear();
+        jdbc.update("UPDATE conversa SET estado = 'BOT' WHERE cliente_id = ?", cliente);
+        jdbc.update("""
+                UPDATE chamado SET status = 'ENCERRADO' WHERE conversa_id IN (SELECT id FROM conversa WHERE cliente_id = ?)
+                """, cliente);
+        eventos.clear();
+
+        pedidos.concluir(empresa, resumo.id());
+
+        assertThat(estadoDaConversa(cliente)).isEqualTo("BOT");
+        assertThat(statusDosChamados(cliente)).containsExactly("ENCERRADO");
+        assertThat(eventosDeAtendimento()).isEmpty();
+    }
 }

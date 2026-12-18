@@ -57,13 +57,13 @@ class PedidoController {
         return pedidos.validar(empresaAtual.id(), id, corpo.frete());
     }
 
-    /** RN06, RN08: cancela o pedido e devolve o pedido atualizado; sem corpo. Os erros saem pelos handlers abaixo. */
+    /** RN06, RN08: cancela o pedido e devolve o pedido atualizado; a requisição não tem corpo. Os erros saem pelos handlers abaixo. */
     @PostMapping("/{id}/cancelar")
     PedidoDetalhe cancelar(@PathVariable UUID id) {
         return pedidos.cancelar(empresaAtual.id(), id);
     }
 
-    /** RN07, RN08: conclui o pedido e devolve o pedido atualizado; sem corpo. */
+    /** RN07, RN08: conclui o pedido e devolve o pedido atualizado; a requisição não tem corpo. */
     @PostMapping("/{id}/concluir")
     PedidoDetalhe concluir(@PathVariable UUID id) {
         return pedidos.concluir(empresaAtual.id(), id);

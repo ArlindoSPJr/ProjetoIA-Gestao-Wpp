@@ -260,6 +260,23 @@ class CarrinhoServiceTest {
     }
 
     @Test
+    @DisplayName("T22 abandonar devolve o estoque em ordem de variante, qualquer que seja a ordem dos itens (sem deadlock)")
+    void deveDevolverEstoqueEmOrdemDeVariante_quandoAbandonar() {
+        UUID menor = new UUID(0, 1);
+        UUID maior = new UUID(0, 2);
+        Carrinho convertido = carrinhoCom(EMPRESA, StatusCarrinho.CONVERTIDO, maior, 2);
+        convertido.incluir(new ItemCarrinho(UUID.randomUUID(), convertido, menor, 3));
+        carrinhos = CarrinhoTeste.repositorioCom(List.of(convertido));
+        carrinho = new CarrinhoService(produtos, carrinhos);
+
+        carrinho.abandonar(EMPRESA, convertido.getId());
+
+        var ordem = org.mockito.Mockito.inOrder(produtos);
+        ordem.verify(produtos).devolverEstoque(menor, 3);
+        ordem.verify(produtos).devolverEstoque(maior, 2);
+    }
+
+    @Test
     @DisplayName("T23 abandonar carrinho que não está CONVERTIDO é falha técnica e não devolve estoque")
     void deveLancarIllegalStateSemDevolverEstoque_quandoAbandonarCarrinhoNaoConvertido() {
         Carrinho aberto = carrinhoCom(EMPRESA, StatusCarrinho.ABERTO, pretaM, 2);

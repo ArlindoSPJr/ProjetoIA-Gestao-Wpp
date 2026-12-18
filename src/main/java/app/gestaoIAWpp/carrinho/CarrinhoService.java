@@ -4,6 +4,7 @@ import app.gestaoIAWpp.produto.ProdutoService;
 import app.gestaoIAWpp.produto.VarianteResumo;
 import java.math.BigDecimal;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -110,9 +111,11 @@ public class CarrinhoService {
             throw new IllegalStateException(
                     "Carrinho " + carrinhoId + " não está CONVERTIDO na empresa " + empresaId + ".");
         }
-        // O UPDATE limpou o contexto de persistência: os itens vêm do banco, de uma vez.
+        // O UPDATE limpou o contexto de persistência: os itens vêm do banco, de uma vez. As variantes são travadas
+        // em ordem de id, para dois cancelamentos com variantes em comum não se travarem em ordem cruzada.
         carrinhos.findByEmpresaIdAndIdIn(empresaId, List.of(carrinhoId)).stream()
                 .flatMap(c -> c.getItens().stream())
+                .sorted(Comparator.comparing(ItemCarrinho::getVarianteId))
                 .forEach(i -> produtos.devolverEstoque(i.getVarianteId(), i.getQuantidade()));
     }
 

@@ -643,7 +643,7 @@ class ConversaServiceTest {
     }
 
     @Test
-    @DisplayName("T27 só a conversa voltou ao bot, sem chamado a encerrar: publica o evento com chamadoId nulo")
+    @DisplayName("T27b só a conversa voltou ao bot, sem chamado a encerrar: publica o evento com chamadoId nulo")
     void devePublicarEventoSemChamado_quandoSoAConversaMudou() {
         conversaExistente();
         when(conversas.devolverAoBot(EMPRESA, CONVERSA)).thenReturn(Optional.of(CONVERSA));
@@ -653,6 +653,20 @@ class ConversaServiceTest {
 
         verify(eventos).publishEvent(
                 new EventoAtendimento(TipoEventoAtendimento.CHAMADO_ENCERRADO, EMPRESA, CLIENTE, null));
+    }
+
+    @Test
+    @DisplayName("T25 com mais de um chamado encerrado, o evento leva o último da lista")
+    void devePublicarOUltimoChamadoEncerrado_quandoEncerraMaisDeUm() {
+        UUID outro = UUID.randomUUID();
+        conversaExistente();
+        when(conversas.devolverAoBot(EMPRESA, CONVERSA)).thenReturn(Optional.of(CONVERSA));
+        when(chamados.encerrarDaConversa(EMPRESA, CONVERSA)).thenReturn(List.of(outro, CHAMADO));
+
+        service.aoCancelarPedido(new PedidoCancelado(PEDIDO, EMPRESA, CLIENTE));
+
+        verify(eventos).publishEvent(
+                new EventoAtendimento(TipoEventoAtendimento.CHAMADO_ENCERRADO, EMPRESA, CLIENTE, CHAMADO));
     }
 
     @Test
