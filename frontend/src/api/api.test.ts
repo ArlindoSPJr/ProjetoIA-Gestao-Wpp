@@ -16,6 +16,9 @@ import {
   buscarConversas,
   buscarPedido,
   buscarPedidos,
+  cancelarPedido,
+  concluirPedido,
+  validarPedido,
 } from './api'
 
 afterEach(() => {
@@ -140,5 +143,32 @@ describe('api', () => {
     await buscarPedidos('CANCELADO', 2)
 
     expect(chamadas).toEqual(['/api/pedidos?pagina=2&status=CANCELADO'])
+  })
+
+  it('deveEnviarFreteEmJsonEDevolverOPedido_quandoValidar', async () => {
+    const corpo = pedidoResposta({ status: 'AGUARDANDO_PAGAMENTO', frete: 15, total: 174.7 })
+    const { mock } = fakeFetch({ 'POST /api/pedidos/ped-1/validar': { corpo } })
+
+    const resultado = await validarPedido('ped-1', 15)
+
+    expect(mock).toHaveBeenCalledWith('/api/pedidos/ped-1/validar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ frete: 15 }),
+    })
+    expect(resultado).toEqual(corpo)
+  })
+
+  it.each([
+    ['cancelar', cancelarPedido],
+    ['concluir', concluirPedido],
+  ])('devePostarSemCorpoEDevolverOPedido_quando%sPedido', async (acao, funcao) => {
+    const corpo = pedidoResposta({ status: 'CANCELADO' })
+    const { mock } = fakeFetch({ [`POST /api/pedidos/ped-1/${acao}`]: { corpo } })
+
+    const resultado = await funcao('ped-1')
+
+    expect(mock).toHaveBeenCalledWith(`/api/pedidos/ped-1/${acao}`, { method: 'POST' })
+    expect(resultado).toEqual(corpo)
   })
 })

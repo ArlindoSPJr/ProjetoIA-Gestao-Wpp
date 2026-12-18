@@ -7,7 +7,14 @@ export const ATRASO_REABERTURA_MS = 3000
 
 // O backend envia eventos nomeados (SseEmitter.event().name(tipo)); `onmessage` só pega os sem nome.
 // Mantenha em sincronia com `TipoEventoAtendimento` (backend): tipo novo fora desta lista não recarrega a tela.
-const EVENTOS_NOMEADOS = ['CHAMADO_ABERTO', 'CHAMADO_ATUALIZADO', 'NOVA_MENSAGEM', 'CONVERSA_ASSUMIDA', 'message']
+const EVENTOS_NOMEADOS = [
+  'CHAMADO_ABERTO',
+  'CHAMADO_ATUALIZADO',
+  'NOVA_MENSAGEM',
+  'CONVERSA_ASSUMIDA',
+  'CHAMADO_ENCERRADO',
+  'message',
+]
 
 /** O que a tela precisa de um evento: o tipo e o cliente da conversa afetada (nulo se o corpo não o traz). */
 export type EventoPainel = { tipo: string; clienteId: string | null }

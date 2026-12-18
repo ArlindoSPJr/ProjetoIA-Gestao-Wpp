@@ -6,6 +6,7 @@ import { PedidoRow } from '../components/PedidoRow'
 import { Button } from '../components/Button'
 import { Segmented } from '../components/Segmented'
 import { MENSAGEM_FALHA_CARGA_PEDIDOS } from '../dominio/mensagens'
+import { useAcaoPedido } from '../hooks/useAcaoPedido'
 import { useAgora } from '../hooks/useAgora'
 import { usePedidoSelecionado } from '../hooks/usePedidoSelecionado'
 import { usePedidos } from '../hooks/usePedidos'
@@ -41,9 +42,33 @@ export function PedidosPage() {
   const [selecionadoId, setSelecionadoId] = useState<string | null>(null)
   const { lista, recarregar: recarregarLista } = usePedidos(filtro === 'TODOS' ? null : filtro, pagina)
   // o pedido sumiu (404): fecha o painel e a lista mostra o que existe agora
-  const { pedido } = usePedidoSelecionado(selecionadoId, () => {
+  const {
+    pedido,
+    recarregar: recarregarDetalhe,
+    substituir,
+  } = usePedidoSelecionado(selecionadoId, () => {
     setSelecionadoId(null)
     void recarregarLista()
+  })
+  const acao = useAcaoPedido({
+    pedidoId: selecionadoId,
+    // o corpo da resposta já é o detalhe novo: não busca de novo; só a lista recarrega, uma vez (RN16)
+    aoSucesso: (novo) => {
+      substituir(novo)
+      void recarregarLista()
+    },
+    // o detalhe só recarrega se ainda é o do pedido que deu conflito (o atendente pode ter aberto outro)
+    aoConflito: (id) => {
+      if (id === selecionadoId) {
+        void recarregarDetalhe()
+      }
+      void recarregarLista()
+    },
+    // o POST pode voltar depois de o atendente abrir outro pedido: só fecha o painel se ainda é o dele
+    aoNaoEncontrado: (id) => {
+      setSelecionadoId((atual) => (atual === id ? null : atual))
+      void recarregarLista()
+    },
   })
   // a página antiga pode não existir no filtro novo; o painel continua aberto
   const trocarAba = (novo: Filtro) => {
@@ -108,6 +133,7 @@ export function PedidosPage() {
           selecionado={selecionadoId !== null}
           pedido={pedido}
           agora={agora}
+          acao={acao}
           aoFechar={() => setSelecionadoId(null)}
         />
       </div>
