@@ -51,6 +51,38 @@ interface PedidoRepository extends Repository<Pedido, UUID> {
     int validar(@Param("empresaId") UUID empresaId, @Param("id") UUID id, @Param("frete") BigDecimal frete,
             @Param("total") BigDecimal total);
 
+    /**
+     * RN06: cancela o pedido. O UPDATE é condicional ao status {@code AGUARDANDO_VALIDACAO} e à empresa, então de dois
+     * cancelamentos simultâneos só um afeta a linha (D01) e o estoque volta uma vez só. Devolve o carrinho (para
+     * abandoná-lo) e o cliente (para o evento) do pedido cancelado, ou vazio se ele não aguarda validação, não existe
+     * ou é de outra empresa. É {@code RETURNING}, sem {@code @Modifying}: o serviço não lê o pedido antes, então não há
+     * entidade velha no contexto de persistência e a releitura do detalhe vê o status novo.
+     */
+    @Query(nativeQuery = true, value = """
+            UPDATE pedido SET status = 'CANCELADO'
+            WHERE id = :id AND empresa_id = :empresaId AND status = 'AGUARDANDO_VALIDACAO'
+            RETURNING carrinho_id AS carrinhoId, cliente_id AS clienteId
+            """)
+    Optional<DoCancelamento> cancelar(@Param("empresaId") UUID empresaId, @Param("id") UUID id);
+
+    /** RN07: conclui o pedido (mesmo padrão do {@link #cancelar}, de {@code AGUARDANDO_PAGAMENTO}); devolve o cliente. */
+    @Query(nativeQuery = true, value = """
+            UPDATE pedido SET status = 'CONCLUIDO'
+            WHERE id = :id AND empresa_id = :empresaId AND status = 'AGUARDANDO_PAGAMENTO'
+            RETURNING cliente_id
+            """)
+    Optional<UUID> concluir(@Param("empresaId") UUID empresaId, @Param("id") UUID id);
+
+    /** RN08: separa 404 (não existe na empresa) de 409 quando o UPDATE condicional não afeta linha. */
+    boolean existsByIdAndEmpresaId(UUID id, UUID empresaId);
+
+    /** O que o {@link #cancelar} devolve: os ids do carrinho a abandonar e do cliente do evento. */
+    interface DoCancelamento {
+        UUID getCarrinhoId();
+
+        UUID getClienteId();
+    }
+
     boolean existsByEmpresaIdAndClienteIdAndStatus(UUID empresaId, UUID clienteId, StatusPedido status);
 
     /**

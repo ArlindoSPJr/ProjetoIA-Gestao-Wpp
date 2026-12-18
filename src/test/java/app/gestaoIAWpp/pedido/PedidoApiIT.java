@@ -457,4 +457,93 @@ class PedidoApiIT {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.erro").value("Pedido não encontrado."));
     }
+
+    private ResultActions acao(String acao, Object id) throws Exception {
+        return mvc.perform(post("/api/pedidos/{id}/" + acao, id));
+    }
+
+    private int estoqueDe(UUID variante) {
+        return jdbc.queryForObject("SELECT quantidade_estoque FROM variante WHERE id = ?", Integer.class, variante);
+    }
+
+    private String statusDoCarrinhoDe(UUID pedido) {
+        return jdbc.queryForObject(
+                "SELECT c.status FROM carrinho c JOIN pedido p ON p.carrinho_id = c.id WHERE p.id = ?", String.class,
+                pedido);
+    }
+
+    @Test
+    @DisplayName("T40 cancelar responde 200 CANCELADO, devolve o estoque, abandona o carrinho; o segundo POST é 409")
+    void deveCancelarDevolverEstoqueEAbandonarCarrinho_quandoPedidoAguardaValidacao() throws Exception {
+        UUID loja = lojaDemo();
+        UUID variante = pretaM();
+        int antes = estoqueDe(variante);
+        UUID pedido = pedidoEm(loja, formas(loja, false), 20, BASE, "AGUARDANDO_VALIDACAO",
+                novoCliente(loja, "Ana", null, "5511999990000"), variante, 2);
+
+        acao("cancelar", pedido)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(pedido.toString()))
+                .andExpect(jsonPath("$.status").value("CANCELADO"));
+
+        assertThat(gravado(pedido)).containsEntry("status", "CANCELADO");
+        assertThat(statusDoCarrinhoDe(pedido)).isEqualTo("ABANDONADO");
+        assertThat(estoqueDe(variante)).isEqualTo(antes + 2);
+        acao("cancelar", pedido)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.erro").value("Este pedido não está aguardando validação."));
+        assertThat(estoqueDe(variante)).isEqualTo(antes + 2);
+    }
+
+    @Test
+    @DisplayName("concluir responde 200 CONCLUIDO sem mexer no carrinho nem no estoque")
+    void deveConcluirSemTocarCarrinhoNemEstoque_quandoPedidoAguardaPagamento() throws Exception {
+        UUID loja = lojaDemo();
+        UUID variante = pretaM();
+        int antes = estoqueDe(variante);
+        UUID pedido = pedidoEm(loja, formas(loja, false), 21, BASE, "AGUARDANDO_PAGAMENTO",
+                novoCliente(loja, "Ana", null, "5511999990000"), variante, 2);
+
+        acao("concluir", pedido)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CONCLUIDO"));
+
+        assertThat(gravado(pedido)).containsEntry("status", "CONCLUIDO");
+        assertThat(statusDoCarrinhoDe(pedido)).isEqualTo("CONVERTIDO");
+        assertThat(estoqueDe(variante)).isEqualTo(antes);
+    }
+
+    @Test
+    @DisplayName("T41 concluir um pedido que ainda aguarda validação responde 409 com a mensagem e não muda o pedido")
+    void deveResponder409_quandoConcluirPedidoQueAguardaValidacao() throws Exception {
+        UUID loja = lojaDemo();
+        UUID pedido = pedidoEm(loja, formas(loja, false), 22, BASE, "AGUARDANDO_VALIDACAO",
+                novoCliente(loja, "Ana", null, "5511999990000"), pretaM(), 1);
+
+        acao("concluir", pedido)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.erro").value("Este pedido não está aguardando pagamento."));
+
+        assertThat(gravado(pedido)).containsEntry("status", "AGUARDANDO_VALIDACAO");
+    }
+
+    @Test
+    @DisplayName("T36 cancelar e concluir pedido de outra empresa ou inexistente respondem 404, nunca 409")
+    void deveResponder404_quandoCancelarOuConcluirPedidoDeOutraEmpresaOuInexistente() throws Exception {
+        UUID deOutra = pedido(outraEmpresa(), 7004, "Entrega Outra", "Cartão Outra");
+
+        acao("cancelar", deOutra).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.erro").value("Pedido não encontrado."));
+        acao("concluir", deOutra).andExpect(status().isNotFound());
+        acao("cancelar", UUID.randomUUID()).andExpect(status().isNotFound());
+        assertThat(gravado(deOutra)).containsEntry("status", "AGUARDANDO_VALIDACAO");
+    }
+
+    @Test
+    @DisplayName("T42 id malformado numa ação responde 400 com erro fixo")
+    void deveResponder400_quandoIdMalformadoNaAcao() throws Exception {
+        acao("cancelar", "abc")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erro").value("Id inválido."));
+    }
 }

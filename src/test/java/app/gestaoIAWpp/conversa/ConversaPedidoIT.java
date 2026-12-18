@@ -11,10 +11,12 @@ import app.gestaoIAWpp.carrinho.CarrinhoService;
 import app.gestaoIAWpp.cliente.ClienteService;
 import app.gestaoIAWpp.pedido.Endereco;
 import app.gestaoIAWpp.pedido.NovoPedido;
+import app.gestaoIAWpp.pedido.PedidoCancelado;
 import app.gestaoIAWpp.pedido.PedidoResumo;
 import app.gestaoIAWpp.pedido.PedidoService;
 import app.gestaoIAWpp.produto.ProdutoService;
 import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -187,5 +189,166 @@ class ConversaPedidoIT {
         assertThat(naFalha).isEqualTo(Map.of("pedido", 1, "pedido_endereco", 1, "conversa", 1, "chamado", 1));
         assertThat(linhasDoCliente(cliente))
                 .isEqualTo(Map.of("pedido", 0, "pedido_endereco", 0, "conversa", 0, "chamado", 0));
+    }
+
+    private static final BigDecimal FRETE = new BigDecimal("10.00");
+
+    /** Finaliza o pedido do cliente da Loja Demo e o atendente assume a conversa (HUMANO, chamado ATENDIDO). */
+    private PedidoResumo pedidoAssumido(UUID empresa, UUID cliente) {
+        PedidoResumo resumo = pedidos.finalizar(empresa, cliente, pedidoCompleto(empresa));
+        UUID conversa = conversaDe(cliente);
+        conversaService.assumir(empresa, conversa);
+        return resumo;
+    }
+
+    private UUID conversaDe(UUID cliente) {
+        return jdbc.queryForObject("SELECT id FROM conversa WHERE cliente_id = ?", UUID.class, cliente);
+    }
+
+    private String estadoDaConversa(UUID cliente) {
+        return jdbc.queryForObject("SELECT estado FROM conversa WHERE cliente_id = ?", String.class, cliente);
+    }
+
+    private List<String> statusDosChamados(UUID cliente) {
+        return jdbc.queryForList("""
+                SELECT ch.status FROM chamado ch JOIN conversa c ON c.id = ch.conversa_id WHERE c.cliente_id = ?
+                """, String.class, cliente);
+    }
+
+    private int estoqueDoCarrinhoDe(UUID cliente) {
+        return jdbc.queryForObject("""
+                SELECT v.quantidade_estoque FROM variante v JOIN item_carrinho i ON i.variante_id = v.id
+                JOIN carrinho c ON c.id = i.carrinho_id WHERE c.cliente_id = ?
+                """, Integer.class, cliente);
+    }
+
+    @Test
+    @DisplayName("T46 cancelar devolve a conversa ao BOT, encerra o chamado, abandona o carrinho e devolve o estoque na mesma transação")
+    void deveDevolverAoBotEncerrarChamadoEAbandonarCarrinho_quandoCancelaPedido() {
+        UUID empresa = banco.lojaDemo();
+        UUID cliente = clienteComCarrinho(empresa);
+        PedidoResumo resumo = pedidoAssumido(empresa, cliente);
+        int estoqueReservado = estoqueDoCarrinhoDe(cliente);
+        assertThat(estadoDaConversa(cliente)).isEqualTo("HUMANO");
+        assertThat(statusDosChamados(cliente)).containsExactly("ATENDIDO");
+        em.clear();
+
+        pedidos.cancelar(empresa, resumo.id());
+        em.flush();
+
+        assertThat(jdbc.queryForObject("SELECT status FROM pedido WHERE id = ?", String.class, resumo.id()))
+                .isEqualTo("CANCELADO");
+        assertThat(estadoDaConversa(cliente)).isEqualTo("BOT");
+        assertThat(statusDosChamados(cliente)).containsExactly("ENCERRADO");
+        assertThat(jdbc.queryForObject("SELECT status FROM carrinho WHERE cliente_id = ?", String.class, cliente))
+                .isEqualTo("ABANDONADO");
+        assertThat(estoqueDoCarrinhoDe(cliente)).isEqualTo(estoqueReservado + 1);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("T47 falha no listener do conversa desfaz o cancelamento inteiro: pedido, carrinho e estoque ficam como estavam")
+    void deveDesfazerOCancelamento_quandoListenerDoConversaFalha() {
+        UUID empresa = banco.lojaDemo();
+        UUID cliente = clienteComCarrinho(empresa);
+        UUID pedido = pedidos.finalizar(empresa, cliente, pedidoCompleto(empresa)).id();
+        int estoqueReservado = estoqueDoCarrinhoDe(cliente);
+        List<Object> naFalha = new ArrayList<>();
+        // Deixa o listener fazer o que faz e só então falha, depois de levar tudo ao banco: sem isso o antes e o
+        // depois seriam iguais e a prova não provaria nada.
+        doAnswer(invocacao -> {
+            invocacao.callRealMethod();
+            em.flush();
+            naFalha.add(jdbc.queryForObject("SELECT status FROM pedido WHERE id = ?", String.class, pedido));
+            naFalha.add(estoqueDoCarrinhoDe(cliente));
+            throw new IllegalStateException("falha no listener");
+        }).when(conversaService).aoCancelarPedido(any(PedidoCancelado.class));
+
+        assertThatThrownBy(() -> pedidos.cancelar(empresa, pedido))
+                .isInstanceOf(IllegalStateException.class).hasMessage("falha no listener");
+
+        assertThat(naFalha).containsExactly("CANCELADO", estoqueReservado + 1);
+        assertThat(jdbc.queryForObject("SELECT status FROM pedido WHERE id = ?", String.class, pedido))
+                .isEqualTo("AGUARDANDO_VALIDACAO");
+        assertThat(jdbc.queryForObject("SELECT status FROM carrinho WHERE cliente_id = ?", String.class, cliente))
+                .isEqualTo("CONVERTIDO");
+        assertThat(estoqueDoCarrinhoDe(cliente)).isEqualTo(estoqueReservado);
+    }
+
+    private List<EventoAtendimento> eventosDeAtendimento() {
+        return eventos.stream(EventoAtendimento.class).toList();
+    }
+
+    @Test
+    @DisplayName("T48 cancelar publica um CHAMADO_ENCERRADO com o chamado encerrado")
+    void devePublicarUmChamadoEncerrado_quandoCancela() {
+        UUID empresa = banco.lojaDemo();
+        UUID cliente = clienteComCarrinho(empresa);
+        PedidoResumo resumo = pedidoAssumido(empresa, cliente);
+        UUID chamado = jdbc.queryForObject("""
+                SELECT ch.id FROM chamado ch JOIN conversa c ON c.id = ch.conversa_id WHERE c.cliente_id = ?
+                """, UUID.class, cliente);
+        eventos.clear();
+        em.clear();
+
+        pedidos.cancelar(empresa, resumo.id());
+
+        assertThat(eventosDeAtendimento()).containsExactly(
+                new EventoAtendimento(TipoEventoAtendimento.CHAMADO_ENCERRADO, empresa, cliente, chamado));
+    }
+
+    @Test
+    @DisplayName("T48 concluir publica um CHAMADO_ENCERRADO e validar não publica nenhum evento de atendimento")
+    void devePublicarChamadoEncerradoSoNoConcluir_quandoValidaEDepoisConclui() {
+        UUID empresa = banco.lojaDemo();
+        UUID cliente = clienteComCarrinho(empresa);
+        PedidoResumo resumo = pedidoAssumido(empresa, cliente);
+        eventos.clear();
+        em.clear();
+
+        pedidos.validar(empresa, resumo.id(), FRETE);
+
+        assertThat(eventosDeAtendimento()).isEmpty();
+        assertThat(estadoDaConversa(cliente)).isEqualTo("HUMANO");
+        assertThat(statusDosChamados(cliente)).containsExactly("ATENDIDO");
+        // Cada ação é uma requisição, com o seu contexto de persistência: limpa o do teste, que é um só.
+        em.clear();
+
+        pedidos.concluir(empresa, resumo.id());
+
+        assertThat(eventosDeAtendimento()).singleElement()
+                .satisfies(e -> assertThat(e.tipo()).isEqualTo(TipoEventoAtendimento.CHAMADO_ENCERRADO));
+        assertThat(estadoDaConversa(cliente)).isEqualTo("BOT");
+        assertThat(statusDosChamados(cliente)).containsExactly("ENCERRADO");
+    }
+
+    @Test
+    @DisplayName("T49 depois de concluir, o detalhe da conversa ignora o chamado encerrado e um novo chamarAtendente abre outro")
+    void deveIgnorarChamadoEncerradoEAbrirNovo_quandoChamaAtendenteDepoisDeConcluir() {
+        UUID empresa = banco.lojaDemo();
+        UUID cliente = clienteComCarrinho(empresa);
+        PedidoResumo resumo = pedidoAssumido(empresa, cliente);
+        UUID conversa = conversaDe(cliente);
+        em.clear();
+        pedidos.validar(empresa, resumo.id(), FRETE);
+        em.clear();
+        pedidos.concluir(empresa, resumo.id());
+        em.clear();
+
+        ConversaDetalhe encerrado = conversaService.detalhe(empresa, conversa).orElseThrow();
+
+        assertThat(encerrado.estado()).isEqualTo(EstadoConversa.BOT);
+        assertThat(encerrado.pedidoId()).isNull();
+        assertThat(encerrado.motivos()).isEmpty();
+        assertThat(encerrado.chamadoCriadoEm()).isNull();
+
+        conversaService.chamarAtendente(empresa, cliente, MotivoChamado.CLIENTE_PEDIU, null);
+        em.flush();
+        em.clear();
+
+        ConversaDetalhe novo = conversaService.detalhe(empresa, conversa).orElseThrow();
+        assertThat(novo.estado()).isEqualTo(EstadoConversa.AGUARDANDO_HUMANO);
+        assertThat(novo.motivos()).containsExactly(MotivoChamado.CLIENTE_PEDIU);
+        assertThat(statusDosChamados(cliente)).containsExactlyInAnyOrder("ENCERRADO", "ABERTO");
     }
 }
