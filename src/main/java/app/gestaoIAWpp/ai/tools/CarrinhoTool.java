@@ -59,7 +59,7 @@ public class CarrinhoTool implements AgentTool {
         return new CarrinhoResponse(
                 r.itens().stream()
                         .map(i -> new ItemCarrinhoResponse(i.varianteId(), i.nome(), i.precoUnitario(),
-                                i.quantidade(), i.subtotal()))
+                                i.quantidade(), i.subtotal(), i.disponivel()))
                         .toList(),
                 r.total());
     }
