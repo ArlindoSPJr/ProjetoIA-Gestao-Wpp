@@ -1,4 +1,5 @@
 import type {
+  AjusteEstoque,
   CarrinhoResposta,
   Categoria,
   ConfiguracaoEmpresa,
@@ -154,4 +155,15 @@ export function buscarProdutos(filtro: FiltroProdutos, pagina: number): Promise<
 
 export function buscarProduto(id: string): Promise<ProdutoDetalhe> {
   return obter<ProdutoDetalhe>(`/api/produtos/${id}`)
+}
+
+// Tudo ou nada (RN11): `estoqueAnterior` é o valor que o painel mostrava; se mudou no banco, o backend responde 409.
+export async function ajustarEstoque(produtoId: string, ajustes: AjusteEstoque[]): Promise<ProdutoDetalhe> {
+  const resposta = await fetch(`/api/produtos/${produtoId}/estoque`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(ajustes),
+  })
+  await garantirOk(resposta)
+  return (await resposta.json()) as ProdutoDetalhe
 }

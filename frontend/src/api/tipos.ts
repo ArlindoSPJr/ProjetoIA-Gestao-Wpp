@@ -171,6 +171,9 @@ export type ProdutoDetalhe = {
   variantes: VarianteProduto[]
 }
 
+// Um ajuste de estoque: o valor que o painel mostrava e o que o atendente digitou.
+export type AjusteEstoque = { varianteId: string; estoqueAnterior: number; estoqueNovo: number }
+
 // Categoria do filtro: todas, só as sem categoria (`sem`) ou o id de uma.
 export type FiltroCategoria = 'todas' | 'sem' | string
 
