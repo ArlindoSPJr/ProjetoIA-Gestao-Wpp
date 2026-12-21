@@ -71,7 +71,7 @@ public final class CatalogoTeste {
         return p;
     }
 
-    private UUID idDaCategoria(String nome) {
+    UUID idDaCategoria(String nome) {
         if (nome == null) {
             return null;
         }
