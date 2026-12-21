@@ -3,9 +3,11 @@ package app.gestaoIAWpp.produto;
 import app.gestaoIAWpp.empresa.ConfiguracaoEmpresaService;
 import java.math.BigDecimal;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -22,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class CadastroProdutoService {
 
     static final int TAMANHO_DA_PAGINA = 10;
+    static final int ESTOQUE_MAXIMO = 99_999;
 
     private static final Comparator<Produto> POR_NOME = Comparator
             .comparing((Produto p) -> Normalizacao.chave(p.getNome()))
@@ -29,12 +32,14 @@ public class CadastroProdutoService {
 
     private final ProdutoRepository produtos;
     private final CategoriaRepository categorias;
+    private final VarianteRepository variantes;
     private final ConfiguracaoEmpresaService configuracao;
 
-    CadastroProdutoService(ProdutoRepository produtos, CategoriaRepository categorias,
+    CadastroProdutoService(ProdutoRepository produtos, CategoriaRepository categorias, VarianteRepository variantes,
             ConfiguracaoEmpresaService configuracao) {
         this.produtos = produtos;
         this.categorias = categorias;
+        this.variantes = variantes;
         this.configuracao = configuracao;
     }
 
@@ -64,6 +69,61 @@ public class CadastroProdutoService {
         int limite = configuracao.ver(empresaId).limiteEstoqueBaixo();
         return produtos.detalheDaEmpresa(empresaId, id)
                 .map(p -> detalhe(p, nomesDeCategoria(empresaId).get(p.getCategoriaId()), limite));
+    }
+
+    /**
+     * RN11: tudo ou nada. Cada ajuste grava só se o estoque da variante ainda é o que o atendente viu (D06); o primeiro
+     * que não bate desfaz a transação inteira com 409 (nome e valor atual). Produto ou variante que não é da empresa é
+     * 404 (RN19); lista vazia, variante repetida, campo faltando ou estoque fora de 0 a 99.999 é 400. Não muda a
+     * versão do produto (RN10).
+     */
+    @Transactional
+    public ProdutoDetalhe ajustarEstoque(UUID empresaId, UUID id, List<AjusteEstoque> ajustes) {
+        Produto produto = produtos.detalheDaEmpresa(empresaId, id).orElseThrow(ProdutoNaoEncontradoException::new);
+        validarAjustes(produto, ajustes);
+        for (AjusteEstoque ajuste : ajustes) {
+            gravar(produto, ajuste);
+        }
+        // cada UPDATE limpou o contexto de persistência: a leitura abaixo traz o estoque novo
+        int limite = configuracao.ver(empresaId).limiteEstoqueBaixo();
+        return produtos.detalheDaEmpresa(empresaId, id)
+                .map(p -> detalhe(p, nomesDeCategoria(empresaId).get(p.getCategoriaId()), limite))
+                .orElseThrow(ProdutoNaoEncontradoException::new);
+    }
+
+    private static void validarAjustes(Produto produto, List<AjusteEstoque> ajustes) {
+        if (ajustes == null || ajustes.isEmpty()) {
+            throw new CadastroInvalidoException("Informe pelo menos uma variante para ajustar.");
+        }
+        Set<UUID> vistas = new HashSet<>();
+        for (AjusteEstoque ajuste : ajustes) {
+            if (ajuste == null || ajuste.varianteId() == null || ajuste.estoqueAnterior() == null
+                    || ajuste.estoqueNovo() == null) {
+                throw new CadastroInvalidoException("Informe a variante, o estoque visto e o estoque novo.");
+            }
+            if (!vistas.add(ajuste.varianteId())) {
+                throw new CadastroInvalidoException("A mesma variante foi informada mais de uma vez.");
+            }
+        }
+        Set<UUID> doProduto = produto.getVariantes().stream().map(Variante::getId).collect(Collectors.toSet());
+        if (!doProduto.containsAll(vistas)) {
+            throw new VarianteNaoEncontradaException();
+        }
+        if (ajustes.stream().anyMatch(a -> a.estoqueNovo() < 0 || a.estoqueNovo() > ESTOQUE_MAXIMO)) {
+            throw new CadastroInvalidoException("O estoque deve ficar entre 0 e " + ESTOQUE_MAXIMO + ".");
+        }
+    }
+
+    private void gravar(Produto produto, AjusteEstoque ajuste) {
+        if (variantes.ajustarEstoque(ajuste.varianteId(), ajuste.estoqueAnterior(), ajuste.estoqueNovo()) > 0) {
+            return;
+        }
+        int atual = variantes.estoqueAtual(ajuste.varianteId()).orElseThrow(VarianteNaoEncontradaException::new);
+        Variante variante = produto.getVariantes().stream()
+                .filter(v -> v.getId().equals(ajuste.varianteId()))
+                .findFirst().orElseThrow(VarianteNaoEncontradaException::new);
+        throw new ConflitoNoCadastroException(
+                "O estoque de " + nomeDaVariante(variante) + " mudou enquanto você editava (agora " + atual + ").");
     }
 
     static List<Variante> ativas(Produto produto) {
@@ -140,10 +200,16 @@ public class CadastroProdutoService {
 
     private static VarianteDetalhe varianteDetalhe(Variante v, int limite) {
         List<ValorOpcao> valores = v.valoresOrdenados();
-        String nome = valores.isEmpty() ? v.getProduto().getNome()
+        return new VarianteDetalhe(v.getId(), v.getSku(), nomeDaVariante(v),
+                valores.stream().map(ValorOpcao::getId).toList(), v.getPreco(), v.getQuantidadeEstoque(), v.isAtivo(),
+                SituacaoProduto.estoqueBaixo(v, limite));
+    }
+
+    /** {@code "Preta · M"}: os valores na ordem das opções, ou o nome do produto se ele não tem opções. */
+    private static String nomeDaVariante(Variante v) {
+        List<ValorOpcao> valores = v.valoresOrdenados();
+        return valores.isEmpty() ? v.getProduto().getNome()
                 : valores.stream().map(ValorOpcao::getValor).collect(Collectors.joining(" · "));
-        return new VarianteDetalhe(v.getId(), v.getSku(), nome, valores.stream().map(ValorOpcao::getId).toList(),
-                v.getPreco(), v.getQuantidadeEstoque(), v.isAtivo(), SituacaoProduto.estoqueBaixo(v, limite));
     }
 
     /** O que a linha e o painel mostram das variantes ativas (RN13). */

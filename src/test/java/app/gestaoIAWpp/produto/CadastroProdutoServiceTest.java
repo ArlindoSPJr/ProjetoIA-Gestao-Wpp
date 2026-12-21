@@ -1,6 +1,11 @@
 package app.gestaoIAWpp.produto;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -13,6 +18,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class CadastroProdutoServiceTest {
 
@@ -26,7 +33,8 @@ class CadastroProdutoServiceTest {
         when(produtos.catalogoDaEmpresa(EMPRESA)).thenReturn(catalogo.produtos());
         ConfiguracaoEmpresaService configuracao = mock(ConfiguracaoEmpresaService.class);
         when(configuracao.ver(EMPRESA)).thenReturn(new ConfiguracaoEmpresa(limiteEstoqueBaixo));
-        return new CadastroProdutoService(produtos, catalogo.categoriaRepository(), configuracao);
+        return new CadastroProdutoService(produtos, catalogo.categoriaRepository(), mock(VarianteRepository.class),
+                configuracao);
     }
 
     private Produto inativo(String nome) {
@@ -310,7 +318,8 @@ class CadastroProdutoServiceTest {
     private CadastroProdutoService serviceCom(ProdutoRepository produtos) {
         ConfiguracaoEmpresaService configuracao = mock(ConfiguracaoEmpresaService.class);
         when(configuracao.ver(EMPRESA)).thenReturn(new ConfiguracaoEmpresa(limiteEstoqueBaixo));
-        return new CadastroProdutoService(produtos, catalogo.categoriaRepository(), configuracao);
+        return new CadastroProdutoService(produtos, catalogo.categoriaRepository(), mock(VarianteRepository.class),
+                configuracao);
     }
 
     @Test
@@ -378,5 +387,187 @@ class CadastroProdutoServiceTest {
         when(produtos.detalheDaEmpresa(EMPRESA, id)).thenReturn(Optional.empty());
 
         assertThat(serviceCom(produtos).detalhar(EMPRESA, id)).isEmpty();
+    }
+
+    // ---- Ajustar estoque (RN11) ----
+
+    private record CenarioDeAjuste(Produto produto, Variante pretaM, Variante pretaG, Variante inativa) {
+    }
+
+    private CenarioDeAjuste produtoComTresVariantes() {
+        Produto p = catalogo.produto("Camisa Básica", null, null);
+        ValorOpcao[] cor = catalogo.opcao(p, "Cor", 0, "Preta");
+        ValorOpcao[] tamanho = catalogo.opcao(p, "Tamanho", 1, "M", "G", "P");
+        return new CenarioDeAjuste(p,
+                variante(p, null, "49.90", 12, true, cor[0], tamanho[0]),
+                variante(p, null, "49.90", 2, true, cor[0], tamanho[1]),
+                variante(p, null, "49.90", 5, false, cor[0], tamanho[2]));
+    }
+
+    private VarianteRepository ajustesQueGravam() {
+        VarianteRepository variantes = mock(VarianteRepository.class);
+        when(variantes.ajustarEstoque(any(), anyInt(), anyInt())).thenReturn(1);
+        return variantes;
+    }
+
+    private CadastroProdutoService serviceDeAjuste(Produto produto, VarianteRepository variantes) {
+        ConfiguracaoEmpresaService configuracao = mock(ConfiguracaoEmpresaService.class);
+        when(configuracao.ver(EMPRESA)).thenReturn(new ConfiguracaoEmpresa(limiteEstoqueBaixo));
+        return new CadastroProdutoService(repositorioComDetalhe(produto), catalogo.categoriaRepository(), variantes,
+                configuracao);
+    }
+
+    @Test
+    @DisplayName("T42 ajustar o estoque de variante inativa grava (o estoque dela continua editável)")
+    void deveGravar_quandoVarianteInativa() {
+        CenarioDeAjuste c = produtoComTresVariantes();
+        VarianteRepository variantes = ajustesQueGravam();
+
+        ProdutoDetalhe detalhe = serviceDeAjuste(c.produto(), variantes).ajustarEstoque(EMPRESA, c.produto().getId(),
+                List.of(new AjusteEstoque(c.inativa().getId(), 5, 9)));
+
+        verify(variantes).ajustarEstoque(c.inativa().getId(), 5, 9);
+        assertThat(detalhe.id()).isEqualTo(c.produto().getId());
+    }
+
+    @Test
+    @DisplayName("T40 grava cada variante alterada com o valor visto e o novo")
+    void deveGravarCadaAjuste_quandoTodosCoerentes() {
+        CenarioDeAjuste c = produtoComTresVariantes();
+        VarianteRepository variantes = ajustesQueGravam();
+
+        serviceDeAjuste(c.produto(), variantes).ajustarEstoque(EMPRESA, c.produto().getId(), List.of(
+                new AjusteEstoque(c.pretaM().getId(), 12, 20), new AjusteEstoque(c.pretaG().getId(), 2, 0)));
+
+        verify(variantes).ajustarEstoque(c.pretaM().getId(), 12, 20);
+        verify(variantes).ajustarEstoque(c.pretaG().getId(), 2, 0);
+    }
+
+    @Test
+    @DisplayName("RN11 variante mudada no meio dá 409 com o nome e o valor atual, sem tentar as seguintes")
+    void deveConflitar_quandoEstoqueDaVarianteMudou() {
+        CenarioDeAjuste c = produtoComTresVariantes();
+        VarianteRepository variantes = ajustesQueGravam();
+        when(variantes.ajustarEstoque(c.pretaM().getId(), 14, 20)).thenReturn(0);
+        when(variantes.estoqueAtual(c.pretaM().getId())).thenReturn(Optional.of(13));
+        CadastroProdutoService service = serviceDeAjuste(c.produto(), variantes);
+        UUID produtoId = c.produto().getId();
+        List<AjusteEstoque> ajustes = List.of(new AjusteEstoque(c.pretaM().getId(), 14, 20),
+                new AjusteEstoque(c.pretaG().getId(), 2, 3));
+
+        assertThatThrownBy(() -> service.ajustarEstoque(EMPRESA, produtoId, ajustes))
+                .isInstanceOf(ConflitoNoCadastroException.class)
+                .hasMessage("O estoque de Preta · M mudou enquanto você editava (agora 13).");
+        verify(variantes, never()).ajustarEstoque(c.pretaG().getId(), 2, 3);
+    }
+
+    @Test
+    @DisplayName("RN11 variante apagada no meio da gravação responde 404")
+    void deveResponderNaoEncontrada_quandoVarianteSumiuNoMeio() {
+        CenarioDeAjuste c = produtoComTresVariantes();
+        VarianteRepository variantes = ajustesQueGravam();
+        when(variantes.ajustarEstoque(c.pretaM().getId(), 12, 20)).thenReturn(0);
+        when(variantes.estoqueAtual(c.pretaM().getId())).thenReturn(Optional.empty());
+        CadastroProdutoService service = serviceDeAjuste(c.produto(), variantes);
+        UUID produtoId = c.produto().getId();
+        List<AjusteEstoque> ajustes = List.of(new AjusteEstoque(c.pretaM().getId(), 12, 20));
+
+        assertThatThrownBy(() -> service.ajustarEstoque(EMPRESA, produtoId, ajustes))
+                .isInstanceOf(VarianteNaoEncontradaException.class);
+    }
+
+    @Test
+    @DisplayName("T43 lista vazia é 400")
+    void deveRecusar_quandoListaVazia() {
+        CenarioDeAjuste c = produtoComTresVariantes();
+        VarianteRepository variantes = ajustesQueGravam();
+        CadastroProdutoService service = serviceDeAjuste(c.produto(), variantes);
+        UUID produtoId = c.produto().getId();
+
+        assertThatThrownBy(() -> service.ajustarEstoque(EMPRESA, produtoId, List.of()))
+                .isInstanceOf(CadastroInvalidoException.class);
+        verify(variantes, never()).ajustarEstoque(any(), anyInt(), anyInt());
+    }
+
+    @Test
+    @DisplayName("T43 a mesma variante duas vezes é 400, sem gravar nada")
+    void deveRecusar_quandoVarianteRepetida() {
+        CenarioDeAjuste c = produtoComTresVariantes();
+        VarianteRepository variantes = ajustesQueGravam();
+        CadastroProdutoService service = serviceDeAjuste(c.produto(), variantes);
+        UUID produtoId = c.produto().getId();
+        List<AjusteEstoque> ajustes = List.of(new AjusteEstoque(c.pretaM().getId(), 12, 20),
+                new AjusteEstoque(c.pretaM().getId(), 12, 30));
+
+        assertThatThrownBy(() -> service.ajustarEstoque(EMPRESA, produtoId, ajustes))
+                .isInstanceOf(CadastroInvalidoException.class);
+        verify(variantes, never()).ajustarEstoque(any(), anyInt(), anyInt());
+    }
+
+    @ParameterizedTest(name = "T43 estoque novo {0} é {1}")
+    @CsvSource({ "-1, 400", "0, aceito", "99999, aceito", "100000, 400" })
+    @DisplayName("T43 limites do estoque novo: 0 a 99.999")
+    void deveValidarAFaixaDoEstoqueNovo(int novo, String resultado) {
+        CenarioDeAjuste c = produtoComTresVariantes();
+        VarianteRepository variantes = ajustesQueGravam();
+        CadastroProdutoService service = serviceDeAjuste(c.produto(), variantes);
+        UUID produtoId = c.produto().getId();
+        List<AjusteEstoque> ajustes = List.of(new AjusteEstoque(c.pretaM().getId(), 12, novo));
+
+        if (resultado.equals("400")) {
+            assertThatThrownBy(() -> service.ajustarEstoque(EMPRESA, produtoId, ajustes))
+                    .isInstanceOf(CadastroInvalidoException.class);
+        } else {
+            service.ajustarEstoque(EMPRESA, produtoId, ajustes);
+            verify(variantes).ajustarEstoque(c.pretaM().getId(), 12, novo);
+        }
+    }
+
+    @Test
+    @DisplayName("T43 ajuste sem variante, sem estoque visto ou sem estoque novo é 400")
+    void deveRecusar_quandoAjusteIncompleto() {
+        CenarioDeAjuste c = produtoComTresVariantes();
+        CadastroProdutoService service = serviceDeAjuste(c.produto(), ajustesQueGravam());
+        UUID produtoId = c.produto().getId();
+        UUID variante = c.pretaM().getId();
+
+        assertThatThrownBy(() -> service.ajustarEstoque(EMPRESA, produtoId,
+                List.of(new AjusteEstoque(null, 12, 20)))).isInstanceOf(CadastroInvalidoException.class);
+        assertThatThrownBy(() -> service.ajustarEstoque(EMPRESA, produtoId,
+                List.of(new AjusteEstoque(variante, null, 20)))).isInstanceOf(CadastroInvalidoException.class);
+        assertThatThrownBy(() -> service.ajustarEstoque(EMPRESA, produtoId,
+                List.of(new AjusteEstoque(variante, 12, null)))).isInstanceOf(CadastroInvalidoException.class);
+    }
+
+    @Test
+    @DisplayName("T44 variante de outro produto responde 404, sem gravar nem as outras")
+    void deveResponderNaoEncontrada_quandoVarianteNaoEDoProduto() {
+        CenarioDeAjuste c = produtoComTresVariantes();
+        Produto outro = catalogo.produto("Outro", null, null);
+        Variante alheia = variante(outro, null, "10.00", 4, true);
+        VarianteRepository variantes = ajustesQueGravam();
+        CadastroProdutoService service = serviceDeAjuste(c.produto(), variantes);
+        UUID produtoId = c.produto().getId();
+        List<AjusteEstoque> ajustes = List.of(new AjusteEstoque(c.pretaM().getId(), 12, 20),
+                new AjusteEstoque(alheia.getId(), 4, 5));
+
+        assertThatThrownBy(() -> service.ajustarEstoque(EMPRESA, produtoId, ajustes))
+                .isInstanceOf(VarianteNaoEncontradaException.class);
+        verify(variantes, never()).ajustarEstoque(any(), anyInt(), anyInt());
+    }
+
+    @Test
+    @DisplayName("T44 produto inexistente ou de outra empresa responde 404")
+    void deveResponderNaoEncontrado_quandoProdutoNaoEDaEmpresa() {
+        ProdutoRepository produtos = mock(ProdutoRepository.class);
+        UUID id = UUID.randomUUID();
+        when(produtos.detalheDaEmpresa(EMPRESA, id)).thenReturn(Optional.empty());
+        ConfiguracaoEmpresaService configuracao = mock(ConfiguracaoEmpresaService.class);
+        CadastroProdutoService service = new CadastroProdutoService(produtos, catalogo.categoriaRepository(),
+                ajustesQueGravam(), configuracao);
+        List<AjusteEstoque> ajustes = List.of(new AjusteEstoque(UUID.randomUUID(), 1, 2));
+
+        assertThatThrownBy(() -> service.ajustarEstoque(EMPRESA, id, ajustes))
+                .isInstanceOf(ProdutoNaoEncontradoException.class);
     }
 }
