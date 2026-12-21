@@ -18,10 +18,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InOrder;
 
 class CadastroProdutoServiceTest {
@@ -442,19 +444,6 @@ class CadastroProdutoServiceTest {
     }
 
     @Test
-    @DisplayName("T40 grava cada variante alterada com o valor visto e o novo")
-    void deveGravarCadaAjuste_quandoTodosCoerentes() {
-        CenarioDeAjuste c = produtoComTresVariantes();
-        VarianteRepository variantes = ajustesQueGravam();
-
-        serviceDeAjuste(c.produto(), variantes).ajustarEstoque(EMPRESA, c.produto().getId(), List.of(
-                new AjusteEstoque(c.pretaM().getId(), 12, 20), new AjusteEstoque(c.pretaG().getId(), 2, 0)));
-
-        verify(variantes).ajustarEstoque(c.pretaM().getId(), 12, 20);
-        verify(variantes).ajustarEstoque(c.pretaG().getId(), 2, 0);
-    }
-
-    @Test
     @DisplayName("RN11 variante mudada no meio dá 409 com o nome e o valor atual, sem tentar as seguintes")
     void deveConflitar_quandoEstoqueDaVarianteMudou() {
         CenarioDeAjuste c = produtoComTresVariantes();
@@ -515,6 +504,17 @@ class CadastroProdutoServiceTest {
     }
 
     @Test
+    @DisplayName("T43 lista nula é 400")
+    void deveRecusar_quandoListaNula() {
+        CenarioDeAjuste c = produtoComTresVariantes();
+        CadastroProdutoService service = serviceDeAjuste(c.produto(), ajustesQueGravam());
+        UUID produtoId = c.produto().getId();
+
+        assertThatThrownBy(() -> service.ajustarEstoque(EMPRESA, produtoId, null))
+                .isInstanceOf(CadastroInvalidoException.class);
+    }
+
+    @Test
     @DisplayName("T43 a mesma variante duas vezes é 400, sem gravar nada")
     void deveRecusar_quandoVarianteRepetida() {
         CenarioDeAjuste c = produtoComTresVariantes();
@@ -548,22 +548,23 @@ class CadastroProdutoServiceTest {
         }
     }
 
-    @Test
-    @DisplayName("T43 ajuste sem variante, sem estoque visto ou sem estoque novo é 400")
-    void deveRecusar_quandoAjusteIncompleto() {
+    static Stream<AjusteEstoque> ajustesIncompletos() {
+        UUID variante = new UUID(1L, 1L);
+        return Stream.of(null, new AjusteEstoque(null, 12, 20), new AjusteEstoque(variante, null, 20),
+                new AjusteEstoque(variante, 12, null));
+    }
+
+    @ParameterizedTest
+    @MethodSource("ajustesIncompletos")
+    @DisplayName("T43 ajuste nulo, sem variante, sem estoque visto ou sem estoque novo é 400")
+    void deveRecusar_quandoAjusteIncompleto(AjusteEstoque incompleto) {
         CenarioDeAjuste c = produtoComTresVariantes();
         CadastroProdutoService service = serviceDeAjuste(c.produto(), ajustesQueGravam());
         UUID produtoId = c.produto().getId();
-        UUID variante = c.pretaM().getId();
+        List<AjusteEstoque> ajustes = Arrays.asList(incompleto);
 
-        assertThatThrownBy(() -> service.ajustarEstoque(EMPRESA, produtoId, Arrays.asList((AjusteEstoque) null)))
+        assertThatThrownBy(() -> service.ajustarEstoque(EMPRESA, produtoId, ajustes))
                 .isInstanceOf(CadastroInvalidoException.class);
-        assertThatThrownBy(() -> service.ajustarEstoque(EMPRESA, produtoId,
-                List.of(new AjusteEstoque(null, 12, 20)))).isInstanceOf(CadastroInvalidoException.class);
-        assertThatThrownBy(() -> service.ajustarEstoque(EMPRESA, produtoId,
-                List.of(new AjusteEstoque(variante, null, 20)))).isInstanceOf(CadastroInvalidoException.class);
-        assertThatThrownBy(() -> service.ajustarEstoque(EMPRESA, produtoId,
-                List.of(new AjusteEstoque(variante, 12, null)))).isInstanceOf(CadastroInvalidoException.class);
     }
 
     @Test

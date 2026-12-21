@@ -63,6 +63,13 @@ class EstoqueApiIT {
                 """, UUID.class, produto, estoque, ativo);
     }
 
+    /** Id escolhido: o serviço grava em ordem de id, e o T41 precisa que a desatualizada venha depois da outra. */
+    private UUID varianteComId(UUID id, UUID produto, int estoque) {
+        jdbc.update("INSERT INTO variante (id, produto_id, preco, quantidade_estoque, ativo) VALUES (?, ?, 10.00, ?, true)",
+                id, produto, estoque);
+        return id;
+    }
+
     private int estoque(UUID variante) {
         return jdbc.queryForObject("SELECT quantidade_estoque FROM variante WHERE id = ?", Integer.class, variante);
     }
@@ -100,10 +107,10 @@ class EstoqueApiIT {
     @DisplayName("T41 variante mudada no meio: 409 com o nome e o valor atual, e a primeira também não é gravada")
     void deveDesfazerTudo_quandoUmaVarianteMudouNoMeio() throws Exception {
         UUID produto = produto(lojaDemo(), "Zz Estoque Conflito");
-        UUID primeira = variante(produto, 12, true);
-        UUID segunda = variante(produto, 9, true);
+        UUID primeira = varianteComId(UUID.fromString("00000000-0000-0000-0000-00000000a001"), produto, 12);
+        UUID segunda = varianteComId(UUID.fromString("00000000-0000-0000-0000-00000000a002"), produto, 9);
 
-        // o atendente viu 8 na segunda, mas outro cliente já a deixou em 9
+        // o atendente viu 8 na segunda, mas outro cliente já a deixou em 9; a primeira grava antes e precisa ser desfeita
         ajustar(produto, "[" + ajuste(primeira, 12, 20) + "," + ajuste(segunda, 8, 30) + "]")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.erro").value(containsString("Zz Estoque Conflito mudou enquanto você editava (agora 9)")));
