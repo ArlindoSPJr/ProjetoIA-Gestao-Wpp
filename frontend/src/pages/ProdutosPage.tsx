@@ -37,6 +37,13 @@ export function ProdutosPage() {
   const [categoria, setCategoria] = useState('todas')
   const [aba, setAba] = useState<Aba>('TODOS')
   const [pagina, setPagina] = useState(0)
+  // Outro filtro, outra lista: a página volta à 0 quando o filtro muda (a busca muda atrasada, junto com a requisição).
+  const chaveDoFiltro = JSON.stringify([busca.trim(), categoria, aba])
+  const [chaveAnterior, setChaveAnterior] = useState(chaveDoFiltro)
+  if (chaveAnterior !== chaveDoFiltro) {
+    setChaveAnterior(chaveDoFiltro)
+    setPagina(0)
+  }
   const [selecionadoId, setSelecionadoId] = useState<string | null>(null)
   const { lista: categorias } = useCategorias()
   const { lista, recarregar: recarregarLista } = useProdutos({ busca, categoria, situacao: situacaoDaAba(aba) }, pagina)
@@ -45,20 +52,6 @@ export function ProdutosPage() {
     setSelecionadoId(null)
     void recarregarLista()
   })
-
-  // outro filtro, outra lista: a página antiga pode não existir nela; o painel continua aberto
-  const mudarBusca = (texto: string) => {
-    setBuscaDigitada(texto)
-    setPagina(0)
-  }
-  const mudarCategoria = (nova: string) => {
-    setCategoria(nova)
-    setPagina(0)
-  }
-  const mudarAba = (nova: Aba) => {
-    setAba(nova)
-    setPagina(0)
-  }
 
   const produtos = lista.dados?.produtos ?? []
   const total = lista.dados?.totalProdutos ?? 0
@@ -75,8 +68,8 @@ export function ProdutosPage() {
         titulo="Produtos"
         acoes={
           <div className={styles.acoes}>
-            <SearchField placeholder="Buscar produto, SKU ou valor" valor={buscaDigitada} aoMudar={mudarBusca} />
-            <FiltroSelect rotulo="Categoria" valor={categoria} opcoes={opcoesDeCategoria} aoMudar={mudarCategoria} />
+            <SearchField placeholder="Buscar produto, SKU ou valor" valor={buscaDigitada} aoMudar={setBuscaDigitada} />
+            <FiltroSelect rotulo="Categoria" valor={categoria} opcoes={opcoesDeCategoria} aoMudar={setCategoria} />
             {/* o cadastro de produto entra no ticket de criar */}
             <Button tone="ghost" label="Novo produto" disabled />
           </div>
@@ -96,7 +89,7 @@ export function ProdutosPage() {
                 Estoque baixo: alguma variante ativa com poucas unidades (o limite fica em Configurações).
               </p>
             </div>
-            <Segmented rotulo="Filtro por situação" opcoes={ABAS} valor={aba} aoMudar={mudarAba} />
+            <Segmented rotulo="Filtro por situação" opcoes={ABAS} valor={aba} aoMudar={setAba} />
           </div>
           <div className={styles.tabela}>
             <table>

@@ -97,4 +97,11 @@ describe('PainelProduto', () => {
 
     expect(aoFechar).toHaveBeenCalledOnce()
   })
+
+  it('deveEscreverNoSingular_quandoOProdutoTemUmaVarianteSo', () => {
+    const base = produtoDetalhe()
+    const { painel } = renderizar(produtoDetalhe({ opcoes: [], variantes: [base.variantes[0]] }))
+
+    expect(within(painel).getByText('1 variante')).toBeInTheDocument()
+  })
 })

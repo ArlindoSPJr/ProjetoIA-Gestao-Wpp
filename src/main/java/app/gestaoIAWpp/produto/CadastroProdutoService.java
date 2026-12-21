@@ -69,7 +69,6 @@ public class CadastroProdutoService {
     static List<Variante> ativas(Produto produto) {
         return produto.getVariantes().stream()
                 .filter(Variante::isAtivo)
-                .sorted(ProdutoService.ORDEM_VARIANTES)
                 .toList();
     }
 

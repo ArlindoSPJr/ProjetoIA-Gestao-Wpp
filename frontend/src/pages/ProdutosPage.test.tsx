@@ -155,6 +155,8 @@ describe('ProdutosPage', () => {
     await waitFor(() => expect(chamadasDaLista(chamadas).some((p) => p.get('busca') === 'cb-pre')).toBe(true))
     const busca = chamadasDaLista(chamadas).filter((p) => p.has('busca'))
     expect(busca[busca.length - 1].get('pagina')).toBe('0')
+    // enquanto a busca não chega à API, a lista não é pedida de novo (nem na página 0 do texto antigo)
+    expect(chamadasDaLista(chamadas).map((p) => p.get('pagina'))).toEqual(['0', '1', '0'])
     // uma busca só para o texto completo: não uma por tecla
     expect(busca.map((p) => p.get('busca'))).toEqual(['cb-pre'])
   })

@@ -10,6 +10,8 @@ import styles from './PainelProduto.module.css'
 
 type Props = { selecionado: boolean; produto: Secao<ProdutoDetalhe>; aoFechar: () => void }
 
+const textoDeVariantes = (quantidade: number) => `${quantidade} ${quantidade === 1 ? 'variante' : 'variantes'}`
+
 function Detalhe({ produto }: { produto: ProdutoDetalhe }) {
   const opcoes = produto.opcoes.map((opcao) => opcao.nome)
   return (
@@ -19,7 +21,7 @@ function Detalhe({ produto }: { produto: ProdutoDetalhe }) {
           <IconeProduto />
           <div className={styles.quem}>
             <div className={styles.titulo}>{produto.nome}</div>
-            <div className={styles.subtitulo}>{[`${produto.variantes.length} variantes`, ...opcoes].join(' · ')}</div>
+            <div className={styles.subtitulo}>{[textoDeVariantes(produto.variantes.length), ...opcoes].join(' · ')}</div>
           </div>
         </header>
         <div>
