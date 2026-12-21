@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { carrinhoResposta, conversa, detalheDaConversa, pedidoResposta } from '../../test/fakes'
@@ -70,11 +70,22 @@ describe('PainelLateral', () => {
 
     expect(screen.getByText('Carrinho')).toBeInTheDocument()
     expect(screen.getByText('Camiseta Polo Azul M')).toBeInTheDocument()
-    expect(screen.getByText(/2×/)).toBeInTheDocument()
+    expect(screen.getByText(/2 × R\$\s59,90/)).toBeInTheDocument()
     expect(screen.getByText(/119,80/)).toBeInTheDocument()
     expect(screen.getByText(/159,70/)).toBeInTheDocument()
     expect(screen.queryByText(/Pedido #/)).not.toBeInTheDocument()
     expect(screen.queryByText('Carrinho vazio')).not.toBeInTheDocument()
+  })
+
+  it('deveSelarSoOItemForaDeVenda_quandoCarrinhoTemItemIndisponivel', () => {
+    const [polo, bone] = carrinhoResposta().itens
+    render(painel({ complemento: carrinho(carrinhoResposta({ itens: [{ ...polo, disponivel: false }, bone] })) }))
+
+    const [linhaPolo, linhaBone] = within(screen.getByRole('list', { name: 'Itens do carrinho' })).getAllByRole(
+      'listitem',
+    )
+    expect(within(linhaPolo).getByText('Indisponível · avise o cliente')).toBeInTheDocument()
+    expect(within(linhaBone).queryByText(/Indisponível/)).not.toBeInTheDocument()
   })
 
   it('deveMostrarCarrinhoVazio_quandoCarrinhoSemItens', () => {

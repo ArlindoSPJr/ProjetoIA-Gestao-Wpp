@@ -21,6 +21,10 @@
   color: var(--color-ink-faint);
 }
 
+.selo {
+  margin-top: var(--spacing-1);
+}
+
 .subtotal {
   font-family: var(--font-mono);
   white-space: nowrap;

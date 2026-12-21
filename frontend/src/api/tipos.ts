@@ -47,6 +47,8 @@ export type ItemCarrinho = {
   precoUnitario: number
   quantidade: number
   subtotal: number
+  // Falso quando a variante saiu de venda: o item fica listado, fora do total (até o pedido ser validado).
+  disponivel: boolean
 }
 
 export type ItemPedido = ItemCarrinho
