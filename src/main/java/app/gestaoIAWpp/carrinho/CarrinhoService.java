@@ -199,10 +199,11 @@ public class CarrinhoService {
                     if (v == null) {
                         throw new IllegalStateException("Variante " + i.getVarianteId() + " do carrinho não existe.");
                     }
-                    return new ItemCarrinhoResumo(i.getVarianteId(), v.nome(), v.preco(), i.getQuantidade());
+                    return new ItemCarrinhoResumo(i.getVarianteId(), v.nome(), v.preco(), i.getQuantidade(), v.vendavel());
                 })
                 .toList();
         BigDecimal total = itens.stream()
+                .filter(ItemCarrinhoResumo::disponivel)
                 .map(ItemCarrinhoResumo::subtotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add)
                 .setScale(2);

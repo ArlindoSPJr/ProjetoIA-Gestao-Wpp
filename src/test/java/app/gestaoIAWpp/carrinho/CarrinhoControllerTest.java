@@ -37,8 +37,8 @@ class CarrinhoControllerTest {
         UUID polo = UUID.randomUUID();
         when(empresaAtual.id()).thenReturn(empresa);
         when(carrinhos.ver(empresa, cliente)).thenReturn(new CarrinhoResumo(List.of(
-                new ItemCarrinhoResumo(camisa, "Camisa Básica Preta M", new BigDecimal("49.90"), 2),
-                new ItemCarrinhoResumo(polo, "Camisa Polo Branca G", new BigDecimal("79.90"), 1)),
+                new ItemCarrinhoResumo(camisa, "Camisa Básica Preta M", new BigDecimal("49.90"), 2, true),
+                new ItemCarrinhoResumo(polo, "Camisa Polo Branca G", new BigDecimal("79.90"), 1, true)),
                 new BigDecimal("179.70")));
 
         mvc.perform(get("/api/carrinhos").param("clienteId", cliente.toString()))

@@ -19,6 +19,7 @@ import app.gestaoIAWpp.carrinho.CarrinhoService;
 import app.gestaoIAWpp.carrinho.ItemCarrinhoResumo;
 import app.gestaoIAWpp.cliente.ClienteResumo;
 import app.gestaoIAWpp.cliente.ClienteService;
+import app.gestaoIAWpp.comum.ErroDeNegocio;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -94,7 +95,7 @@ class PedidoServiceTest {
         when(carrinho.idDoAberto(EMPRESA, CLIENTE)).thenReturn(Optional.of(CARRINHO));
         when(carrinho.ver(EMPRESA, CLIENTE)).thenReturn(new CarrinhoResumo(
                 List.of(new ItemCarrinhoResumo(UUID.randomUUID(), "Camisa Básica (Preta / M)",
-                        new BigDecimal("49.90"), 1)),
+                        new BigDecimal("49.90"), 1, true)),
                 new BigDecimal("49.90")));
     }
 
@@ -354,6 +355,54 @@ class PedidoServiceTest {
         verifyNoInteractions(carrinho);
     }
 
+    private static ItemCarrinhoResumo itemDe(String nome, boolean disponivel) {
+        return new ItemCarrinhoResumo(UUID.randomUUID(), nome, new BigDecimal("50.00"), 1, disponivel);
+    }
+
+    @Test
+    @DisplayName("T59 finalizar com item fora de venda é recusado com os nomes, antes das pendências, e não grava nada")
+    void deveRecusarComOsNomes_quandoCarrinhoTemItemIndisponivel() {
+        when(carrinho.idDoAberto(EMPRESA, CLIENTE)).thenReturn(Optional.of(CARRINHO));
+        when(carrinho.ver(EMPRESA, CLIENTE)).thenReturn(new CarrinhoResumo(
+                List.of(itemDe("Camisa Polo (Azul / M)", false), itemDe("Boné Ajustável", true)),
+                new BigDecimal("50.00")));
+
+        assertThatThrownBy(() -> service.finalizar(EMPRESA, CLIENTE, new NovoPedido(null, null, null)))
+                .isInstanceOf(ItensIndisponiveisException.class)
+                .isInstanceOf(ErroDeNegocio.class)
+                .hasMessage("Camisa Polo (Azul / M) não está mais disponível. Remova do carrinho antes de finalizar.");
+
+        nadaSalvoNemPublicado();
+        verify(carrinho, never()).converter(any(), any());
+    }
+
+    @Test
+    @DisplayName("T59 com mais de um item fora de venda a mensagem lista todos no plural")
+    void deveListarTodosNoPlural_quandoHaVariosItensIndisponiveis() {
+        when(carrinho.idDoAberto(EMPRESA, CLIENTE)).thenReturn(Optional.of(CARRINHO));
+        when(carrinho.ver(EMPRESA, CLIENTE)).thenReturn(new CarrinhoResumo(
+                List.of(itemDe("Camisa Polo (Azul / M)", false), itemDe("Boné Ajustável", false)), BigDecimal.ZERO));
+
+        assertThatThrownBy(() -> finalizar(null)).hasMessage(
+                "Camisa Polo (Azul / M), Boné Ajustável não estão mais disponíveis. Remova do carrinho antes de finalizar.");
+    }
+
+    @Test
+    @DisplayName("T60 validar com item fora de venda dá 409 com o nome, antes da checagem do frete, sem UPDATE")
+    void deveRecusarValidarAntesDoFrete_quandoPedidoTemItemIndisponivel() {
+        when(pedidos.findByIdAndEmpresaId(PEDIDO, EMPRESA))
+                .thenReturn(Optional.of(pedidoComStatus(StatusPedido.AGUARDANDO_VALIDACAO, null, null)));
+        when(carrinho.resumos(eq(EMPRESA), anyCollection())).thenReturn(Map.of(CARRINHO, new CarrinhoResumo(
+                List.of(itemDe("Camisa Polo (Azul / M)", false)), BigDecimal.ZERO)));
+
+        // frete nulo seria 400 numa entrega: o item indisponível é checado antes.
+        assertThatThrownBy(() -> service.validar(EMPRESA, PEDIDO, null))
+                .isInstanceOf(ItensIndisponiveisException.class)
+                .hasMessage("Há itens que não estão mais à venda: Camisa Polo (Azul / M).");
+
+        verify(pedidos, never()).validar(any(), any(), any(), any());
+    }
+
     private static Pedido pedidoNumerado(int numero, UUID entregaId, UUID pagamentoId) {
         Pedido pedido = new Pedido(EMPRESA, CLIENTE, CARRINHO, entregaId, pagamentoId, numero);
         ReflectionTestUtils.setField(pedido, "id", UUID.randomUUID());
@@ -415,7 +464,7 @@ class PedidoServiceTest {
 
     private static CarrinhoResumo carrinhoDe(String preco, int quantidade) {
         ItemCarrinhoResumo item = new ItemCarrinhoResumo(UUID.randomUUID(), "Camisa Básica (Preta / M)",
-                new BigDecimal(preco), quantidade);
+                new BigDecimal(preco), quantidade, true);
         return new CarrinhoResumo(List.of(item), item.subtotal());
     }
 
@@ -552,7 +601,7 @@ class PedidoServiceTest {
         assertThat(detalhe).isEqualTo(new PedidoDetalhe(PEDIDO, 7, StatusPedido.AGUARDANDO_VALIDACAO, "Entrega própria",
                 "Pix", true, enderecoNormalizado(), "ana_s", CRIADO_EM,
                 List.of(new ItemPedido(item.varianteId(), item.nome(), new BigDecimal("50.00"), 2,
-                        new BigDecimal("100.00"))),
+                        new BigDecimal("100.00"), true)),
                 2, new BigDecimal("100.00"), new BigDecimal("15.00"), new BigDecimal("115.00")));
     }
 
@@ -572,6 +621,38 @@ class PedidoServiceTest {
         verifyNoInteractions(enderecos);
     }
 
+    private static CarrinhoResumo carrinhoComUmForaDeVenda() {
+        return new CarrinhoResumo(
+                List.of(itemDe("Camisa Polo (Azul / M)", false), itemDe("Boné Ajustável", true)),
+                new BigDecimal("50.00"));
+    }
+
+    @Test
+    @DisplayName("T61 detalhe validado marca o item fora de venda e não muda subtotal nem total gravado")
+    void deveSoMarcarOItem_quandoPedidoJaValidadoTemItemIndisponivel() {
+        Pedido pedido = pedidoComStatus(StatusPedido.AGUARDANDO_PAGAMENTO, new BigDecimal("15.00"),
+                new BigDecimal("115.00"));
+        pedidoComFormasEResumos(pedido, false, carrinhoComUmForaDeVenda());
+
+        PedidoDetalhe detalhe = service.detalhe(EMPRESA, PEDIDO).orElseThrow();
+
+        assertThat(detalhe.itens()).extracting(ItemPedido::disponivel).containsExactly(false, true);
+        assertThat(detalhe.subtotalItens()).isEqualTo(new BigDecimal("100.00"));
+        assertThat(detalhe.total()).isEqualTo(new BigDecimal("115.00"));
+    }
+
+    @Test
+    @DisplayName("T61 detalhe ainda não validado tira o item fora de venda do subtotal e do total")
+    void deveTirarDoTotal_quandoPedidoAguardandoValidacaoTemItemIndisponivel() {
+        Pedido pedido = pedidoDaLista(PEDIDO, 7, CLIENTE, CARRINHO, null);
+        pedidoComFormasEResumos(pedido, false, carrinhoComUmForaDeVenda());
+
+        PedidoDetalhe detalhe = service.detalhe(EMPRESA, PEDIDO).orElseThrow();
+
+        assertThat(detalhe.subtotalItens()).isEqualTo(new BigDecimal("50.00"));
+        assertThat(detalhe.total()).isEqualTo(new BigDecimal("50.00"));
+    }
+
     private static Pedido pedidoComStatus(StatusPedido status, BigDecimal frete, BigDecimal valorTotal) {
         Pedido pedido = pedidoDaLista(PEDIDO, 7, CLIENTE, CARRINHO, valorTotal);
         ReflectionTestUtils.setField(pedido, "status", status);
@@ -583,6 +664,7 @@ class PedidoServiceTest {
         when(pedidos.findByIdAndEmpresaId(PEDIDO, EMPRESA))
                 .thenReturn(Optional.of(pedidoComStatus(StatusPedido.AGUARDANDO_VALIDACAO, null, null)));
         when(entregas.findByIdAndEmpresaId(ENTREGA_ID, EMPRESA)).thenReturn(Optional.of(formaDeEntrega(exigeEndereco)));
+        when(carrinho.resumos(eq(EMPRESA), anyCollection())).thenReturn(Map.of(CARRINHO, carrinhoDe("50.00", 2)));
     }
 
     /** Depois do UPDATE o serviço lê o pedido de novo: o segundo retorno é o pedido já gravado. */
@@ -721,7 +803,6 @@ class PedidoServiceTest {
     @DisplayName("T12 corrida: o UPDATE condicional sem linha vira StatusPedidoNaoPermiteException e nada é relido")
     void deveLancarStatusNaoPermite_quandoUpdateCondicionalNaoAfetaLinha() {
         pedidoParaValidar(true);
-        when(carrinho.resumos(eq(EMPRESA), anyCollection())).thenReturn(Map.of(CARRINHO, carrinhoDe("50.00", 2)));
         when(pedidos.validar(EMPRESA, PEDIDO, new BigDecimal("15.00"), new BigDecimal("115.00")))
                 .thenReturn(0);
 

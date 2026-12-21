@@ -2,6 +2,7 @@ package app.gestaoIAWpp.carrinho;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doReturn;
@@ -33,6 +34,7 @@ class CarrinhoServiceTest {
     private static final UUID EMPRESA = UUID.randomUUID();
     private static final UUID CLIENTE = UUID.randomUUID();
 
+    private CatalogoTeste catalogo;
     private ProdutoService produtos;
     private CarrinhoRepository carrinhos;
     private CarrinhoService carrinho;
@@ -41,7 +43,7 @@ class CarrinhoServiceTest {
 
     @BeforeEach
     void setUp() {
-        var catalogo = CatalogoTeste.lojaDemo(EMPRESA);
+        catalogo = CatalogoTeste.lojaDemo(EMPRESA);
         produtos = spy(catalogo.produtoService());
         carrinhos = CarrinhoTeste.repositorio();
         carrinho = new CarrinhoService(produtos, carrinhos);
@@ -116,9 +118,27 @@ class CarrinhoServiceTest {
         CarrinhoResumo r = carrinho.adicionar(EMPRESA, CLIENTE, pretaM, 1);
 
         assertThat(r.itens()).containsExactly(
-                new ItemCarrinhoResumo(pretaM, "Camisa Básica (Preta / M)", new BigDecimal("49.90"), 1));
+                new ItemCarrinhoResumo(pretaM, "Camisa Básica (Preta / M)", new BigDecimal("49.90"), 1, true));
         assertThat(r.total()).isEqualTo(new BigDecimal("49.90"));
         verify(produtos).baixarEstoque(pretaM, 1);
+    }
+
+    @Test
+    @DisplayName("T58 item de variante desativada ou de produto desativado fica no carrinho, marcado e fora do total")
+    void deveMarcarItemETirarDoTotal_quandoVarianteOuProdutoSaiDeVenda() {
+        carrinho.adicionar(EMPRESA, CLIENTE, pretaM, 1);
+        carrinho.adicionar(EMPRESA, CLIENTE, brancaM, 2);
+        carrinho.adicionar(EMPRESA, CLIENTE, catalogo.idDaVariante("Boné Ajustável"), 1);
+        catalogo.desativarVariante("Camisa Básica (Preta / M)");
+        catalogo.desativarProdutoDaVariante("Boné Ajustável");
+
+        CarrinhoResumo r = carrinho.ver(EMPRESA, CLIENTE);
+
+        assertThat(r.itens()).extracting(ItemCarrinhoResumo::nome, ItemCarrinhoResumo::disponivel).containsExactly(
+                tuple("Camisa Básica (Preta / M)", false),
+                tuple("Camisa Básica (Branca / M)", true),
+                tuple("Boné Ajustável", false));
+        assertThat(r.total()).isEqualTo(new BigDecimal("99.80"));
     }
 
     @Test

@@ -74,8 +74,9 @@ class PedidoController {
         return erro(404, e.getMessage());
     }
 
-    @ExceptionHandler(StatusPedidoNaoPermiteException.class)
-    ResponseEntity<Map<String, String>> statusNaoPermite(StatusPedidoNaoPermiteException e) {
+    /** O status (RN04, RN08) ou um item fora de venda (RN17) não permitem a ação. */
+    @ExceptionHandler({StatusPedidoNaoPermiteException.class, ItensIndisponiveisException.class})
+    ResponseEntity<Map<String, String>> acaoNaoPermitida(RuntimeException e) {
         return erro(409, e.getMessage());
     }
 
