@@ -3,6 +3,7 @@ package app.gestaoIAWpp.produto;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -15,6 +16,7 @@ import java.util.UUID;
 class ValorOpcao {
 
     @Id
+    @GeneratedValue
     private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -30,8 +32,7 @@ class ValorOpcao {
     protected ValorOpcao() {
     }
 
-    ValorOpcao(UUID id, Opcao opcao, String valor, int posicao) {
-        this.id = id;
+    ValorOpcao(Opcao opcao, String valor, int posicao) {
         this.opcao = opcao;
         this.valor = valor;
         this.posicao = posicao;

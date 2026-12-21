@@ -1,7 +1,6 @@
 package app.gestaoIAWpp.produto;
 
 import app.gestaoIAWpp.empresa.ConfiguracaoEmpresaService;
-import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -38,15 +37,13 @@ public class CadastroProdutoService {
     private final CategoriaRepository categorias;
     private final VarianteRepository variantes;
     private final ConfiguracaoEmpresaService configuracao;
-    private final EntityManager em;
 
     CadastroProdutoService(ProdutoRepository produtos, CategoriaRepository categorias, VarianteRepository variantes,
-            ConfiguracaoEmpresaService configuracao, EntityManager em) {
+            ConfiguracaoEmpresaService configuracao) {
         this.produtos = produtos;
         this.categorias = categorias;
         this.variantes = variantes;
         this.configuracao = configuracao;
-        this.em = em;
     }
 
     /**
@@ -106,38 +103,35 @@ public class CadastroProdutoService {
         return variante.valores().isEmpty() ? form.nome() : String.join(" · ", variante.valores());
     }
 
-    /** Persiste o grafo na ordem das chaves estrangeiras: produto, cada opção com seus valores e, por fim, as variantes. */
+    /**
+     * Monta o grafo (produto, opções com os valores, variantes) e o grava de uma vez: o {@code save} do produto persiste
+     * as coleções em cascata, e os ids são gerados pelo JPA.
+     */
     private Produto gravar(UUID empresaId, ProdutoForm form) {
-        Produto produto = new Produto(UUID.randomUUID(), empresaId, form.nome(), form.descricao(), form.categoriaId(),
-                form.ativo());
-        em.persist(produto);
+        Produto produto = new Produto(empresaId, form.nome(), form.descricao(), form.categoriaId(), form.ativo());
         List<Map<String, ValorOpcao>> valoresPorOpcao = new ArrayList<>();
         for (int i = 0; i < form.opcoes().size(); i++) {
-            valoresPorOpcao.add(gravarOpcao(produto, form.opcoes().get(i), i));
+            valoresPorOpcao.add(montarOpcao(produto, form.opcoes().get(i), i));
         }
         for (VarianteForm formulario : form.variantes()) {
             Set<ValorOpcao> valores = new LinkedHashSet<>();
             for (int i = 0; i < valoresPorOpcao.size(); i++) {
                 valores.add(valoresPorOpcao.get(i).get(formulario.valores().get(i)));
             }
-            Variante variante = new Variante(UUID.randomUUID(), produto, formulario.sku(), formulario.preco(),
-                    formulario.estoque(), formulario.ativo(), valores);
-            produto.adicionarVariante(variante);
-            em.persist(variante);
+            produto.adicionarVariante(new Variante(produto, formulario.sku(), formulario.preco(), formulario.estoque(),
+                    formulario.ativo(), valores));
         }
-        return produto;
+        return produtos.save(produto);
     }
 
-    /** Grava a opção e os valores dela; devolve cada valor pelo seu texto. */
-    private Map<String, ValorOpcao> gravarOpcao(Produto produto, OpcaoForm formulario, int posicao) {
-        Opcao opcao = new Opcao(UUID.randomUUID(), produto, formulario.nome(), posicao);
+    /** Liga a opção e os valores dela ao produto; devolve cada valor pelo seu texto. */
+    private static Map<String, ValorOpcao> montarOpcao(Produto produto, OpcaoForm formulario, int posicao) {
+        Opcao opcao = new Opcao(produto, formulario.nome(), posicao);
         produto.adicionarOpcao(opcao);
-        em.persist(opcao);
         Map<String, ValorOpcao> valores = new HashMap<>();
         for (int i = 0; i < formulario.valores().size(); i++) {
-            ValorOpcao valor = new ValorOpcao(UUID.randomUUID(), opcao, formulario.valores().get(i), i);
+            ValorOpcao valor = new ValorOpcao(opcao, formulario.valores().get(i), i);
             opcao.adicionarValor(valor);
-            em.persist(valor);
             valores.put(valor.getValor(), valor);
         }
         return valores;

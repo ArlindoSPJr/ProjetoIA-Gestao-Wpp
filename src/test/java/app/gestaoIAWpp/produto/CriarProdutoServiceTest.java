@@ -11,7 +11,6 @@ import static org.mockito.Mockito.when;
 
 import app.gestaoIAWpp.empresa.ConfiguracaoEmpresa;
 import app.gestaoIAWpp.empresa.ConfiguracaoEmpresaService;
-import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -32,14 +31,29 @@ class CriarProdutoServiceTest {
     private static final UUID EMPRESA = UUID.randomUUID();
 
     private final CatalogoTeste catalogo = new CatalogoTeste(EMPRESA);
-    private final EntityManager em = mock(EntityManager.class);
+    private final ProdutoRepository produtos = repositorioQueGeraIds();
     private final VarianteRepository variantes = mock(VarianteRepository.class);
+
+    /** Faz o {@code save} como o JPA: dá id ao produto e a tudo que ele grava em cascata, e devolve o mesmo objeto. */
+    private static ProdutoRepository repositorioQueGeraIds() {
+        ProdutoRepository repo = mock(ProdutoRepository.class);
+        when(repo.save(any(Produto.class))).thenAnswer(chamada -> {
+            Produto produto = chamada.getArgument(0);
+            CatalogoTeste.comId(produto, UUID.randomUUID());
+            produto.getOpcoes().forEach(opcao -> {
+                CatalogoTeste.comId(opcao, UUID.randomUUID());
+                opcao.getValores().forEach(valor -> CatalogoTeste.comId(valor, UUID.randomUUID()));
+            });
+            produto.getVariantes().forEach(variante -> CatalogoTeste.comId(variante, UUID.randomUUID()));
+            return produto;
+        });
+        return repo;
+    }
 
     private CadastroProdutoService service() {
         ConfiguracaoEmpresaService configuracao = mock(ConfiguracaoEmpresaService.class);
         when(configuracao.ver(EMPRESA)).thenReturn(new ConfiguracaoEmpresa(3));
-        return new CadastroProdutoService(mock(ProdutoRepository.class), catalogo.categoriaRepository(), variantes,
-                configuracao, em);
+        return new CadastroProdutoService(produtos, catalogo.categoriaRepository(), variantes, configuracao);
     }
 
     private static OpcaoForm opcao(String nome, String... valores) {
@@ -77,9 +91,9 @@ class CriarProdutoServiceTest {
         assertThat(gravados()).hasSize(antes);
     }
 
-    private List<Object> gravados() {
-        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
-        verify(em, atLeast(0)).persist(captor.capture());
+    private List<Produto> gravados() {
+        ArgumentCaptor<Produto> captor = ArgumentCaptor.forClass(Produto.class);
+        verify(produtos, atLeast(0)).save(captor.capture());
         return captor.getAllValues();
     }
 
@@ -98,23 +112,26 @@ class CriarProdutoServiceTest {
             assertThat(v.nome()).isEqualTo("Regata Dry Fit");
             assertThat(v.estoque()).isEqualTo(20);
         });
-        assertThat(gravados()).hasSize(2);
-        assertThat(gravados().get(0)).isInstanceOfSatisfying(Produto.class, p -> {
+        assertThat(gravados()).singleElement().satisfies(p -> {
             assertThat(p.getId()).isEqualTo(detalhe.id());
             assertThat(p.getEmpresaId()).isEqualTo(EMPRESA);
+            assertThat(p.getOpcoes()).isEmpty();
+            assertThat(p.getVariantes()).singleElement().satisfies(v -> assertThat(v.getQuantidadeEstoque()).isEqualTo(20));
         });
-        assertThat(gravados().get(1)).isInstanceOf(Variante.class);
     }
 
     @Test
-    @DisplayName("T12 grava produto, opções, valores e variantes, nessa ordem, com os valores ligados às variantes")
-    void deveGravarOGrafoNaOrdem_quandoProdutoComOpcoes() {
+    @DisplayName("T12 grava produto, opções, valores e variantes de uma vez, com os valores ligados às variantes")
+    void deveGravarOGrafoDeUmaVez_quandoProdutoComOpcoes() {
         ProdutoDetalhe detalhe = criar(form("Camisa", List.of(opcao("Cor", "Preta", "Branca"), opcao("Tamanho", "M")),
                 variante("59.90", 5, "Preta", "M"), variante("59.90", 7, "Branca", "M")));
 
-        assertThat(gravados()).extracting(o -> o.getClass().getSimpleName())
-                .containsExactly("Produto", "Opcao", "ValorOpcao", "ValorOpcao", "Opcao", "ValorOpcao", "Variante",
-                        "Variante");
+        assertThat(gravados()).singleElement().satisfies(p -> {
+            assertThat(p.getOpcoes()).extracting(Opcao::getNome).containsExactlyInAnyOrder("Cor", "Tamanho");
+            assertThat(p.getOpcoes()).flatExtracting(Opcao::getValores).extracting(ValorOpcao::getValor)
+                    .containsExactlyInAnyOrder("Preta", "Branca", "M");
+            assertThat(p.getVariantes()).allSatisfy(v -> assertThat(v.getValores()).hasSize(2));
+        });
         assertThat(detalhe.opcoes()).extracting(OpcaoDetalhe::nome).containsExactly("Cor", "Tamanho");
         assertThat(detalhe.variantes()).extracting(VarianteDetalhe::nome).containsExactlyInAnyOrder("Preta · M",
                 "Branca · M");
@@ -440,15 +457,15 @@ class CriarProdutoServiceTest {
     void deveRecusarComConflito_quandoSkuJaUsadoNaEmpresa() {
         Produto outro = catalogo.produto("Camisa Básica", null, null);
         ValorOpcao[] cor = catalogo.opcao(outro, "Cor", 0, "Preta");
-        Variante existente = new Variante(UUID.randomUUID(), outro, "CB-01", new BigDecimal("1"), 1, true,
-                new LinkedHashSet<>(List.of(cor[0])));
+        Variante existente = CatalogoTeste.comId(new Variante(outro, "CB-01", new BigDecimal("1"), 1, true,
+                new LinkedHashSet<>(List.of(cor[0]))), UUID.randomUUID());
         outro.adicionarVariante(existente);
         when(variantes.comSkuDaEmpresa(EMPRESA)).thenReturn(List.of(existente));
 
         assertThatThrownBy(() -> criar(simplesCom(comSku(" cb-01 ", "1", 1))))
                 .isInstanceOf(ConflitoNoCadastroException.class)
                 .hasMessage("O SKU cb-01 já é usado por Preta.");
-        verify(em, never()).persist(any());
+        verify(produtos, never()).save(any());
     }
 
     @Test
@@ -459,7 +476,7 @@ class CriarProdutoServiceTest {
 
         assertThatThrownBy(() -> criar(form)).isInstanceOf(ConflitoNoCadastroException.class)
                 .hasMessage("O SKU cb-01 já é usado por Preta.");
-        verify(em, never()).persist(any());
+        verify(produtos, never()).save(any());
     }
 
     @Test

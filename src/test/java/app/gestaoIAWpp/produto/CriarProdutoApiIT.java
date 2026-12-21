@@ -8,9 +8,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import app.gestaoIAWpp.TestcontainersConfiguration;
+import jakarta.persistence.EntityManagerFactory;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -25,7 +28,7 @@ import org.springframework.test.web.servlet.ResultActions;
  * Contrato HTTP de {@code POST /api/produtos} (CA05, CA18; RN03 a RN06, RN19): aplicação inteira, SQL real e
  * PostgreSQL via Testcontainers. Não é {@code @Transactional}, para provar o que foi (ou não foi) gravado de verdade.
  */
-@SpringBootTest
+@SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class CriarProdutoApiIT {
@@ -38,6 +41,9 @@ class CriarProdutoApiIT {
 
     @Autowired
     ProdutoService produtoDoBot;
+
+    @Autowired
+    EntityManagerFactory entityManagerFactory;
 
     private UUID outraEmpresa;
 
@@ -185,5 +191,33 @@ class CriarProdutoApiIT {
                 """).andExpect(status().isBadRequest()).andExpect(jsonPath("$.erro").isString());
 
         assertThat(produtosChamados("Zz Criar Fracionado")).isZero();
+    }
+
+    @Test
+    @DisplayName("T12 o grafo é gravado por INSERT, sem ler nenhuma entidade antes (sem merge)")
+    void deveInserirOGrafoSemLerEntidades_quandoProdutoComOpcoes() throws Exception {
+        Statistics estatisticas = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        estatisticas.clear();
+        String corpo = """
+                {"nome":"Zz Criar Camisa","opcoes":[{"nome":"Cor","valores":["Preta","Branca"]},{"nome":"Tamanho","valores":["M"]}],
+                 "variantes":[{"preco":59.90,"estoque":5,"valores":["Preta","M"]},{"preco":59.90,"estoque":7,"valores":["Branca","M"]}]}
+                """;
+
+        criar(corpo).andExpect(status().isCreated());
+
+        assertThat(inseridas(estatisticas, Produto.class)).isEqualTo(1);
+        assertThat(inseridas(estatisticas, Opcao.class)).isEqualTo(2);
+        assertThat(inseridas(estatisticas, ValorOpcao.class)).isEqualTo(3);
+        assertThat(inseridas(estatisticas, Variante.class)).isEqualTo(2);
+        assertThat(carregadas(estatisticas, Produto.class) + carregadas(estatisticas, Opcao.class)
+                + carregadas(estatisticas, ValorOpcao.class) + carregadas(estatisticas, Variante.class)).isZero();
+    }
+
+    private static long inseridas(Statistics estatisticas, Class<?> entidade) {
+        return estatisticas.getEntityStatistics(entidade.getName()).getInsertCount();
+    }
+
+    private static long carregadas(Statistics estatisticas, Class<?> entidade) {
+        return estatisticas.getEntityStatistics(entidade.getName()).getLoadCount();
     }
 }
