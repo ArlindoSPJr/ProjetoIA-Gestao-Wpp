@@ -12,6 +12,7 @@ type Extras = { erro?: boolean; selecionado?: boolean; acao?: Partial<AcaoEstoqu
 
 function renderizar(produto: ProdutoDetalhe | null, extras: Extras = {}) {
   const aoFechar = vi.fn()
+  const aoEditar = vi.fn()
   const acao: AcaoEstoque = {
     executar: vi.fn(async () => true),
     emAndamento: false,
@@ -25,15 +26,24 @@ function renderizar(produto: ProdutoDetalhe | null, extras: Extras = {}) {
       produto={{ dados: produto, erro: extras.erro ?? false }}
       acao={acao}
       aoFechar={aoFechar}
+      aoEditar={aoEditar}
     />,
   )
-  return { painel: screen.getByRole('complementary', { name: NOME }), aoFechar, acao }
+  return { painel: screen.getByRole('complementary', { name: NOME }), aoFechar, aoEditar, acao }
 }
 
 const campo = (painel: HTMLElement, variante: string) =>
   within(painel).getByRole('textbox', { name: `Estoque de ${variante}` })
 
 describe('PainelProduto', () => {
+  it('T69 deveChamarAoEditar_quandoClicaEmEditarProduto', async () => {
+    const { painel, aoEditar } = renderizar(produtoDetalhe())
+
+    await userEvent.click(within(painel).getByRole('button', { name: 'Editar produto' }))
+
+    expect(aoEditar).toHaveBeenCalledTimes(1)
+  })
+
   it('deveMostrarOConvite_quandoNadaSelecionado', () => {
     const { painel } = renderizar(null, { selecionado: false })
 

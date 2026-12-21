@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -75,9 +76,85 @@ public class CadastroProdutoService {
     public ProdutoDetalhe criar(UUID empresaId, ProdutoForm formulario) {
         ProdutoForm form = ValidacaoProduto.validar(formulario);
         String categoria = nomeDaCategoria(empresaId, form.categoriaId());
-        conferirSkus(empresaId, form);
+        conferirSkus(empresaId, form, null);
         Produto produto = gravar(empresaId, form);
         return detalhe(produto, categoria, configuracao.ver(empresaId).limiteEstoqueBaixo());
+    }
+
+    /**
+     * RN07 a RN10: grava o estado desejado do produto. Ordem das checagens: produto 404, formulário 400, versão 409
+     * (que também soma 1 e tranca o produto), categoria 400.
+     */
+    @Transactional
+    public ProdutoDetalhe editar(UUID empresaId, UUID id, ProdutoEdicao edicao) {
+        if (!produtos.existsByIdAndEmpresaId(id, empresaId)) {
+            throw new ProdutoNaoEncontradoException();
+        }
+        ProdutoForm form = ValidacaoProduto.validar(edicao.paraFormulario());
+        if (edicao.versao() == null) {
+            throw new CadastroInvalidoException("Informe a versão do produto.");
+        }
+        if (produtos.incrementarVersao(empresaId, id, edicao.versao()) == 0) {
+            throw new ConflitoNoCadastroException(
+                    "Este produto foi alterado por outra pessoa. Recarregue para ver a versão atual.");
+        }
+        Produto produto = carregar(empresaId, id);
+        String categoria = nomeDaCategoria(empresaId, form.categoriaId());
+        PlanoDeEdicao plano = PlanoDeEdicao.de(produto, edicao, form);
+        conferirSkus(empresaId, form, id);
+        conferirVendidas(plano.variantesExcluidas());
+        if (excluir(plano)) {
+            produto = carregar(empresaId, id);
+        }
+        if (plano.liberarNomes(produto)) {
+            produtos.flush();
+        }
+        plano.aplicarEm(produto);
+        produtos.flush();
+        for (AjusteEstoque ajuste : plano.ajustes()) {
+            gravar(variantePorId(produto, ajuste.varianteId()), ajuste);
+        }
+        // os UPDATEs de estoque limparam o contexto; sem eles, o que foi gravado acima já é o que o banco tem
+        return detalhe(carregar(empresaId, id), categoria, configuracao.ver(empresaId).limiteEstoqueBaixo());
+    }
+
+    private static Variante variantePorId(Produto produto, UUID id) {
+        return produto.getVariantes().stream().filter(v -> id.equals(v.getId())).findFirst().orElseThrow();
+    }
+
+    private Produto carregar(UUID empresaId, UUID id) {
+        return produtos.detalheDaEmpresa(empresaId, id).orElseThrow(ProdutoNaoEncontradoException::new);
+    }
+
+    /** RN08, D09: variante que já esteve em algum carrinho não é excluída; o 409 diz qual (a primeira na ordem). */
+    private void conferirVendidas(List<Variante> excluidas) {
+        if (excluidas.isEmpty()) {
+            return;
+        }
+        List<UUID> ids = excluidas.stream().map(Variante::getId).toList();
+        variantes.travar(ids);
+        Set<UUID> vendidas = new HashSet<>(variantes.idsJaEmCarrinho(ids));
+        for (Variante variante : excluidas) {
+            if (vendidas.contains(variante.getId())) {
+                throw new ConflitoNoCadastroException(
+                        nomeDaVariante(variante) + " já foi vendida; desative-a em vez de excluir.");
+            }
+        }
+    }
+
+    /** Apaga o que saiu (variantes, depois valores, depois opções); devolve se apagou algo (o contexto foi limpo). */
+    private boolean excluir(PlanoDeEdicao plano) {
+        if (!plano.variantesExcluidas().isEmpty()) {
+            variantes.excluir(plano.variantesExcluidas().stream().map(Variante::getId).toList());
+        }
+        if (!plano.valoresExcluidos().isEmpty()) {
+            produtos.excluirValores(plano.valoresExcluidos());
+        }
+        if (!plano.opcoesExcluidas().isEmpty()) {
+            produtos.excluirOpcoes(plano.opcoesExcluidas());
+        }
+        return !plano.variantesExcluidas().isEmpty() || !plano.valoresExcluidos().isEmpty()
+                || !plano.opcoesExcluidas().isEmpty();
     }
 
     /** RN03: o nome da categoria da empresa (nulo sem categoria), com a linha travada até o commit; inexistente é 400. */
@@ -89,10 +166,14 @@ public class CadastroProdutoService {
                 .orElseThrow(() -> new CadastroInvalidoException("Categoria não encontrada."));
     }
 
-    /** RN06: o SKU é único na empresa (comparação normalizada), entre as variantes gravadas e as do próprio formulário. */
-    private void conferirSkus(UUID empresaId, ProdutoForm form) {
+    /**
+     * RN06: o SKU é único na empresa (comparação normalizada), entre as variantes gravadas e as do próprio formulário. Na
+     * edição, as variantes do próprio produto ficam de fora: as que continuam vêm no formulário e as excluídas liberam o SKU.
+     */
+    private void conferirSkus(UUID empresaId, ProdutoForm form, UUID produtoDaEdicao) {
         Map<String, String> donos = new HashMap<>();
-        variantes.comSkuDaEmpresa(empresaId)
+        variantes.comSkuDaEmpresa(empresaId).stream()
+                .filter(v -> !v.getProduto().getId().equals(produtoDaEdicao))
                 .forEach(v -> donos.put(Normalizacao.chave(v.getSku()), nomeDaVariante(v)));
         for (VarianteForm variante : form.variantes()) {
             if (variante.sku() == null) {

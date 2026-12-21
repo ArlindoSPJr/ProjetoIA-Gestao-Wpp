@@ -46,6 +46,11 @@ class Opcao {
         this.posicao = posicao;
     }
 
+    void atualizar(String nome, int posicao) {
+        this.nome = nome;
+        this.posicao = posicao;
+    }
+
     void adicionarValor(ValorOpcao valor) {
         valores.add(valor);
     }

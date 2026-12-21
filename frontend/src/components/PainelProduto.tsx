@@ -21,11 +21,18 @@ export type AcaoEstoque = {
   limpar: () => void
 }
 
-type Props = { selecionado: boolean; produto: Secao<ProdutoDetalhe>; acao: AcaoEstoque; aoFechar: () => void }
+type Props = {
+  selecionado: boolean
+  produto: Secao<ProdutoDetalhe>
+  acao: AcaoEstoque
+  aoFechar: () => void
+  // Abre o modal de edição do produto (CA06 a CA11).
+  aoEditar: () => void
+}
 
 const textoDeVariantes = (quantidade: number) => `${quantidade} ${quantidade === 1 ? 'variante' : 'variantes'}`
 
-function Leitura({ produto, aoAjustar }: { produto: ProdutoDetalhe; aoAjustar: () => void }) {
+function Leitura({ produto, aoAjustar, aoEditar }: { produto: ProdutoDetalhe; aoAjustar: () => void; aoEditar: () => void }) {
   const opcoes = produto.opcoes.map((opcao) => opcao.nome)
   return (
     <>
@@ -61,7 +68,10 @@ function Leitura({ produto, aoAjustar }: { produto: ProdutoDetalhe; aoAjustar: (
           <span>Estoque total</span>
           <span className={styles.total}>{`${produto.unidades} un.`}</span>
         </div>
-        <Button tone="ghost" label="Ajustar estoque" onClick={aoAjustar} />
+        <div className={styles.acoes}>
+          <Button tone="ghost" label="Ajustar estoque" onClick={aoAjustar} />
+          <Button tone="ghost" label="Editar produto" onClick={aoEditar} />
+        </div>
       </footer>
     </>
   )
@@ -149,17 +159,17 @@ function EdicaoEstoque({ produto, acao, aoSair }: PropsEdicao) {
 }
 
 // O modo edição é do produto aberto: o pai usa `key={produto.id}`, então trocar de produto volta à leitura.
-function Detalhe({ produto, acao }: { produto: ProdutoDetalhe; acao: AcaoEstoque }) {
+function Detalhe({ produto, acao, aoEditar }: { produto: ProdutoDetalhe; acao: AcaoEstoque; aoEditar: () => void }) {
   const [editando, definirEditando] = useState(false)
   return editando ? (
     <EdicaoEstoque produto={produto} acao={acao} aoSair={() => definirEditando(false)} />
   ) : (
-    <Leitura produto={produto} aoAjustar={() => definirEditando(true)} />
+    <Leitura produto={produto} aoAjustar={() => definirEditando(true)} aoEditar={aoEditar} />
   )
 }
 
-// Leitura e Ajustar estoque. Sempre montado, como o `PainelPedido`: a tabela não muda de largura com a seleção.
-export function PainelProduto({ selecionado, produto, acao, aoFechar }: Props) {
+// Leitura, Ajustar estoque e o botão que abre a edição do produto. Sempre montado, como o `PainelPedido`: a tabela não muda de largura com a seleção.
+export function PainelProduto({ selecionado, produto, acao, aoFechar, aoEditar }: Props) {
   if (!selecionado) {
     return (
       <aside className={styles.painel} aria-label="Detalhe do produto">
@@ -175,7 +185,7 @@ export function PainelProduto({ selecionado, produto, acao, aoFechar }: Props) {
         </button>
       </div>
       {produto.dados !== null ? (
-        <Detalhe key={produto.dados.id} produto={produto.dados} acao={acao} />
+        <Detalhe key={produto.dados.id} produto={produto.dados} acao={acao} aoEditar={aoEditar} />
       ) : (
         <div className={styles.conteudo}>
           <p className={styles.texto}>{produto.erro ? MENSAGEM_FALHA_CARGA_PRODUTO : 'Carregando…'}</p>

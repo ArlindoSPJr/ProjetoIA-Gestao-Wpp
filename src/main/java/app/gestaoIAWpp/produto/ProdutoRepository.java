@@ -1,11 +1,14 @@
 package app.gestaoIAWpp.produto;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 interface ProdutoRepository extends JpaRepository<Produto, UUID> {
 
@@ -75,4 +78,45 @@ interface ProdutoRepository extends JpaRepository<Produto, UUID> {
         opcoesDoProduto(empresaId, id);
         return variantesDoProduto(empresaId, id);
     }
+
+    /** O produto existe na empresa (ativo ou não); a edição checa antes de validar o formulário (404 antes de 400). */
+    boolean existsByIdAndEmpresaId(UUID id, UUID empresaId);
+
+    /**
+     * RN10: soma 1 à versão só se ela ainda é a que o atendente viu; 0 linhas = outra pessoa salvou antes (409). Tranca a
+     * linha do produto até o commit, então duas edições do mesmo produto se enfileiram aqui. Limpa o contexto de
+     * persistência: o produto lido depois já traz a versão nova.
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(nativeQuery = true, value = """
+            UPDATE produto SET versao = versao + 1, atualizado_em = now()
+            WHERE id = :id AND empresa_id = :empresaId AND versao = :versao
+            """)
+    int incrementarVersao(@Param("empresaId") UUID empresaId, @Param("id") UUID id, @Param("versao") int versao);
+
+    /**
+     * RN07, RN08: apaga os valores e, antes, a ligação deles com as variantes que continuam (a chave estrangeira da
+     * ligação é {@code RESTRICT}). Os valores de uma opção excluída entram aqui antes da opção.
+     */
+    default void excluirValores(Collection<UUID> ids) {
+        desligarValores(ids);
+        apagarValores(ids);
+    }
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(nativeQuery = true, value = "DELETE FROM variante_valor WHERE valor_opcao_id IN (:ids)")
+    int desligarValores(@Param("ids") Collection<UUID> ids);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(nativeQuery = true, value = "DELETE FROM valor_opcao WHERE id IN (:ids)")
+    int apagarValores(@Param("ids") Collection<UUID> ids);
+
+    /** RN07: apaga as opções, que já não têm valores (rodar depois de {@link #excluirValores}). */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(nativeQuery = true, value = "DELETE FROM opcao WHERE id IN (:ids)")
+    int excluirOpcoes(@Param("ids") Collection<UUID> ids);
 }

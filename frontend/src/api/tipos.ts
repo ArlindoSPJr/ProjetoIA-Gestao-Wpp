@@ -202,3 +202,15 @@ export type DadosProduto = {
   opcoes: { nome: string; valores: string[] }[]
   variantes: DadosVariante[]
 }
+
+// O corpo do PUT /api/produtos/{id} (RN07 a RN10): `versao` e o estoque anterior vêm do que o modal viu ao abrir; `id`
+// nulo é o que é novo.
+export type DadosEdicao = {
+  versao: number
+  nome: string
+  descricao: string
+  categoriaId: string | null
+  ativo: boolean
+  opcoes: { id: string | null; nome: string; valores: { id: string | null; valor: string }[] }[]
+  variantes: (DadosVariante & { id: string | null; estoqueAnterior: number | null })[]
+}

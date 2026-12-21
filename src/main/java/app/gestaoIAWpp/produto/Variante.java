@@ -37,7 +37,8 @@ class Variante {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal preco;
 
-    @Column(name = "quantidade_estoque", nullable = false)
+    /** Só muda por UPDATE nativo (carrinho, ajuste, edição): o Hibernate nunca o regrava (D05). */
+    @Column(name = "quantidade_estoque", nullable = false, updatable = false)
     private int quantidadeEstoque;
 
     @Column(nullable = false)
@@ -60,6 +61,17 @@ class Variante {
         this.quantidadeEstoque = quantidadeEstoque;
         this.ativo = ativo;
         this.valores = new LinkedHashSet<>(valores);
+    }
+
+    /** Regrava o que a edição pode mudar, menos o estoque (D05); os valores só se forem outros, para não refazer a ligação. */
+    void atualizar(String sku, BigDecimal preco, boolean ativo, Set<ValorOpcao> novosValores) {
+        this.sku = sku;
+        this.preco = preco;
+        this.ativo = ativo;
+        if (!valores.equals(novosValores)) {
+            valores.clear();
+            valores.addAll(novosValores);
+        }
     }
 
     /** RN10: {@code "Cor: Preta, Tamanho: M"} na ordem das opções; {@code null} se não há valores. */

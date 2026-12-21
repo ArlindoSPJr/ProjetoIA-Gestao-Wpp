@@ -84,4 +84,27 @@ interface VarianteRepository extends JpaRepository<Variante, UUID> {
             where p.empresaId = :empresaId and v.sku is not null
             """)
     List<Variante> comSkuDaEmpresa(@Param("empresaId") UUID empresaId);
+
+    /**
+     * D09: dos ids dados, os das variantes que já estiveram em algum carrinho, de qualquer status. É a regra que a chave
+     * estrangeira de {@code item_carrinho} já impõe, só que lida antes para dizer qual variante é; o {@code produto} não
+     * pode depender do {@code carrinho} (ciclo), então a leitura é nativa e só leitura.
+     */
+    @Query(nativeQuery = true, value = "SELECT DISTINCT variante_id FROM item_carrinho WHERE variante_id IN (:ids)")
+    List<UUID> idsJaEmCarrinho(@Param("ids") Collection<UUID> ids);
+
+    /**
+     * D09: trava as linhas das variantes (em ordem de id, para não haver impasse entre dois PUT). Quem adiciona a
+     * variante a um carrinho cria um item que referencia a linha e conflita com este lock: ou o item já está
+     * commitado quando {@link #idsJaEmCarrinho} lê, ou espera o fim do PUT. Sem o lock, o {@code DELETE} bateria na
+     * chave estrangeira com 500 em vez do 409.
+     */
+    @Query(nativeQuery = true, value = "SELECT id FROM variante WHERE id IN (:ids) ORDER BY id FOR UPDATE")
+    List<UUID> travar(@Param("ids") Collection<UUID> ids);
+
+    /** RN08: apaga as variantes (as ligações com os valores saem pelo {@code ON DELETE CASCADE}). Limpa o contexto. */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(nativeQuery = true, value = "DELETE FROM variante WHERE id IN (:ids)")
+    int excluir(@Param("ids") Collection<UUID> ids);
 }
