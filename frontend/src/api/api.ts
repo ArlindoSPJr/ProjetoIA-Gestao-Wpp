@@ -1,6 +1,7 @@
 import type {
   CarrinhoResposta,
   Categoria,
+  ConfiguracaoEmpresa,
   ConversaDetalhe,
   DadosCategoria,
   PaginaPedidos,
@@ -115,4 +116,19 @@ export function editarCategoria(id: string, dados: DadosCategoria): Promise<Cate
 export async function apagarCategoria(id: string): Promise<void> {
   const resposta = await fetch(`/api/categorias/${id}`, { method: 'DELETE' })
   await garantirOk(resposta)
+}
+
+export function buscarConfiguracao(): Promise<ConfiguracaoEmpresa> {
+  return obter<ConfiguracaoEmpresa>('/api/empresa/configuracao')
+}
+
+// `limite` nulo quando o texto digitado não é um inteiro: o backend recusa com 400 e a mensagem dele aparece no campo.
+export async function salvarConfiguracao(limite: number | null): Promise<ConfiguracaoEmpresa> {
+  const resposta = await fetch('/api/empresa/configuracao', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ limiteEstoqueBaixo: limite }),
+  })
+  await garantirOk(resposta)
+  return (await resposta.json()) as ConfiguracaoEmpresa
 }
