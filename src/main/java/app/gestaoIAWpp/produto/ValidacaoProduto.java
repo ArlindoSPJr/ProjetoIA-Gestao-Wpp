@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -151,15 +152,14 @@ final class ValidacaoProduto {
     private static List<String> valoresDaVariante(List<String> escolhidos, List<OpcaoForm> opcoes,
             List<Map<String, String>> textos) {
         List<String> brutos = escolhidos == null ? List.of() : escolhidos;
-        if (brutos.size() != opcoes.size()) {
+        if (brutos.size() != opcoes.size() || brutos.stream().anyMatch(Objects::isNull)) {
             throw invalido("Cada variante precisa de um valor de cada opção.");
         }
         List<String> valores = new ArrayList<>();
         for (int i = 0; i < brutos.size(); i++) {
             String texto = textos.get(i).get(Normalizacao.chave(brutos.get(i)));
             if (texto == null) {
-                throw invalido("O valor " + (brutos.get(i) == null ? "" : brutos.get(i).trim()) + " não existe na opção "
-                        + opcoes.get(i).nome() + ".");
+                throw invalido("O valor " + brutos.get(i).trim() + " não existe na opção " + opcoes.get(i).nome() + ".");
             }
             valores.add(texto);
         }

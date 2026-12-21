@@ -98,15 +98,16 @@ public class CadastroProdutoService {
             if (variante.sku() == null) {
                 continue;
             }
-            String dono = donos.putIfAbsent(Normalizacao.chave(variante.sku()), nomeDaVariante(form, variante));
+            String dono = donos.putIfAbsent(Normalizacao.chave(variante.sku()), nomeDaVariante(variante));
             if (dono != null) {
                 throw new ConflitoNoCadastroException("O SKU " + variante.sku() + " já é usado por " + dono + ".");
             }
         }
     }
 
-    private static String nomeDaVariante(ProdutoForm form, VarianteForm variante) {
-        return variante.valores().isEmpty() ? form.nome() : String.join(" · ", variante.valores());
+    /** Só há duas variantes no formulário com opções, então o nome é sempre os valores escolhidos. */
+    private static String nomeDaVariante(VarianteForm variante) {
+        return String.join(" · ", variante.valores());
     }
 
     /**

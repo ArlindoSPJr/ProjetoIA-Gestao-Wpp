@@ -107,8 +107,10 @@ class CriarProdutoApiIT {
     }
 
     @Test
-    @DisplayName("T12 produto com opções grava opções, valores e a ligação de cada variante com os seus valores")
+    @DisplayName("T12 produto com opções grava, em cascata, uma linha por opção, valor e variante e a ligação de cada variante com os seus valores")
     void deveGravarOpcoesEValores_quandoProdutoComVariantes() throws Exception {
+        Statistics estatisticas = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        estatisticas.clear();
         String corpo = """
                 {"nome":"Zz Criar Camisa","opcoes":[{"nome":"Cor","valores":["Preta","Branca"]},{"nome":"Tamanho","valores":["M"]}],
                  "variantes":[{"preco":59.90,"estoque":5,"valores":["Preta","M"]},{"preco":59.90,"estoque":7,"valores":["branca","M"]}]}
@@ -124,6 +126,10 @@ class CriarProdutoApiIT {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM opcao WHERE produto_id = ?", Integer.class, produto)).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM valor_opcao vo JOIN opcao o ON o.id = vo.opcao_id WHERE o.produto_id = ?",
                 Integer.class, produto)).isEqualTo(3);
+        assertThat(inseridas(estatisticas, Produto.class)).isEqualTo(1);
+        assertThat(inseridas(estatisticas, Opcao.class)).isEqualTo(2);
+        assertThat(inseridas(estatisticas, ValorOpcao.class)).isEqualTo(3);
+        assertThat(inseridas(estatisticas, Variante.class)).isEqualTo(2);
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM variante_valor vv JOIN variante v ON v.id = vv.variante_id WHERE v.produto_id = ?
                 """, Integer.class, produto)).isEqualTo(4);
@@ -199,24 +205,6 @@ class CriarProdutoApiIT {
                 """).andExpect(status().isBadRequest()).andExpect(jsonPath("$.erro").isString());
 
         assertThat(produtosChamados("Zz Criar Fracionado")).isZero();
-    }
-
-    @Test
-    @DisplayName("T12 o grafo é gravado em cascata: um INSERT por produto, opção, valor e variante")
-    void deveInserirOGrafoEmCascata_quandoProdutoComOpcoes() throws Exception {
-        Statistics estatisticas = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        estatisticas.clear();
-        String corpo = """
-                {"nome":"Zz Criar Camisa","opcoes":[{"nome":"Cor","valores":["Preta","Branca"]},{"nome":"Tamanho","valores":["M"]}],
-                 "variantes":[{"preco":59.90,"estoque":5,"valores":["Preta","M"]},{"preco":59.90,"estoque":7,"valores":["Branca","M"]}]}
-                """;
-
-        criar(corpo).andExpect(status().isCreated());
-
-        assertThat(inseridas(estatisticas, Produto.class)).isEqualTo(1);
-        assertThat(inseridas(estatisticas, Opcao.class)).isEqualTo(2);
-        assertThat(inseridas(estatisticas, ValorOpcao.class)).isEqualTo(3);
-        assertThat(inseridas(estatisticas, Variante.class)).isEqualTo(2);
     }
 
     private static long inseridas(Statistics estatisticas, Class<?> entidade) {

@@ -200,6 +200,15 @@ describe('ModalProduto', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível criar o produto. Tente de novo.')
   })
 
+  it('deveMostrarMensagemGenerica_quandoOErroDe400VemSemMensagemDoBackend', async () => {
+    abrir({ rotas: { 'POST /api/produtos': { status: 400 } } })
+    await preencherProdutoSimples()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Criar produto' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível criar o produto. Tente de novo.')
+  })
+
   it('deveMostrarMensagemGenerica_quandoARedeFalha', async () => {
     abrir({ rotas: { 'POST /api/produtos': { erro: new Error('rede') } } })
     await preencherProdutoSimples()
@@ -211,7 +220,7 @@ describe('ModalProduto', () => {
 
   it('deveEnviarUmaVezSo_quandoClicaDuasVezesEnquantoEnvia', async () => {
     let liberar: () => void = () => {}
-    const { mock } = abrir({
+    const { mock, aoFechar } = abrir({
       rotas: {
         'POST /api/produtos': () => new Promise((resolver) => (liberar = () => resolver({ status: 201, corpo: CRIADO }))),
       },
@@ -221,6 +230,7 @@ describe('ModalProduto', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Criar produto' }))
     expect(screen.getByRole('button', { name: 'Criar produto' })).toBeDisabled()
     await userEvent.keyboard('{Escape}')
+    expect(aoFechar).not.toHaveBeenCalled()
     liberar()
 
     await waitFor(() => expect(mock.mock.calls.filter(([url, init]) => String(url) === '/api/produtos' && init?.method === 'POST')).toHaveLength(1))

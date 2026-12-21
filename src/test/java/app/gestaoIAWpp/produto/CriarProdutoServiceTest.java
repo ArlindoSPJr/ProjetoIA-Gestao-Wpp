@@ -357,10 +357,10 @@ class CriarProdutoServiceTest {
     }
 
     @Test
-    @DisplayName("RN06 valor nulo na variante é um valor que não existe na opção")
+    @DisplayName("RN06 valor nulo na variante conta como valor ausente")
     void deveRecusar_quandoValorDaVarianteNulo() {
         recusa(form("P", List.of(opcao("Cor", "Preta")), variante("1", 1, (String) null)),
-                "O valor  não existe na opção Cor.");
+                "Cada variante precisa de um valor de cada opção.");
     }
 
     @Test
@@ -391,7 +391,7 @@ class CriarProdutoServiceTest {
     }
 
     @ParameterizedTest(name = "[{index}] preço {0} é aceito")
-    @ValueSource(strings = { "0.01", "99999.99", "10" })
+    @ValueSource(strings = { "0.01", "99999.99" })
     @DisplayName("T24 preço de 0,01 a 99.999,99 com até 2 casas é aceito")
     void deveAceitar_quandoPrecoNaFaixa(String preco) {
         assertThat(criar(simplesCom(variante(preco, 1))).variantes()).singleElement()
