@@ -176,4 +176,14 @@ class CriarProdutoApiIT {
 
         assertThat(produtosChamados("Zz Criar Invalido")).isZero();
     }
+
+    @Test
+    @DisplayName("T25 estoque que não é inteiro responde 400 e nada é gravado (o Jackson o truncaria)")
+    void deveResponder400_quandoEstoqueNaoEInteiro() throws Exception {
+        criar("""
+                {"nome":"Zz Criar Fracionado","opcoes":[],"variantes":[{"preco":10,"estoque":20.5,"valores":[]}]}
+                """).andExpect(status().isBadRequest()).andExpect(jsonPath("$.erro").isString());
+
+        assertThat(produtosChamados("Zz Criar Fracionado")).isZero();
+    }
 }
