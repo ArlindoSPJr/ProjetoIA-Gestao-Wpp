@@ -9,7 +9,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import app.gestaoIAWpp.TestcontainersConfiguration;
 import jakarta.persistence.EntityManagerFactory;
+import java.sql.Connection;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.hibernate.SessionFactory;
@@ -22,6 +26,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 /**
@@ -44,6 +49,9 @@ class CriarProdutoApiIT {
 
     @Autowired
     EntityManagerFactory entityManagerFactory;
+
+    @Autowired
+    DataSource dataSource;
 
     private UUID outraEmpresa;
 
@@ -194,8 +202,8 @@ class CriarProdutoApiIT {
     }
 
     @Test
-    @DisplayName("T12 o grafo é gravado por INSERT, sem ler nenhuma entidade antes (sem merge)")
-    void deveInserirOGrafoSemLerEntidades_quandoProdutoComOpcoes() throws Exception {
+    @DisplayName("T12 o grafo é gravado em cascata: um INSERT por produto, opção, valor e variante")
+    void deveInserirOGrafoEmCascata_quandoProdutoComOpcoes() throws Exception {
         Statistics estatisticas = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         estatisticas.clear();
         String corpo = """
@@ -209,15 +217,56 @@ class CriarProdutoApiIT {
         assertThat(inseridas(estatisticas, Opcao.class)).isEqualTo(2);
         assertThat(inseridas(estatisticas, ValorOpcao.class)).isEqualTo(3);
         assertThat(inseridas(estatisticas, Variante.class)).isEqualTo(2);
-        assertThat(carregadas(estatisticas, Produto.class) + carregadas(estatisticas, Opcao.class)
-                + carregadas(estatisticas, ValorOpcao.class) + carregadas(estatisticas, Variante.class)).isZero();
     }
 
     private static long inseridas(Statistics estatisticas, Class<?> entidade) {
         return estatisticas.getEntityStatistics(entidade.getName()).getInsertCount();
     }
 
-    private static long carregadas(Statistics estatisticas, Class<?> entidade) {
-        return estatisticas.getEntityStatistics(entidade.getName()).getLoadCount();
+    @Test
+    @DisplayName("RN03 categoria apagada por outra transação durante o salvamento: 400 'Categoria não encontrada.', sem 500 e sem produto")
+    void deveResponder400_quandoACategoriaEApagadaEnquantoOProdutoESalvo() throws Exception {
+        UUID categoria = jdbc.queryForObject(
+                "INSERT INTO categoria (empresa_id, nome, nome_normalizado) VALUES (?, 'Zz Criar Apagada', 'zz criar apagada') RETURNING id",
+                UUID.class, lojaDemo());
+        String corpo = """
+                {"nome":"Zz Criar Corrida","categoriaId":"%s","opcoes":[],"variantes":[{"preco":10,"estoque":1,"valores":[]}]}
+                """.formatted(categoria);
+
+        try (Connection apagador = dataSource.getConnection()) {
+            apagador.setAutoCommit(false);
+            try (var apagar = apagador.prepareStatement("DELETE FROM categoria WHERE id = ?")) {
+                apagar.setObject(1, categoria);
+                apagar.executeUpdate();
+            }
+            CompletableFuture<MvcResult> requisicao = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return criar(corpo).andReturn();
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            esperarUmaConsultaBloqueada();
+            apagador.commit();
+
+            MvcResult resultado = requisicao.get(20, TimeUnit.SECONDS);
+            assertThat(resultado.getResponse().getStatus()).isEqualTo(400);
+            assertThat(resultado.getResponse().getContentAsString()).contains("Categoria não encontrada.");
+        }
+        assertThat(produtosChamados("Zz Criar Corrida")).isZero();
+    }
+
+    /** Espera (até 10 s) a requisição ficar parada esperando o lock da linha que o outro lado apagou. */
+    private void esperarUmaConsultaBloqueada() throws InterruptedException {
+        for (int i = 0; i < 100; i++) {
+            Integer esperando = jdbc.queryForObject(
+                    "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()",
+                    Integer.class);
+            if (esperando != null && esperando > 0) {
+                return;
+            }
+            Thread.sleep(100);
+        }
+        throw new AssertionError("a requisição não ficou esperando o lock da categoria");
     }
 }

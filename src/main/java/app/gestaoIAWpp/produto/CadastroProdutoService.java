@@ -74,13 +74,19 @@ public class CadastroProdutoService {
     @Transactional
     public ProdutoDetalhe criar(UUID empresaId, ProdutoForm formulario) {
         ProdutoForm form = ValidacaoProduto.validar(formulario);
-        Map<UUID, String> categorias = nomesDeCategoria(empresaId);
-        if (form.categoriaId() != null && !categorias.containsKey(form.categoriaId())) {
-            throw new CadastroInvalidoException("Categoria não encontrada.");
-        }
+        String categoria = nomeDaCategoria(empresaId, form.categoriaId());
         conferirSkus(empresaId, form);
         Produto produto = gravar(empresaId, form);
-        return detalhe(produto, categorias.get(produto.getCategoriaId()), configuracao.ver(empresaId).limiteEstoqueBaixo());
+        return detalhe(produto, categoria, configuracao.ver(empresaId).limiteEstoqueBaixo());
+    }
+
+    /** RN03: o nome da categoria da empresa (nulo sem categoria), com a linha travada até o commit; inexistente é 400. */
+    private String nomeDaCategoria(UUID empresaId, UUID categoriaId) {
+        if (categoriaId == null) {
+            return null;
+        }
+        return categorias.nomeTravandoParaProduto(empresaId, categoriaId)
+                .orElseThrow(() -> new CadastroInvalidoException("Categoria não encontrada."));
     }
 
     /** RN06: o SKU é único na empresa (comparação normalizada), entre as variantes gravadas e as do próprio formulário. */

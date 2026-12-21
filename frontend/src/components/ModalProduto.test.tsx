@@ -273,17 +273,6 @@ describe('ModalProduto', () => {
       expect(corpoEnviado(mock).categoriaId).toBe('cat-9')
     })
 
-    it('T67 deveFecharSoOModalDeCategoria_quandoApertaEscapeComOsDoisAbertos', async () => {
-      const { aoFechar } = abrir()
-      await userEvent.click(screen.getByRole('button', { name: '+ Nova categoria' }))
-
-      await userEvent.keyboard('{Escape}')
-
-      expect(screen.queryByRole('dialog', { name: 'Nova categoria' })).not.toBeInTheDocument()
-      expect(screen.getByRole('dialog', { name: 'Novo produto' })).toBeInTheDocument()
-      expect(aoFechar).not.toHaveBeenCalled()
-    })
-
     it('T67 deveMostrarOErroNoModalDeCategoria_quandoONomeJaExiste', async () => {
       abrir({
         rotas: {

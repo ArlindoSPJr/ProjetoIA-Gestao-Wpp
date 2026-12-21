@@ -2,6 +2,7 @@ package app.gestaoIAWpp.produto;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -149,6 +150,8 @@ public final class CatalogoTeste {
     CategoriaRepository categoriaRepository() {
         CategoriaRepository repo = mock(CategoriaRepository.class);
         when(repo.findByEmpresaId(empresaId)).thenReturn(List.copyOf(categorias));
+        when(repo.nomeTravandoParaProduto(eq(empresaId), any())).thenAnswer(inv -> categorias.stream()
+                .filter(c -> c.getId().equals(inv.getArgument(1))).map(Categoria::getNome).findFirst());
         return repo;
     }
 

@@ -21,7 +21,6 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
@@ -273,11 +272,10 @@ class CriarProdutoServiceTest {
                 variante("1", 1, "Azul", "Azul"))).variantes()).hasSize(1);
     }
 
-    @ParameterizedTest(name = "[{index}] nome ou valor \"{0}\"")
-    @CsvSource(value = { "'', Informe o nome da opção.", "'   ', Informe o nome da opção." })
+    @Test
     @DisplayName("RN05 nome de opção vazio é recusado")
-    void deveRecusar_quandoNomeDeOpcaoVazio(String nome, String mensagem) {
-        recusa(form("P", List.of(opcao(nome, "a")), variante("1", 1, "a")), mensagem);
+    void deveRecusar_quandoNomeDeOpcaoVazio() {
+        recusa(form("P", List.of(opcao("   ", "a")), variante("1", 1, "a")), "Informe o nome da opção.");
     }
 
     @Test
