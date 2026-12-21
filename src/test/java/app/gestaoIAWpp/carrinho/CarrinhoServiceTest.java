@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -24,6 +25,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 /**
  * Regras de decisão do carrinho com os repositórios mockados. O que depende do SQL (upsert, índice
@@ -155,6 +157,23 @@ class CarrinhoServiceTest {
                 .containsExactly(brancaM);
         verify(produtos).devolverEstoque(pretaM, 2);
         verify(produtos, never()).devolverEstoque(brancaM, 1);
+    }
+
+    @Test
+    @DisplayName("removerIndisponiveis com vários itens devolve o estoque em ordem de variante, para não haver deadlock")
+    void deveDevolverEmOrdemDeVariante_quandoVariosItensSaemDeVenda() {
+        carrinho.adicionar(EMPRESA, CLIENTE, brancaM, 1);
+        carrinho.adicionar(EMPRESA, CLIENTE, pretaM, 2);
+        catalogo.desativarVariante("Camisa Básica (Preta / M)");
+        catalogo.desativarVariante("Camisa Básica (Branca / M)");
+
+        assertThat(carrinho.removerIndisponiveis(EMPRESA, CLIENTE))
+                .containsExactly("Camisa Básica (Branca / M)", "Camisa Básica (Preta / M)");
+
+        assertThat(carrinho.ver(EMPRESA, CLIENTE).itens()).isEmpty();
+        InOrder ordem = inOrder(produtos);
+        ordem.verify(produtos).devolverEstoque(pretaM, 2);
+        ordem.verify(produtos).devolverEstoque(brancaM, 1);
     }
 
     @Test
