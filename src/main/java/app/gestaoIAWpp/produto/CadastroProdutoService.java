@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -58,6 +59,13 @@ public class CadastroProdutoService {
         return new PaginaProdutos(daPagina, pagina, linhas.size());
     }
 
+    /** RN12: o produto da empresa, ativo ou inativo, ou vazio se não existe nela (RN19). */
+    public Optional<ProdutoDetalhe> detalhar(UUID empresaId, UUID id) {
+        int limite = configuracao.ver(empresaId).limiteEstoqueBaixo();
+        return produtos.detalheDaEmpresa(empresaId, id)
+                .map(p -> detalhe(p, nomesDeCategoria(empresaId).get(p.getCategoriaId()), limite));
+    }
+
     static List<Variante> ativas(Produto produto) {
         return produto.getVariantes().stream()
                 .filter(Variante::isAtivo)
@@ -101,15 +109,53 @@ public class CadastroProdutoService {
     }
 
     private static ProdutoNaLista naLista(Produto p, String categoria, int limite) {
-        List<Variante> ativas = ativas(p);
-        List<String> opcoes = p.getOpcoes().stream()
-                .sorted(Comparator.comparingInt(Opcao::getPosicao))
-                .map(Opcao::getNome)
+        Resumo r = Resumo.de(p);
+        List<String> opcoes = opcoesOrdenadas(p).stream().map(Opcao::getNome).toList();
+        return new ProdutoNaLista(p.getId(), p.getNome(), categoria, opcoes, r.variantesAtivas(), r.unidades(),
+                r.precoMinimo(), r.precoMaximo(), SituacaoProduto.de(p, limite));
+    }
+
+    private static ProdutoDetalhe detalhe(Produto p, String categoria, int limite) {
+        Resumo r = Resumo.de(p);
+        List<OpcaoDetalhe> opcoes = opcoesOrdenadas(p).stream().map(CadastroProdutoService::opcaoDetalhe).toList();
+        List<VarianteDetalhe> variantes = p.getVariantes().stream()
+                .sorted(ProdutoService.ORDEM_VARIANTES)
+                .map(CadastroProdutoService::varianteDetalhe)
                 .toList();
-        BigDecimal minimo = ativas.stream().map(Variante::getPreco).min(Comparator.naturalOrder()).orElse(null);
-        BigDecimal maximo = ativas.stream().map(Variante::getPreco).max(Comparator.naturalOrder()).orElse(null);
-        int unidades = ativas.stream().mapToInt(Variante::getQuantidadeEstoque).sum();
-        return new ProdutoNaLista(p.getId(), p.getNome(), categoria, opcoes, ativas.size(), unidades, minimo, maximo,
-                SituacaoProduto.de(p, limite));
+        return new ProdutoDetalhe(p.getId(), p.getNome(), p.getDescricao(), p.getCategoriaId(), categoria, p.isAtivo(),
+                p.getVersao(), SituacaoProduto.de(p, limite), r.unidades(), r.precoMinimo(), r.precoMaximo(), opcoes,
+                variantes);
+    }
+
+    private static List<Opcao> opcoesOrdenadas(Produto p) {
+        return p.getOpcoes().stream().sorted(Comparator.comparingInt(Opcao::getPosicao)).toList();
+    }
+
+    private static OpcaoDetalhe opcaoDetalhe(Opcao o) {
+        List<OpcaoDetalhe.Valor> valores = o.getValores().stream()
+                .sorted(Comparator.comparingInt(ValorOpcao::getPosicao))
+                .map(v -> new OpcaoDetalhe.Valor(v.getId(), v.getValor()))
+                .toList();
+        return new OpcaoDetalhe(o.getId(), o.getNome(), valores);
+    }
+
+    private static VarianteDetalhe varianteDetalhe(Variante v) {
+        List<ValorOpcao> valores = v.valoresOrdenados();
+        String nome = valores.isEmpty() ? v.getProduto().getNome()
+                : valores.stream().map(ValorOpcao::getValor).collect(Collectors.joining(" · "));
+        return new VarianteDetalhe(v.getId(), v.getSku(), nome, valores.stream().map(ValorOpcao::getId).toList(),
+                v.getPreco(), v.getQuantidadeEstoque(), v.isAtivo());
+    }
+
+    /** O que a linha e o painel mostram das variantes ativas (RN13). */
+    private record Resumo(int variantesAtivas, int unidades, BigDecimal precoMinimo, BigDecimal precoMaximo) {
+
+        static Resumo de(Produto p) {
+            List<Variante> ativas = ativas(p);
+            return new Resumo(ativas.size(),
+                    ativas.stream().mapToInt(Variante::getQuantidadeEstoque).sum(),
+                    ativas.stream().map(Variante::getPreco).min(Comparator.naturalOrder()).orElse(null),
+                    ativas.stream().map(Variante::getPreco).max(Comparator.naturalOrder()).orElse(null));
+        }
     }
 }

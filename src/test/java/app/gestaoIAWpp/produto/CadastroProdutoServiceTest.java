@@ -9,6 +9,7 @@ import app.gestaoIAWpp.empresa.ConfiguracaoEmpresaService;
 import java.math.BigDecimal;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -289,5 +290,80 @@ class CadastroProdutoServiceTest {
 
         assertThat(nomes(filtro)).containsExactly("Camisa Azul");
         assertThat(service().listar(EMPRESA, filtro, 0).totalProdutos()).isEqualTo(1);
+    }
+
+    private ProdutoRepository repositorioComDetalhe(Produto produto) {
+        ProdutoRepository produtos = mock(ProdutoRepository.class);
+        when(produtos.detalheDaEmpresa(EMPRESA, produto.getId())).thenReturn(Optional.of(produto));
+        return produtos;
+    }
+
+    private CadastroProdutoService serviceCom(ProdutoRepository produtos) {
+        ConfiguracaoEmpresaService configuracao = mock(ConfiguracaoEmpresaService.class);
+        when(configuracao.ver(EMPRESA)).thenReturn(new ConfiguracaoEmpresa(limiteEstoqueBaixo));
+        return new CadastroProdutoService(produtos, catalogo.categoriaRepository(), configuracao);
+    }
+
+    @Test
+    @DisplayName("RN12 detalhar traz dados, versão, categoria, situação, opções e todas as variantes na ordem das opções")
+    void deveDetalharOProduto_quandoExisteNaEmpresa() {
+        Produto p = catalogo.produto("Camisa Básica", "Algodão", "Camisas");
+        ValorOpcao[] cor = catalogo.opcao(p, "Cor", 0, "Preta", "Branca");
+        ValorOpcao[] tamanho = catalogo.opcao(p, "Tamanho", 1, "M", "G");
+        Variante brancaG = variante(p, "CB-BRA-G", "59.90", 0, false, cor[1], tamanho[1]);
+        Variante pretaM = variante(p, "CB-PRE-M", "49.90", 14, true, cor[0], tamanho[0]);
+        variante(p, null, "49.90", 2, true, cor[0], tamanho[1]);
+
+        ProdutoDetalhe d = serviceCom(repositorioComDetalhe(p)).detalhar(EMPRESA, p.getId()).orElseThrow();
+
+        assertThat(d.id()).isEqualTo(p.getId());
+        assertThat(d.nome()).isEqualTo("Camisa Básica");
+        assertThat(d.descricao()).isEqualTo("Algodão");
+        assertThat(d.categoriaId()).isEqualTo(p.getCategoriaId());
+        assertThat(d.categoria()).isEqualTo("Camisas");
+        assertThat(d.ativo()).isTrue();
+        assertThat(d.versao()).isZero();
+        assertThat(d.situacao()).isEqualTo(SituacaoProduto.ESTOQUE_BAIXO);
+        assertThat(d.unidades()).isEqualTo(16);
+        assertThat(d.precoMinimo()).isEqualByComparingTo("49.90");
+        assertThat(d.precoMaximo()).isEqualByComparingTo("49.90");
+        assertThat(d.opcoes()).extracting(OpcaoDetalhe::nome).containsExactly("Cor", "Tamanho");
+        assertThat(d.opcoes().get(0).valores()).extracting(OpcaoDetalhe.Valor::valor).containsExactly("Preta", "Branca");
+        assertThat(d.variantes()).extracting(VarianteDetalhe::nome).containsExactly("Preta · M", "Preta · G", "Branca · G");
+        VarianteDetalhe primeira = d.variantes().get(0);
+        assertThat(primeira.id()).isEqualTo(pretaM.getId());
+        assertThat(primeira.sku()).isEqualTo("CB-PRE-M");
+        assertThat(primeira.preco()).isEqualByComparingTo("49.90");
+        assertThat(primeira.estoque()).isEqualTo(14);
+        assertThat(primeira.ativo()).isTrue();
+        assertThat(primeira.valorIds()).containsExactly(cor[0].getId(), tamanho[0].getId());
+        VarianteDetalhe inativa = d.variantes().get(2);
+        assertThat(inativa.id()).isEqualTo(brancaG.getId());
+        assertThat(inativa.ativo()).isFalse();
+    }
+
+    @Test
+    @DisplayName("RN12 detalhar de produto sem opções e sem categoria usa o nome do produto na variante e categoria nula")
+    void deveUsarONomeDoProdutoNaVariante_quandoProdutoSemOpcoes() {
+        Produto p = inativo("Boné");
+        variante(p, null, "39.90", 15, true);
+
+        ProdutoDetalhe d = serviceCom(repositorioComDetalhe(p)).detalhar(EMPRESA, p.getId()).orElseThrow();
+
+        assertThat(d.categoria()).isNull();
+        assertThat(d.categoriaId()).isNull();
+        assertThat(d.situacao()).isEqualTo(SituacaoProduto.INATIVO);
+        assertThat(d.opcoes()).isEmpty();
+        assertThat(d.variantes()).extracting(VarianteDetalhe::nome).containsExactly("Boné");
+        assertThat(d.variantes().get(0).valorIds()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("RN19 detalhar de produto que não é da empresa devolve vazio")
+    void deveDevolverVazio_quandoProdutoNaoExisteNaEmpresa() {
+        ProdutoRepository produtos = mock(ProdutoRepository.class);
+        when(produtos.detalheDaEmpresa(EMPRESA, UUID.randomUUID())).thenReturn(Optional.empty());
+
+        assertThat(serviceCom(produtos).detalhar(EMPRESA, UUID.randomUUID())).isEmpty();
     }
 }
