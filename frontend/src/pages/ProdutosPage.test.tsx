@@ -379,6 +379,8 @@ describe('ProdutosPage', () => {
         const painel = await abrirAjuste()
         await digitar(painel, 'Preta · M', '20')
         await userEvent.click(within(painel).getByRole('button', { name: 'Salvar estoque' }))
+        // com o PUT em andamento o Salvar fica desabilitado, mesmo com a alteração ainda digitada
+        expect(within(painel).getByRole('button', { name: 'Salvar estoque' })).toBeDisabled()
         await userEvent.click(screen.getByText('Calça Jeans'))
         await within(painel).findByRole('button', { name: 'Ajustar estoque' })
 
