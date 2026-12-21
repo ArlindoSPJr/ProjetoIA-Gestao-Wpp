@@ -64,36 +64,34 @@ public class PedidoService {
     /**
      * Finaliza o pedido do cliente: só grava se estiver completo (RN01/RN02) e se o cliente não tiver outro
      * aguardando validação (RN04). As formas são buscadas na empresa (RN16d): id de outra empresa vira pendência
-     * e não revela nada. Item que saiu de venda recusa o pedido antes das pendências (RN16). O carrinho passa de
-     * {@code ABERTO} a {@code CONVERTIDO} na mesma transação (RN10): o próximo item do cliente cria um carrinho novo. O
+     * e não revela nada. Item que saiu de venda é removido do carrinho e recusa o pedido antes das pendências (RN16); a
+     * recusa não desfaz a remoção ({@code noRollbackFor}), e nenhum pedido nem evento sai nesse caminho. O carrinho passa
+     * de {@code ABERTO} a {@code CONVERTIDO} na mesma transação (RN10): o próximo item do cliente cria um carrinho novo. O
      * evento {@link PedidoFinalizado} avisa quem depende do pedido.
      */
-    @Transactional
+    @Transactional(noRollbackFor = ItensIndisponiveisException.class)
     public PedidoResumo finalizar(UUID empresaId, UUID clienteId, NovoPedido novo) {
         if (pedidos.existsByEmpresaIdAndClienteIdAndStatus(empresaId, clienteId, StatusPedido.AGUARDANDO_VALIDACAO)) {
             throw new PedidoJaAguardandoValidacaoException();
         }
-        Optional<UUID> carrinhoId = carrinho.idDoAberto(empresaId, clienteId);
-        List<ItemCarrinhoResumo> itens = carrinhoId.isPresent()
-                ? carrinho.ver(empresaId, clienteId).itens()
-                : List.of();
-        List<String> indisponiveis = nomesIndisponiveis(itens);
-        if (!indisponiveis.isEmpty()) {
-            throw ItensIndisponiveisException.aoFinalizar(indisponiveis);
+        List<String> removidos = carrinho.removerIndisponiveis(empresaId, clienteId);
+        if (!removidos.isEmpty()) {
+            throw ItensIndisponiveisException.aoFinalizar(removidos);
         }
+        Optional<UUID> carrinhoId = carrinho.idDoAberto(empresaId, clienteId);
         FormaEntrega entrega = buscarEntrega(empresaId, novo.formaEntregaId());
         FormaPagamento pagamento = buscarPagamento(empresaId, novo.formaPagamentoId());
         Endereco endereco = novo.endereco();
 
-        List<String> pendencias = validarPedido(!itens.isEmpty(), entrega, endereco, pagamento);
+        List<String> pendencias = validarPedido(temItens(carrinhoId, empresaId, clienteId), entrega, endereco, pagamento);
         if (!pendencias.isEmpty()) {
             throw new PedidoIncompletoException(pendencias);
         }
         return gravar(empresaId, clienteId, carrinhoId.orElseThrow(), entrega, pagamento, endereco);
     }
 
-    private static List<String> nomesIndisponiveis(List<ItemCarrinhoResumo> itens) {
-        return itens.stream().filter(i -> !i.disponivel()).map(ItemCarrinhoResumo::nome).toList();
+    private boolean temItens(Optional<UUID> carrinhoId, UUID empresaId, UUID clienteId) {
+        return carrinhoId.isPresent() && !carrinho.ver(empresaId, clienteId).itens().isEmpty();
     }
 
     private FormaEntrega buscarEntrega(UUID empresaId, UUID formaEntregaId) {
@@ -275,7 +273,10 @@ public class PedidoService {
         }
         CarrinhoResumo itens = daConsulta(
                 carrinho.resumos(empresaId, List.of(pedido.getCarrinhoId())), pedido.getCarrinhoId());
-        List<String> indisponiveis = nomesIndisponiveis(itens.itens());
+        List<String> indisponiveis = itens.itens().stream()
+                .filter(i -> !i.disponivel())
+                .map(ItemCarrinhoResumo::nome)
+                .toList();
         if (!indisponiveis.isEmpty()) {
             throw ItensIndisponiveisException.aoValidar(indisponiveis);
         }

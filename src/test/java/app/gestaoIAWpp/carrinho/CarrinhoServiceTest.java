@@ -142,6 +142,29 @@ class CarrinhoServiceTest {
     }
 
     @Test
+    @DisplayName("T59 removerIndisponiveis tira só o item fora de venda, devolve o estoque dele e devolve o nome")
+    void deveTirarSoOForaDeVendaEDevolverEstoque_quandoCarrinhoTemItemIndisponivel() {
+        carrinho.adicionar(EMPRESA, CLIENTE, pretaM, 2);
+        carrinho.adicionar(EMPRESA, CLIENTE, brancaM, 1);
+        catalogo.desativarVariante("Camisa Básica (Preta / M)");
+
+        List<String> removidos = carrinho.removerIndisponiveis(EMPRESA, CLIENTE);
+
+        assertThat(removidos).containsExactly("Camisa Básica (Preta / M)");
+        assertThat(carrinho.ver(EMPRESA, CLIENTE).itens()).extracting(ItemCarrinhoResumo::varianteId)
+                .containsExactly(brancaM);
+        verify(produtos).devolverEstoque(pretaM, 2);
+        verify(produtos, never()).devolverEstoque(brancaM, 1);
+    }
+
+    @Test
+    @DisplayName("removerIndisponiveis sem carrinho aberto não devolve nada")
+    void deveDevolverListaVazia_quandoNaoHaCarrinhoAberto() {
+        assertThat(carrinho.removerIndisponiveis(EMPRESA, CLIENTE)).isEmpty();
+        verifyNoInteractions(produtos);
+    }
+
+    @Test
     @DisplayName("T18 remover com 1 é aceito")
     void deveAceitarRemover_quandoQuantidadeUm() {
         carrinho.adicionar(EMPRESA, CLIENTE, pretaM, 1);

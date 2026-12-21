@@ -42,7 +42,7 @@ class PromptSistemaTest {
             "DadosExatamenteComoOClienteEscreveu|exatamente como ele escreveu",
             "NovaConfirmacaoDepoisDeMudanca|mostre o resumo atualizado e peça nova confirmação",
             "EnderecoNoResumo|endereço de entrega quando houver",
-            "ItemForaDeVenda|avise o cliente e remova-o com remover_do_carrinho"
+            "ItemForaDeVenda|mostre o carrinho atualizado com ver_carrinho e peça a confirmação dele"
     })
     void deveConterARegra_quandoPromptCarregado(String regra, String trechoChave) throws IOException {
         assertThat(lerPrompt()).as(regra).contains(trechoChave);

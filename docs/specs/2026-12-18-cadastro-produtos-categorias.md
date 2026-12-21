@@ -1,5 +1,5 @@
 # Cadastro de produtos e categorias no painel
-Status: aprovada (2026-12-18)
+Status: aprovada (2026-12-18); RN16 alterada pelo humano em 2026-12-21 (item indisponível removido pelo código no finalizar)
 
 ## Problema e objetivo
 Hoje o catálogo só existe no seed: para o cliente comprar pelo bot, a empresa precisa conseguir cadastrar os próprios produtos. Esta feature cria, no painel do atendente, o cadastro de **categorias** (tela própria, CRUD), o **catálogo de produtos** (lista com busca, filtros e painel lateral), o **modal de produto** (criar e editar tudo: dados, opções e variantes), o **Ajustar estoque** no painel lateral e a tela **Configurações** com o limite de estoque baixo da empresa. Mudar preço ou desativar uma variante passa a refletir na compra: o cliente nunca compra por preço antigo nem compra o que saiu de venda.
@@ -178,7 +178,7 @@ sequenceDiagram
 | `empresa.ConfiguracaoEmpresaService` | Lê e atualiza a configuração da empresa (RN18) | domínio (API) | nova |
 | `empresa.ConfiguracaoController` | `GET/PUT /api/empresa/configuracao` | web | nova |
 | `carrinho.ItemCarrinhoResumo` / `CarrinhoService` | Item ganha `disponivel`; o total soma só os disponíveis (RN15) | domínio | existentes |
-| `pedido.ItemPedido` / `PedidoService` | Item ganha `disponivel`; `finalizar` e `validar` recusam item indisponível (RN15, RN17); exceção nova `ItensIndisponiveisException` (`ErroDeNegocio`, 409 no controller) | domínio | existentes |
+| `pedido.ItemPedido` / `PedidoService` | Item ganha `disponivel`; `finalizar` remove os itens indisponíveis e recusa (RN16); `validar` recusa item indisponível (RN17); exceção nova `ItensIndisponiveisException` (`ErroDeNegocio`, 409 no controller) | domínio | existentes |
 | `ai.tools.CarrinhoTool` (DTO) e `sistema-atendimento.txt` | O resumo do carrinho para o modelo mostra o item indisponível; o prompt manda avisar e remover | IA | existentes |
 | `frontend`: `CategoriasPage`, `ProdutosPage`, `ConfiguracoesPage`, componentes e hooks | Telas do protótipo (lista do Doop de componentes abaixo) | front | novos |
 
@@ -233,7 +233,7 @@ Nenhuma.
 - **RN13 (situação do produto):** `INATIVO` se o produto está inativo; senão `ESGOTADO` se todas as variantes ativas têm estoque 0; senão `ESTOQUE_BAIXO` se alguma variante ativa tem estoque de 1 até o limite da empresa (limite 0 desliga); senão `EM_ESTOQUE`. Na linha: quantidade de variantes ativas, unidades (soma do estoque das ativas), preço (mínimo e máximo das ativas; igual = um valor só; sem ativa = nulo), nome da categoria (nulo sem categoria) e os nomes das opções.
 - **RN14 (busca do bot):** o `ProdutoService` continua só com produtos e variantes ativos; a pontuação que usava o texto `categoria` passa a usar o nome da categoria do produto.
 - **RN15 (item indisponível no carrinho):** variante inativa ou de produto inativo é **indisponível** (`VarianteResumo.vendavel = false`). No resumo do carrinho (bot, painel e pedido) o item aparece com `disponivel = false` e fica fora do `total`. Remover o item continua funcionando e devolve o estoque. `adicionar` já recusa variante indisponível (regra existente). O preço é sempre o atual.
-- **RN16 (finalizar com item indisponível):** `finalizar` recusa com `ItensIndisponiveisException` (erro de negócio) "<nomes> não está(ão) mais disponível(is). Remova do carrinho antes de finalizar.", antes das pendências de RN02 do fluxo de pedido. O prompt manda o bot avisar o cliente e remover o item.
+- **RN16 (finalizar com item indisponível):** `finalizar` remove do carrinho os itens indisponíveis, devolvendo o estoque, e recusa com `ItensIndisponiveisException` (erro de negócio) "<nomes> não está(ão) mais disponível(is) e foi(ram) removido(s) do seu carrinho. Mostre o carrinho atualizado e peça a confirmação do cliente antes de finalizar.", antes das pendências de RN02 do fluxo de pedido. A remoção vale mesmo com a recusa (a exceção não desfaz a transação). Nenhum pedido é criado nessa chamada: o cliente confirma o carrinho atualizado e o bot chama `finalizar_pedido` de novo. A mensagem volta ao modelo, que a repassa ao cliente; o prompt não manda remover o item.
 - **RN17 (item indisponível no pedido):** o detalhe do pedido marca `disponivel` em cada item. `validar` em `AGUARDANDO_VALIDACAO` com item indisponível = 409 "Há itens que não estão mais à venda: <nomes>.", checado depois do status e antes do frete. Em `AGUARDANDO_PAGAMENTO`, `CONCLUIDO` e `CANCELADO` nada muda além do selo; o `valor_total` gravado vale.
 - **RN18 (configuração):** cada empresa tem uma linha em `empresa_configuracao` com `limite_estoque_baixo` inteiro de 0 a 9.999, padrão 3. `GET /api/empresa/configuracao` devolve `{limiteEstoqueBaixo}`; `PUT` com o mesmo corpo grava; fora da faixa, ausente ou não inteiro = 400.
 - **RN19 (isolamento):** a empresa vem sempre do `EmpresaAtual`; categoria, produto e variante de outra empresa respondem 404, como se não existissem. Id malformado no caminho = 400. Erros com corpo `{"erro": "..."}`.
@@ -253,7 +253,7 @@ Nenhuma.
 - **CA12:** Dado o painel em Ajustar estoque, quando o atendente muda 2 variantes e salva, então as duas gravam e o painel sai do modo edição com os novos valores; se uma delas mudou no meio, recebe 409, nada é gravado e o painel mostra os valores atuais, ainda em modo edição.
 - **CA13:** Dado o limite 3, quando o catálogo é aberto na aba "Estoque baixo", então aparecem só os produtos ativos com alguma variante ativa de 1 a 3 unidades; com limite 0, a aba fica vazia; mudar o limite em Configurações muda a aba.
 - **CA14:** Dado produtos de duas categorias e um sem categoria, quando o atendente filtra por categoria, por "Sem categoria" e busca por SKU ou valor de opção, então a lista e o total refletem a combinação dos filtros, 10 por página.
-- **CA15:** Dado "Areia · G" no carrinho aberto de um cliente, quando o atendente a desativa, então o resumo do carrinho (bot e painel) mostra o item indisponível fora do total, o `finalizar_pedido` é recusado com a mensagem de RN16 e, depois de remover o item, o finalizar funciona.
+- **CA15:** Dado "Areia · G" no carrinho aberto de um cliente, quando o atendente a desativa, então o resumo do carrinho (bot e painel) mostra o item indisponível fora do total, o `finalizar_pedido` remove o item do carrinho e é recusado com a mensagem de RN16, e o finalizar seguinte, sem item indisponível, funciona.
 - **CA16:** Dado um pedido `AGUARDANDO_VALIDACAO` com item que ficou inativo, quando o atendente abre o pedido, então o item mostra "Indisponível · avise o cliente" e Validar recebe 409; com o pedido em `AGUARDANDO_PAGAMENTO`, só o selo aparece e o total não muda.
 - **CA17:** Dado um produto inativo, quando o cliente pergunta por ele, então o bot não o encontra; no catálogo da gestão ele aparece em Todos com `INATIVO`.
 - **CA18:** Dado uma categoria, produto ou variante de outra empresa, quando o painel pede, edita, apaga ou ajusta, então recebe 404.
@@ -319,7 +319,7 @@ Nenhuma.
 | T56 | RN18 | configuração: ler, gravar e limites | limite | GET → 3; PUT 0 e 9.999 → aceitos; -1, 10.000, ausente, "a" → 400 | integração (S3) |
 | T57 | RN18 | configuração por empresa | partição | PUT na empresa A não muda a B | integração (S3) |
 | T58 | CA15, RN15 | resumo do carrinho com item indisponível | decisão | item de variante inativa → `disponivel` falso, fora do total; produto inativo → idem | unit (S4) |
-| T59 | CA15, RN16 | finalizar com item indisponível | erro | carrinho com 1 indisponível → `ItensIndisponiveisException` com o nome; sem indisponível → segue | unit (S4) |
+| T59 | CA15, RN16 | finalizar com item indisponível | erro | carrinho com 1 indisponível e 1 disponível → `ItensIndisponiveisException` com o nome, o indisponível sai do carrinho com o estoque devolvido, o disponível fica, nenhum pedido criado; sem indisponível → segue | unit (S4) |
 | T60 | CA16, RN17 | validar com item indisponível | erro | `AGUARDANDO_VALIDACAO` + item inativo → 409 com o nome, depois da checagem de status | unit (S4) |
 | T61 | CA16, RN17 | detalhe do pedido marca indisponível sem mudar total gravado | estado | `AGUARDANDO_PAGAMENTO` com item inativo → `disponivel` falso, `total` = `valor_total` | unit (S4) |
 | T62 | CA15 | tool do carrinho devolve o item indisponível ao modelo | partição | resumo com item indisponível → DTO com o item marcado | unit (S4) |
@@ -335,6 +335,7 @@ Nenhuma.
 | T72 | CA13 | Configurações: gravar o limite | erro | 200 → valor salvo; 400 → mensagem no campo | front (S6) |
 | T73 | CA16 | painel do pedido e do atendimento mostram "Indisponível" | partição | item com `disponivel` falso → selo no `CartItem` | front (S6) |
 | T74 | RN19 | menu com Produtos, Categorias e Configurações | partição | clicar em cada NavItem → página correspondente montada | front (S6) |
+| T75 | CA15, RN16 | remoção do indisponível sobrevive à recusa do finalizar | estado | carrinho com item inativo → finalizar recusado; depois do rollback-ou-não, o item não está mais no carrinho no banco e o estoque voltou | integração (S3) |
 
 ## Casos de borda e erros
 - **Vazio:** catálogo sem produtos mostra a lista vazia com total 0; categorias sem nenhuma mostra só o cabeçalho; ajuste com lista vazia = 400 (o front desabilita Salvar).

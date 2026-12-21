@@ -360,31 +360,29 @@ class PedidoServiceTest {
     }
 
     @Test
-    @DisplayName("T59 finalizar com item fora de venda é recusado com os nomes, antes das pendências, e não grava nada")
-    void deveRecusarComOsNomes_quandoCarrinhoTemItemIndisponivel() {
-        when(carrinho.idDoAberto(EMPRESA, CLIENTE)).thenReturn(Optional.of(CARRINHO));
-        when(carrinho.ver(EMPRESA, CLIENTE)).thenReturn(new CarrinhoResumo(
-                List.of(itemDe("Camisa Polo (Azul / M)", false), itemDe("Boné Ajustável", true)),
-                new BigDecimal("50.00")));
+    @DisplayName("T59 finalizar com item fora de venda pede a remoção, recusa com o nome e não grava nada")
+    void deveRecusarComONome_quandoCarrinhoTinhaItemIndisponivel() {
+        when(carrinho.removerIndisponiveis(EMPRESA, CLIENTE)).thenReturn(List.of("Camisa Polo (Azul / M)"));
 
         assertThatThrownBy(() -> service.finalizar(EMPRESA, CLIENTE, new NovoPedido(null, null, null)))
                 .isInstanceOf(ItensIndisponiveisException.class)
                 .isInstanceOf(ErroDeNegocio.class)
-                .hasMessage("Camisa Polo (Azul / M) não está mais disponível. Remova do carrinho antes de finalizar.");
+                .hasMessage("Camisa Polo (Azul / M) não está mais disponível e foi removido do seu carrinho. "
+                        + "Mostre o carrinho atualizado e peça a confirmação do cliente antes de finalizar.");
 
         nadaSalvoNemPublicado();
         verify(carrinho, never()).converter(any(), any());
     }
 
     @Test
-    @DisplayName("T59 com mais de um item fora de venda a mensagem lista todos no plural")
-    void deveListarTodosNoPlural_quandoHaVariosItensIndisponiveis() {
-        when(carrinho.idDoAberto(EMPRESA, CLIENTE)).thenReturn(Optional.of(CARRINHO));
-        when(carrinho.ver(EMPRESA, CLIENTE)).thenReturn(new CarrinhoResumo(
-                List.of(itemDe("Camisa Polo (Azul / M)", false), itemDe("Boné Ajustável", false)), BigDecimal.ZERO));
+    @DisplayName("T59 com mais de um item removido a mensagem lista todos no plural")
+    void deveListarTodosNoPlural_quandoVariosItensForamRemovidos() {
+        when(carrinho.removerIndisponiveis(EMPRESA, CLIENTE))
+                .thenReturn(List.of("Camisa Polo (Azul / M)", "Boné Ajustável"));
 
         assertThatThrownBy(() -> finalizar(null)).hasMessage(
-                "Camisa Polo (Azul / M), Boné Ajustável não estão mais disponíveis. Remova do carrinho antes de finalizar.");
+                "Camisa Polo (Azul / M), Boné Ajustável não estão mais disponíveis e foram removidos do seu carrinho. "
+                        + "Mostre o carrinho atualizado e peça a confirmação do cliente antes de finalizar.");
     }
 
     @Test
