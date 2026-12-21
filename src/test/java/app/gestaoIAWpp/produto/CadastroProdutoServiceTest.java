@@ -1,0 +1,382 @@
+package app.gestaoIAWpp.produto;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import app.gestaoIAWpp.empresa.ConfiguracaoEmpresa;
+import app.gestaoIAWpp.empresa.ConfiguracaoEmpresaService;
+import java.math.BigDecimal;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class CadastroProdutoServiceTest {
+
+    private static final UUID EMPRESA = UUID.randomUUID();
+
+    private final CatalogoTeste catalogo = new CatalogoTeste(EMPRESA);
+    private int limiteEstoqueBaixo = 3;
+
+    private CadastroProdutoService service() {
+        ProdutoRepository produtos = mock(ProdutoRepository.class);
+        when(produtos.catalogoDaEmpresa(EMPRESA)).thenReturn(catalogo.produtos());
+        ConfiguracaoEmpresaService configuracao = mock(ConfiguracaoEmpresaService.class);
+        when(configuracao.ver(EMPRESA)).thenReturn(new ConfiguracaoEmpresa(limiteEstoqueBaixo));
+        return new CadastroProdutoService(produtos, catalogo.categoriaRepository(), configuracao);
+    }
+
+    private Produto inativo(String nome) {
+        Produto p = new Produto(UUID.randomUUID(), EMPRESA, nome, null, null, false);
+        catalogo.produtos().add(p);
+        return p;
+    }
+
+    private static Variante variante(Produto produto, String sku, String preco, int estoque, boolean ativo,
+            ValorOpcao... valores) {
+        Variante v = new Variante(UUID.randomUUID(), produto, sku, new BigDecimal(preco), estoque, ativo,
+                new LinkedHashSet<>(List.of(valores)));
+        produto.adicionarVariante(v);
+        return v;
+    }
+
+    private ProdutoNaLista unicaLinha() {
+        PaginaProdutos pagina = service().listar(EMPRESA, FiltroCatalogo.todos(), 0);
+        assertThat(pagina.produtos()).hasSize(1);
+        return pagina.produtos().get(0);
+    }
+
+    @Test
+    @DisplayName("T45 produto inativo é INATIVO mesmo com estoque")
+    void deveSerInativo_quandoProdutoInativoComEstoque() {
+        Produto p = inativo("Boné");
+        variante(p, null, "39.90", 15, true);
+
+        assertThat(unicaLinha().situacao()).isEqualTo(SituacaoProduto.INATIVO);
+    }
+
+    @Test
+    @DisplayName("T46 produto ativo com todas as variantes ativas zeradas é ESGOTADO, ainda que uma inativa tenha estoque")
+    void deveSerEsgotado_quandoTodasAtivasZeradasEInativaComEstoque() {
+        Produto p = catalogo.produto("Bermuda", null, null);
+        variante(p, null, "89.90", 0, true);
+        variante(p, null, "89.90", 0, true);
+        variante(p, null, "89.90", 5, false);
+
+        assertThat(unicaLinha().situacao()).isEqualTo(SituacaoProduto.ESGOTADO);
+    }
+
+    @Test
+    @DisplayName("T47 variante ativa exatamente no limite é ESTOQUE_BAIXO")
+    void deveSerEstoqueBaixo_quandoVarianteAtivaNoLimite() {
+        Produto p = catalogo.produto("Camisa", null, null);
+        variante(p, null, "59.90", 3, true);
+
+        assertThat(unicaLinha().situacao()).isEqualTo(SituacaoProduto.ESTOQUE_BAIXO);
+    }
+
+    @Test
+    @DisplayName("T47 variante ativa logo acima do limite é EM_ESTOQUE")
+    void deveSerEmEstoque_quandoVarianteAtivaAcimaDoLimite() {
+        Produto p = catalogo.produto("Camisa", null, null);
+        variante(p, null, "59.90", 4, true);
+
+        assertThat(unicaLinha().situacao()).isEqualTo(SituacaoProduto.EM_ESTOQUE);
+    }
+
+    @Test
+    @DisplayName("T47 variante inativa com pouco estoque não conta para o estoque baixo")
+    void deveSerEmEstoque_quandoSoVarianteInativaTemPoucoEstoque() {
+        Produto p = catalogo.produto("Camisa", null, null);
+        variante(p, null, "59.90", 1, false);
+        variante(p, null, "59.90", 10, true);
+
+        assertThat(unicaLinha().situacao()).isEqualTo(SituacaoProduto.EM_ESTOQUE);
+    }
+
+    @Test
+    @DisplayName("T47 variante ativa zerada ao lado de outra com estoque não é estoque baixo (o limite inferior é 1)")
+    void deveSerEmEstoque_quandoVarianteAtivaZeradaEOutraComEstoque() {
+        Produto p = catalogo.produto("Camisa", null, null);
+        variante(p, null, "59.90", 0, true);
+        variante(p, null, "59.90", 10, true);
+
+        assertThat(unicaLinha().situacao()).isEqualTo(SituacaoProduto.EM_ESTOQUE);
+    }
+
+    @Test
+    @DisplayName("T48 limite 0 desliga o aviso: variante com 1 unidade é EM_ESTOQUE")
+    void deveSerEmEstoque_quandoLimiteZeroDesligaOAviso() {
+        limiteEstoqueBaixo = 0;
+        Produto p = catalogo.produto("Camisa", null, null);
+        variante(p, null, "59.90", 1, true);
+
+        assertThat(unicaLinha().situacao()).isEqualTo(SituacaoProduto.EM_ESTOQUE);
+    }
+
+    @Test
+    @DisplayName("T49 faixa de preço, unidades e variantes ativas contam só as ativas; traz categoria e nomes das opções")
+    void deveResumirALinha_quandoPrecosDiferentesComVarianteInativa() {
+        Produto p = catalogo.produto("Bermuda Sarja", null, "Calças");
+        ValorOpcao[] cor = catalogo.opcao(p, "Cor", 0, "Preta", "Areia");
+        ValorOpcao[] tamanho = catalogo.opcao(p, "Tamanho", 1, "M");
+        variante(p, null, "89.90", 4, true, cor[0], tamanho[0]);
+        variante(p, null, "99.90", 6, true, cor[1], tamanho[0]);
+        variante(p, null, "10.00", 100, false, cor[1], tamanho[0]);
+
+        ProdutoNaLista linha = unicaLinha();
+
+        assertThat(linha.nome()).isEqualTo("Bermuda Sarja");
+        assertThat(linha.categoria()).isEqualTo("Calças");
+        assertThat(linha.opcoes()).containsExactly("Cor", "Tamanho");
+        assertThat(linha.variantesAtivas()).isEqualTo(2);
+        assertThat(linha.unidades()).isEqualTo(10);
+        assertThat(linha.precoMinimo()).isEqualByComparingTo("89.90");
+        assertThat(linha.precoMaximo()).isEqualByComparingTo("99.90");
+    }
+
+    @Test
+    @DisplayName("T49 preços iguais dão o mesmo mínimo e máximo; produto sem categoria tem categoria nula")
+    void deveTerPrecoUnicoECategoriaNula_quandoPrecosIguaisESemCategoria() {
+        Produto p = catalogo.produto("Boné", null, null);
+        variante(p, null, "49.90", 1, true);
+        variante(p, null, "49.90", 2, true);
+
+        ProdutoNaLista linha = unicaLinha();
+
+        assertThat(linha.precoMinimo()).isEqualByComparingTo("49.90");
+        assertThat(linha.precoMaximo()).isEqualByComparingTo("49.90");
+        assertThat(linha.categoria()).isNull();
+    }
+
+    @Test
+    @DisplayName("T49 sem variante ativa o preço é nulo")
+    void deveTerPrecoNulo_quandoNaoHaVarianteAtiva() {
+        Produto p = inativo("Boné");
+        variante(p, null, "49.90", 1, false);
+
+        ProdutoNaLista linha = unicaLinha();
+
+        assertThat(linha.precoMinimo()).isNull();
+        assertThat(linha.precoMaximo()).isNull();
+        assertThat(linha.variantesAtivas()).isZero();
+        assertThat(linha.unidades()).isZero();
+    }
+
+    private List<String> nomes(FiltroCatalogo filtro) {
+        return service().listar(EMPRESA, filtro, 0).produtos().stream().map(ProdutoNaLista::nome).toList();
+    }
+
+    private static FiltroCatalogo comBusca(String busca) {
+        return new FiltroCatalogo(busca, null, false, null);
+    }
+
+    @Test
+    @DisplayName("T50 a busca ignora acento e maiúsculas no nome do produto")
+    void deveAcharPeloNomeSemAcento_quandoBuscaSemAcento() {
+        catalogo.produto("Calça Jeans", null, null);
+        catalogo.produto("Boné", null, null);
+
+        assertThat(nomes(comBusca("CALCA"))).containsExactly("Calça Jeans");
+    }
+
+    @Test
+    @DisplayName("T50 a busca acha pelo SKU de qualquer variante, inclusive inativa")
+    void deveAcharPeloSku_quandoBuscaParteDoSku() {
+        Produto camisa = catalogo.produto("Camisa", null, null);
+        variante(camisa, "CB-PRE-M", "59.90", 1, false);
+        catalogo.produto("Boné", null, null);
+
+        assertThat(nomes(comBusca("cb-pre"))).containsExactly("Camisa");
+    }
+
+    @Test
+    @DisplayName("T50 a busca acha pelo valor de opção")
+    void deveAcharPeloValorDeOpcao_quandoBuscaValor() {
+        Produto bermuda = catalogo.produto("Bermuda", null, null);
+        catalogo.opcao(bermuda, "Cor", 0, "Preta", "Areia");
+        Produto bone = catalogo.produto("Boné", null, null);
+        catalogo.opcao(bone, "Cor", 0, "Azul");
+
+        assertThat(nomes(comBusca("areia"))).containsExactly("Bermuda");
+    }
+
+    @Test
+    @DisplayName("T50 todas as palavras da busca precisam bater, cada uma em qualquer campo")
+    void deveExigirTodasAsPalavras_quandoBuscaTemVariasPalavras() {
+        Produto basica = catalogo.produto("Camisa Básica", null, null);
+        catalogo.opcao(basica, "Cor", 0, "Preta");
+        Produto polo = catalogo.produto("Camisa Polo", null, null);
+        catalogo.opcao(polo, "Cor", 0, "Azul");
+
+        assertThat(nomes(comBusca("camisa preta"))).containsExactly("Camisa Básica");
+        assertThat(nomes(comBusca("camisa verde"))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("RN12 a ordem usa o nome normalizado: espaços internos reduzidos a um")
+    void deveOrdenarPeloNomeNormalizado_quandoNomeTemEspacosDuplicados() {
+        catalogo.produto("Camisa Azul", null, null);
+        catalogo.produto("Camisa  Polo", null, null);
+
+        assertThat(nomes(FiltroCatalogo.todos())).containsExactly("Camisa Azul", "Camisa  Polo");
+    }
+
+    @Test
+    @DisplayName("T50 busca nula, vazia ou só espaços não filtra")
+    void deveTrazerTodos_quandoBuscaVazia() {
+        catalogo.produto("Camisa", null, null);
+        catalogo.produto("Boné", null, null);
+
+        assertThat(nomes(comBusca(null))).hasSize(2);
+        assertThat(nomes(comBusca("   "))).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("T51 filtro de categoria por id traz só os produtos dela")
+    void deveTrazerSoDaCategoria_quandoFiltraPorId() {
+        catalogo.produto("Camisa", null, "Camisas");
+        catalogo.produto("Calça", null, "Calças");
+        catalogo.produto("Boné", null, null);
+
+        FiltroCatalogo filtro = new FiltroCatalogo(null, catalogo.idDaCategoria("Camisas"), false, null);
+
+        assertThat(nomes(filtro)).containsExactly("Camisa");
+    }
+
+    @Test
+    @DisplayName("T51 filtro 'sem categoria' traz só os produtos sem categoria")
+    void deveTrazerSoSemCategoria_quandoFiltraSem() {
+        catalogo.produto("Camisa", null, "Camisas");
+        catalogo.produto("Boné", null, null);
+
+        assertThat(nomes(new FiltroCatalogo(null, null, true, null))).containsExactly("Boné");
+    }
+
+    @Test
+    @DisplayName("T51 sem filtro de categoria traz todas, com e sem categoria")
+    void deveTrazerTodas_quandoSemFiltroDeCategoria() {
+        catalogo.produto("Camisa", null, "Camisas");
+        catalogo.produto("Boné", null, null);
+
+        assertThat(nomes(FiltroCatalogo.todos())).containsExactlyInAnyOrder("Camisa", "Boné");
+    }
+
+    @Test
+    @DisplayName("T52 as abas ESGOTADO e ESTOQUE_BAIXO não trazem inativos, que continuam em Todos")
+    void deveExcluirInativosDasAbas_quandoFiltraPorSituacao() {
+        Produto ativoEsgotado = catalogo.produto("Esgotado ativo", null, null);
+        variante(ativoEsgotado, null, "10.00", 0, true);
+        Produto inativoEsgotado = inativo("Esgotado inativo");
+        variante(inativoEsgotado, null, "10.00", 0, true);
+        Produto ativoBaixo = catalogo.produto("Baixo ativo", null, null);
+        variante(ativoBaixo, null, "10.00", 2, true);
+        Produto inativoBaixo = inativo("Baixo inativo");
+        variante(inativoBaixo, null, "10.00", 2, true);
+
+        assertThat(nomes(new FiltroCatalogo(null, null, false, SituacaoProduto.ESGOTADO)))
+                .containsExactly("Esgotado ativo");
+        assertThat(nomes(new FiltroCatalogo(null, null, false, SituacaoProduto.ESTOQUE_BAIXO)))
+                .containsExactly("Baixo ativo");
+        assertThat(nomes(FiltroCatalogo.todos())).hasSize(4);
+    }
+
+    @Test
+    @DisplayName("T51/T50/T52 os filtros se combinam")
+    void deveCombinarFiltros_quandoBuscaCategoriaESituacaoJuntas() {
+        Produto a = catalogo.produto("Camisa Azul", null, "Camisas");
+        variante(a, null, "10.00", 1, true);
+        Produto b = catalogo.produto("Camisa Verde", null, "Camisas");
+        variante(b, null, "10.00", 50, true);
+        Produto c = catalogo.produto("Calça Azul", null, "Calças");
+        variante(c, null, "10.00", 1, true);
+
+        FiltroCatalogo filtro = new FiltroCatalogo("azul", catalogo.idDaCategoria("Camisas"), false,
+                SituacaoProduto.ESTOQUE_BAIXO);
+
+        assertThat(nomes(filtro)).containsExactly("Camisa Azul");
+        assertThat(service().listar(EMPRESA, filtro, 0).totalProdutos()).isEqualTo(1);
+    }
+
+    private ProdutoRepository repositorioComDetalhe(Produto produto) {
+        ProdutoRepository produtos = mock(ProdutoRepository.class);
+        when(produtos.detalheDaEmpresa(EMPRESA, produto.getId())).thenReturn(Optional.of(produto));
+        return produtos;
+    }
+
+    private CadastroProdutoService serviceCom(ProdutoRepository produtos) {
+        ConfiguracaoEmpresaService configuracao = mock(ConfiguracaoEmpresaService.class);
+        when(configuracao.ver(EMPRESA)).thenReturn(new ConfiguracaoEmpresa(limiteEstoqueBaixo));
+        return new CadastroProdutoService(produtos, catalogo.categoriaRepository(), configuracao);
+    }
+
+    @Test
+    @DisplayName("RN12 detalhar traz dados, versão, categoria, situação, opções e todas as variantes na ordem das opções")
+    void deveDetalharOProduto_quandoExisteNaEmpresa() {
+        Produto p = catalogo.produto("Camisa Básica", "Algodão", "Camisas");
+        ValorOpcao[] cor = catalogo.opcao(p, "Cor", 0, "Preta", "Branca");
+        ValorOpcao[] tamanho = catalogo.opcao(p, "Tamanho", 1, "M", "G");
+        Variante brancaG = variante(p, "CB-BRA-G", "59.90", 2, false, cor[1], tamanho[1]);
+        Variante pretaM = variante(p, "CB-PRE-M", "49.90", 14, true, cor[0], tamanho[0]);
+        variante(p, null, "49.90", 2, true, cor[0], tamanho[1]);
+
+        ProdutoDetalhe d = serviceCom(repositorioComDetalhe(p)).detalhar(EMPRESA, p.getId()).orElseThrow();
+
+        assertThat(d.id()).isEqualTo(p.getId());
+        assertThat(d.nome()).isEqualTo("Camisa Básica");
+        assertThat(d.descricao()).isEqualTo("Algodão");
+        assertThat(d.categoriaId()).isEqualTo(p.getCategoriaId());
+        assertThat(d.categoria()).isEqualTo("Camisas");
+        assertThat(d.ativo()).isTrue();
+        assertThat(d.versao()).isZero();
+        assertThat(d.situacao()).isEqualTo(SituacaoProduto.ESTOQUE_BAIXO);
+        assertThat(d.unidades()).isEqualTo(16);
+        assertThat(d.precoMinimo()).isEqualByComparingTo("49.90");
+        assertThat(d.precoMaximo()).isEqualByComparingTo("49.90");
+        assertThat(d.opcoes()).extracting(OpcaoDetalhe::nome).containsExactly("Cor", "Tamanho");
+        assertThat(d.opcoes().get(0).valores()).extracting(OpcaoDetalhe.Valor::valor).containsExactly("Preta", "Branca");
+        assertThat(d.variantes()).extracting(VarianteDetalhe::nome).containsExactly("Preta · M", "Preta · G", "Branca · G");
+        VarianteDetalhe primeira = d.variantes().get(0);
+        assertThat(primeira.id()).isEqualTo(pretaM.getId());
+        assertThat(primeira.sku()).isEqualTo("CB-PRE-M");
+        assertThat(primeira.preco()).isEqualByComparingTo("49.90");
+        assertThat(primeira.estoque()).isEqualTo(14);
+        assertThat(primeira.ativo()).isTrue();
+        assertThat(primeira.valorIds()).containsExactly(cor[0].getId(), tamanho[0].getId());
+        VarianteDetalhe inativa = d.variantes().get(2);
+        assertThat(inativa.id()).isEqualTo(brancaG.getId());
+        assertThat(inativa.ativo()).isFalse();
+        assertThat(inativa.estoqueBaixo()).as("variante inativa nunca é estoque baixo").isFalse();
+        assertThat(primeira.estoqueBaixo()).as("14 acima do limite 3").isFalse();
+        assertThat(d.variantes().get(1).estoqueBaixo()).as("ativa com 2, dentro do limite 3").isTrue();
+    }
+
+    @Test
+    @DisplayName("RN12 detalhar de produto sem opções e sem categoria usa o nome do produto na variante e categoria nula")
+    void deveUsarONomeDoProdutoNaVariante_quandoProdutoSemOpcoes() {
+        Produto p = inativo("Boné");
+        variante(p, null, "39.90", 15, true);
+
+        ProdutoDetalhe d = serviceCom(repositorioComDetalhe(p)).detalhar(EMPRESA, p.getId()).orElseThrow();
+
+        assertThat(d.categoria()).isNull();
+        assertThat(d.categoriaId()).isNull();
+        assertThat(d.situacao()).isEqualTo(SituacaoProduto.INATIVO);
+        assertThat(d.opcoes()).isEmpty();
+        assertThat(d.variantes()).extracting(VarianteDetalhe::nome).containsExactly("Boné");
+        assertThat(d.variantes().get(0).valorIds()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("RN19 detalhar de produto que não é da empresa devolve vazio")
+    void deveDevolverVazio_quandoProdutoNaoExisteNaEmpresa() {
+        UUID id = UUID.randomUUID();
+        ProdutoRepository produtos = mock(ProdutoRepository.class);
+        when(produtos.detalheDaEmpresa(EMPRESA, id)).thenReturn(Optional.empty());
+
+        assertThat(serviceCom(produtos).detalhar(EMPRESA, id)).isEmpty();
+    }
+}

@@ -1,0 +1,11 @@
+.icone {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background: var(--color-sunken);
+  color: var(--color-ink-soft);
+}

@@ -118,3 +118,64 @@ export type DadosCategoria = { nome: string; descricao: string }
 
 // `ConfiguracaoEmpresa` do backend: unidades por variante a partir das quais o catálogo avisa "estoque baixo" (0 desliga).
 export type ConfiguracaoEmpresa = { limiteEstoqueBaixo: number }
+
+// `SituacaoProduto` do backend (RN13).
+export type SituacaoProduto = 'INATIVO' | 'ESGOTADO' | 'ESTOQUE_BAIXO' | 'EM_ESTOQUE'
+
+// `ProdutoNaLista`: preço nulo sem variante ativa; mínimo e máximo iguais quando o preço é um só.
+export type ProdutoNaLista = {
+  id: string
+  nome: string
+  categoria: string | null
+  opcoes: string[]
+  variantesAtivas: number
+  unidades: number
+  precoMinimo: number | null
+  precoMaximo: number | null
+  situacao: SituacaoProduto
+}
+
+export type PaginaProdutos = {
+  produtos: ProdutoNaLista[]
+  pagina: number
+  totalProdutos: number
+}
+
+export type OpcaoProduto = { id: string; nome: string; valores: { id: string; valor: string }[] }
+
+// `VarianteDetalhe`: `nome` já junta os valores ("Preta · M"); `estoqueBaixo` só vale para variante ativa.
+export type VarianteProduto = {
+  id: string
+  sku: string | null
+  nome: string
+  valorIds: string[]
+  preco: number
+  estoque: number
+  ativo: boolean
+  estoqueBaixo: boolean
+}
+
+export type ProdutoDetalhe = {
+  id: string
+  nome: string
+  descricao: string | null
+  categoriaId: string | null
+  categoria: string | null
+  ativo: boolean
+  versao: number
+  situacao: SituacaoProduto
+  unidades: number
+  precoMinimo: number | null
+  precoMaximo: number | null
+  opcoes: OpcaoProduto[]
+  variantes: VarianteProduto[]
+}
+
+// Categoria do filtro: todas, só as sem categoria (`sem`) ou o id de uma.
+export type FiltroCategoria = 'todas' | 'sem' | string
+
+export type FiltroProdutos = {
+  busca: string
+  categoria: FiltroCategoria
+  situacao: Extract<SituacaoProduto, 'ESTOQUE_BAIXO' | 'ESGOTADO'> | null
+}

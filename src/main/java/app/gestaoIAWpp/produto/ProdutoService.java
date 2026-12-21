@@ -26,7 +26,7 @@ public class ProdutoService {
     private static final int PESO_OUTROS_CAMPOS = 1;
 
     /** Ordem das variantes dentro do produto: pela posição de cada valor, na ordem das opções. */
-    private static final Comparator<Variante> ORDEM_VARIANTES = Comparator
+    static final Comparator<Variante> ORDEM_VARIANTES = Comparator
             .comparing((Variante v) -> v.valoresOrdenados().stream().mapToInt(ValorOpcao::getPosicao).toArray(),
                     Arrays::compare)
             .thenComparing(Variante::getId);

@@ -4,8 +4,11 @@ import type {
   ConfiguracaoEmpresa,
   ConversaDetalhe,
   DadosCategoria,
+  FiltroProdutos,
   PaginaPedidos,
+  PaginaProdutos,
   PedidoResposta,
+  ProdutoDetalhe,
   QuadroResposta,
   StatusPedido,
 } from './tipos'
@@ -131,4 +134,24 @@ export async function salvarConfiguracao(limite: number | null): Promise<Configu
   })
   await garantirOk(resposta)
   return (await resposta.json()) as ConfiguracaoEmpresa
+}
+
+// Só os filtros preenchidos vão na URL; a busca vai sem os espaços das pontas.
+export function buscarProdutos(filtro: FiltroProdutos, pagina: number): Promise<PaginaProdutos> {
+  const parametros = new URLSearchParams({ pagina: String(pagina) })
+  const busca = filtro.busca.trim()
+  if (busca !== '') {
+    parametros.set('busca', busca)
+  }
+  if (filtro.categoria !== 'todas') {
+    parametros.set('categoria', filtro.categoria)
+  }
+  if (filtro.situacao !== null) {
+    parametros.set('situacao', filtro.situacao)
+  }
+  return obter<PaginaProdutos>(`/api/produtos?${parametros}`)
+}
+
+export function buscarProduto(id: string): Promise<ProdutoDetalhe> {
+  return obter<ProdutoDetalhe>(`/api/produtos/${id}`)
 }

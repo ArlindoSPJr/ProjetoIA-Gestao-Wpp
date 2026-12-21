@@ -5,7 +5,9 @@ import {
   detalheDaConversa,
   fakeFetch,
   paginaDePedidos,
+  paginaDeProdutos,
   pedidoResposta,
+  produtoDetalhe,
   quadro,
 } from '../../test/fakes'
 import {
@@ -16,6 +18,8 @@ import {
   buscarConversas,
   buscarPedido,
   buscarPedidos,
+  buscarProduto,
+  buscarProdutos,
   cancelarPedido,
   concluirPedido,
   validarPedido,
@@ -170,5 +174,34 @@ describe('api', () => {
 
     expect(mock).toHaveBeenCalledWith(`/api/pedidos/ped-1/${acao}`, { method: 'POST' })
     expect(resultado).toEqual(corpo)
+  })
+
+  it('deveBuscarProdutosSoComAPagina_quandoSemFiltros', async () => {
+    const corpo = paginaDeProdutos()
+    const { chamadas } = fakeFetch({ 'GET /api/produtos': { corpo } })
+
+    const resultado = await buscarProdutos({ busca: '', categoria: 'todas', situacao: null }, 0)
+
+    expect(chamadas).toEqual(['/api/produtos?pagina=0'])
+    expect(resultado).toEqual(corpo)
+  })
+
+  it('deveEnviarSoOsFiltrosPreenchidos_quandoBuscarProdutosComFiltros', async () => {
+    const { chamadas } = fakeFetch({ 'GET /api/produtos': { corpo: paginaDeProdutos() } })
+
+    await buscarProdutos({ busca: '  calça jeans ', categoria: 'sem', situacao: 'ESTOQUE_BAIXO' }, 2)
+
+    const url = new URL(chamadas[0], 'http://x')
+    expect(url.searchParams.get('pagina')).toBe('2')
+    expect(url.searchParams.get('busca')).toBe('calça jeans')
+    expect(url.searchParams.get('categoria')).toBe('sem')
+    expect(url.searchParams.get('situacao')).toBe('ESTOQUE_BAIXO')
+  })
+
+  it('deveBuscarProdutoPeloId_quandoRespostaOk', async () => {
+    const corpo = produtoDetalhe()
+    fakeFetch({ 'GET /api/produtos/prod-1': { corpo } })
+
+    expect(await buscarProduto('prod-1')).toEqual(corpo)
   })
 })

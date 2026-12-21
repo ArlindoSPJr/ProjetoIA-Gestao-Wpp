@@ -7,11 +7,13 @@ import type {
 import {
   dataDoPedido,
   formatarEndereco,
+  formatarFaixaDePreco,
   formatarMoeda,
   iniciais,
   parsearFrete,
   previaDaMensagem,
   tempoRelativo,
+  textoDoRodape,
   textoMotivo,
   textoStatusPedido,
 } from './formatacao'
@@ -160,4 +162,30 @@ describe('parsearFrete', () => {
       expect(parsearFrete(texto)).toBeNull()
     },
   )
+})
+
+describe('formatarFaixaDePreco', () => {
+  it('deveMostrarTracoEmDash_quandoSemPreco', () => {
+    expect(formatarFaixaDePreco(null, null)).toBe('—')
+  })
+
+  it('deveMostrarUmValor_quandoMinimoEMaximoIguais', () => {
+    expect(formatarFaixaDePreco(49.9, 49.9)).toMatch(/^R\$\s49,90$/)
+  })
+
+  it('deveMostrarAFaixa_quandoPrecosDiferentes', () => {
+    expect(formatarFaixaDePreco(89.9, 99.9)).toMatch(/^R\$\s89,90 – R\$\s99,90$/)
+  })
+})
+
+describe('textoDoRodape', () => {
+  it('deveMostrarOIntervaloDaPagina_quandoHaItens', () => {
+    expect(textoDoRodape(1, 10, 37, 10)).toBe('11–20 de 37')
+    expect(textoDoRodape(3, 7, 37, 10)).toBe('31–37 de 37')
+  })
+
+  it('deveMostrarZero_quandoPaginaVazia', () => {
+    expect(textoDoRodape(0, 0, 0, 10)).toBe('0 de 0')
+    expect(textoDoRodape(5, 0, 37, 10)).toBe('0 de 37')
+  })
 })

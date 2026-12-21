@@ -5,8 +5,11 @@ import type {
   Conversa,
   ConversaDetalhe,
   PaginaPedidos,
+  PaginaProdutos,
   PedidoNaLista,
   PedidoResposta,
+  ProdutoDetalhe,
+  ProdutoNaLista,
   QuadroResposta,
 } from '../src/api/tipos'
 
@@ -213,4 +216,49 @@ export function instalarEventSourceFalso(): typeof FakeEventSource {
 
 export function categoria(sobrescritas: Partial<Categoria> = {}): Categoria {
   return { id: 'cat-1', nome: 'Camisas', descricao: 'Camisas de algodão', quantidadeProdutos: 3, ...sobrescritas }
+}
+
+export function produtoNaLista(sobrescritas: Partial<ProdutoNaLista> = {}): ProdutoNaLista {
+  return {
+    id: 'prod-1',
+    nome: 'Camisa Básica',
+    categoria: 'Camisas',
+    opcoes: ['Cor', 'Tamanho'],
+    variantesAtivas: 9,
+    unidades: 41,
+    precoMinimo: 59.9,
+    precoMaximo: 59.9,
+    situacao: 'EM_ESTOQUE',
+    ...sobrescritas,
+  }
+}
+
+export function paginaDeProdutos(sobrescritas: Partial<PaginaProdutos> = {}): PaginaProdutos {
+  return { produtos: [produtoNaLista()], pagina: 0, totalProdutos: 1, ...sobrescritas }
+}
+
+export function produtoDetalhe(sobrescritas: Partial<ProdutoDetalhe> = {}): ProdutoDetalhe {
+  return {
+    id: 'prod-1',
+    nome: 'Camisa Básica',
+    descricao: 'Camisa de algodão, gola redonda',
+    categoriaId: 'cat-1',
+    categoria: 'Camisas',
+    ativo: true,
+    versao: 0,
+    situacao: 'EM_ESTOQUE',
+    unidades: 20,
+    precoMinimo: 49.9,
+    precoMaximo: 59.9,
+    opcoes: [
+      { id: 'op-1', nome: 'Cor', valores: [{ id: 'v-1', valor: 'Preta' }] },
+      { id: 'op-2', nome: 'Tamanho', valores: [{ id: 'v-2', valor: 'M' }, { id: 'v-3', valor: 'G' }] },
+    ],
+    variantes: [
+      { id: 'var-1', sku: 'CB-PRE-M', nome: 'Preta · M', valorIds: ['v-1', 'v-2'], preco: 49.9, estoque: 12, ativo: true, estoqueBaixo: false },
+      { id: 'var-2', sku: null, nome: 'Preta · G', valorIds: ['v-1', 'v-3'], preco: 59.9, estoque: 2, ativo: true, estoqueBaixo: true },
+      { id: 'var-3', sku: null, nome: 'Branca · G', valorIds: ['v-1', 'v-3'], preco: 59.9, estoque: 0, ativo: false, estoqueBaixo: false },
+    ],
+    ...sobrescritas,
+  }
 }

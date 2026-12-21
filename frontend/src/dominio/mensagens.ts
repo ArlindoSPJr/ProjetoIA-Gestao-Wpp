@@ -8,3 +8,5 @@ export const MENSAGEM_FALHA_SALVAR_CATEGORIA = 'Não foi possível salvar a cate
 export const MENSAGEM_FALHA_APAGAR_CATEGORIA = 'Não foi possível apagar a categoria. Tente de novo.'
 export const MENSAGEM_FALHA_CARGA_CONFIGURACAO = 'Não foi possível carregar as configurações.'
 export const MENSAGEM_FALHA_SALVAR_CONFIGURACAO = 'Não foi possível salvar as configurações. Tente de novo.'
+export const MENSAGEM_FALHA_CARGA_PRODUTOS = 'Não foi possível carregar os produtos.'
+export const MENSAGEM_FALHA_CARGA_PRODUTO = 'Não foi possível carregar o produto.'
