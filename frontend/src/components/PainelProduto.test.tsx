@@ -4,20 +4,34 @@ import { describe, expect, it, vi } from 'vitest'
 import { produtoDetalhe } from '../../test/fakes'
 import type { ProdutoDetalhe } from '../api/tipos'
 import { PainelProduto } from './PainelProduto'
+import type { AcaoEstoque } from './PainelProduto'
 
 const NOME = 'Detalhe do produto'
 
-function renderizar(produto: ProdutoDetalhe | null, extras: { erro?: boolean; selecionado?: boolean } = {}) {
+type Extras = { erro?: boolean; selecionado?: boolean; acao?: Partial<AcaoEstoque> }
+
+function renderizar(produto: ProdutoDetalhe | null, extras: Extras = {}) {
   const aoFechar = vi.fn()
+  const acao: AcaoEstoque = {
+    executar: vi.fn(async () => true),
+    emAndamento: false,
+    aviso: null,
+    limpar: vi.fn(),
+    ...extras.acao,
+  }
   render(
     <PainelProduto
       selecionado={extras.selecionado ?? true}
       produto={{ dados: produto, erro: extras.erro ?? false }}
+      acao={acao}
       aoFechar={aoFechar}
     />,
   )
-  return { painel: screen.getByRole('complementary', { name: NOME }), aoFechar }
+  return { painel: screen.getByRole('complementary', { name: NOME }), aoFechar, acao }
 }
+
+const campo = (painel: HTMLElement, variante: string) =>
+  within(painel).getByRole('textbox', { name: `Estoque de ${variante}` })
 
 describe('PainelProduto', () => {
   it('deveMostrarOConvite_quandoNadaSelecionado', () => {
@@ -103,5 +117,119 @@ describe('PainelProduto', () => {
     const { painel } = renderizar(produtoDetalhe({ opcoes: [], variantes: [base.variantes[0]] }))
 
     expect(within(painel).getByText('1 variante')).toBeInTheDocument()
+  })
+
+  describe('ajustar estoque', () => {
+    async function abrirEdicao(extras: Extras = {}) {
+      const resultado = renderizar(produtoDetalhe(), extras)
+      await userEvent.click(within(resultado.painel).getByRole('button', { name: 'Ajustar estoque' }))
+      return resultado
+    }
+
+    it('T70 deveListarTodasAsVariantesComSalvarDesabilitado_quandoEntraNoModoEdicao', async () => {
+      const { painel } = await abrirEdicao()
+
+      expect(within(painel).getByText('Ajustar estoque', { selector: 'div' })).toBeInTheDocument()
+      expect(campo(painel, 'Preta · M')).toHaveValue('12')
+      expect(campo(painel, 'Preta · G')).toHaveValue('2')
+      expect(campo(painel, 'Branca · G (inativa)')).toHaveValue('0')
+      expect(within(painel).getByRole('button', { name: 'Salvar estoque' })).toBeDisabled()
+      expect(within(painel).getByText('Variantes alteradas').nextElementSibling).toHaveTextContent('0')
+    })
+
+    it('T70 deveEnviarSoAsAlteradasEContar_quandoMudaDuasVariantes', async () => {
+      const { painel, acao } = await abrirEdicao()
+
+      await userEvent.clear(campo(painel, 'Preta · M'))
+      await userEvent.type(campo(painel, 'Preta · M'), '20')
+      await userEvent.clear(campo(painel, 'Preta · G'))
+      await userEvent.type(campo(painel, 'Preta · G'), '0')
+
+      expect(within(painel).getByText('Variantes alteradas').nextElementSibling).toHaveTextContent('2')
+      expect(within(painel).getByText('antes: 12')).toBeInTheDocument()
+      expect(within(painel).getByText('antes: 2')).toBeInTheDocument()
+      // o total do produto (20 un.) segue as ativas: +8 e −2
+      expect(within(painel).getByText('26 un.')).toBeInTheDocument()
+      await userEvent.click(within(painel).getByRole('button', { name: 'Salvar estoque' }))
+      expect(acao.executar).toHaveBeenCalledWith([
+        { varianteId: 'var-1', estoqueAnterior: 12, estoqueNovo: 20 },
+        { varianteId: 'var-2', estoqueAnterior: 2, estoqueNovo: 0 },
+      ])
+    })
+
+    it('T70 deveSairDaEdicaoMostrandoOsDados_quandoSalvaComSucesso', async () => {
+      const { painel } = await abrirEdicao()
+      await userEvent.type(campo(painel, 'Preta · M'), '1')
+
+      await userEvent.click(within(painel).getByRole('button', { name: 'Salvar estoque' }))
+
+      expect(await within(painel).findByRole('button', { name: 'Ajustar estoque' })).toBeInTheDocument()
+      expect(within(painel).queryByRole('textbox')).not.toBeInTheDocument()
+    })
+
+    it('T70 deveContinuarEmEdicaoComOAviso_quandoSalvarNaoGrava', async () => {
+      const executar = vi.fn(async () => false)
+      const { painel } = await abrirEdicao({ acao: { executar, aviso: 'O estoque de Preta · M mudou (agora 13).' } })
+      await userEvent.type(campo(painel, 'Preta · M'), '1')
+
+      await userEvent.click(within(painel).getByRole('button', { name: 'Salvar estoque' }))
+
+      expect(executar).toHaveBeenCalledOnce()
+      expect(within(painel).getByRole('alert')).toHaveTextContent('O estoque de Preta · M mudou (agora 13).')
+      expect(campo(painel, 'Preta · M')).toHaveValue('121')
+    })
+
+    it('T70 deveVoltarParaALeituraSemEnviar_quandoCancela', async () => {
+      const { painel, acao } = await abrirEdicao()
+      await userEvent.type(campo(painel, 'Preta · M'), '9')
+
+      await userEvent.click(within(painel).getByRole('button', { name: 'Cancelar' }))
+
+      expect(acao.executar).not.toHaveBeenCalled()
+      expect(acao.limpar).toHaveBeenCalledOnce()
+      expect(within(painel).getByRole('button', { name: 'Ajustar estoque' })).toBeInTheDocument()
+      expect(within(painel).getByText('12 un.')).toBeInTheDocument()
+    })
+
+    it('T70 deveManterSalvarDesabilitado_quandoOTextoNaoEInteiroOuVoltaAoValorVisto', async () => {
+      const { painel } = await abrirEdicao()
+      const salvar = within(painel).getByRole('button', { name: 'Salvar estoque' })
+
+      await userEvent.clear(campo(painel, 'Preta · M'))
+      expect(campo(painel, 'Preta · M')).toBeInvalid()
+      expect(salvar).toBeDisabled()
+
+      await userEvent.type(campo(painel, 'Preta · M'), '1,5')
+      expect(campo(painel, 'Preta · M')).toBeInvalid()
+      expect(salvar).toBeDisabled()
+
+      await userEvent.clear(campo(painel, 'Preta · M'))
+      await userEvent.type(campo(painel, 'Preta · M'), '99999999999999999999')
+      expect(campo(painel, 'Preta · M')).toBeInvalid()
+      expect(salvar).toBeDisabled()
+
+      await userEvent.clear(campo(painel, 'Preta · M'))
+      await userEvent.type(campo(painel, 'Preta · M'), '12')
+      expect(campo(painel, 'Preta · M')).toBeValid()
+      expect(salvar).toBeDisabled()
+    })
+
+    it('T70 deveEnviarOAjusteDaVarianteInativaSemMexerNoTotal_quandoEditaEla', async () => {
+      const { painel, acao } = await abrirEdicao()
+
+      await userEvent.clear(campo(painel, 'Branca · G (inativa)'))
+      await userEvent.type(campo(painel, 'Branca · G (inativa)'), '5')
+
+      expect(within(painel).getByText('20 un.')).toBeInTheDocument()
+      await userEvent.click(within(painel).getByRole('button', { name: 'Salvar estoque' }))
+      expect(acao.executar).toHaveBeenCalledWith([{ varianteId: 'var-3', estoqueAnterior: 0, estoqueNovo: 5 }])
+    })
+
+    it('T70 deveBloquearOsControles_quandoSalvando', async () => {
+      const { painel } = await abrirEdicao({ acao: { emAndamento: true } })
+
+      expect(campo(painel, 'Preta · M')).toBeDisabled()
+      expect(within(painel).getByRole('button', { name: 'Cancelar' })).toBeDisabled()
+    })
   })
 })
