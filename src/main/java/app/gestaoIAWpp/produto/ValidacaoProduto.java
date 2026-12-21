@@ -87,7 +87,10 @@ final class ValidacaoProduto {
     }
 
     private static OpcaoForm opcao(OpcaoForm bruta) {
-        String nome = texto(bruta == null ? null : bruta.nome(), MAXIMO_TEXTO_DA_OPCAO, "Informe o nome da opção.",
+        if (bruta == null) {
+            throw invalido("Informe o nome da opção.");
+        }
+        String nome = texto(bruta.nome(), MAXIMO_TEXTO_DA_OPCAO, "Informe o nome da opção.",
                 "O nome da opção deve ter até " + MAXIMO_TEXTO_DA_OPCAO + " caracteres.");
         List<String> brutos = bruta.valores() == null ? List.of() : bruta.valores();
         if (brutos.isEmpty()) {
