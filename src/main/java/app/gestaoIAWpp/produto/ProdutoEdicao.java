@@ -13,8 +13,17 @@ import java.util.UUID;
 public record ProdutoEdicao(Integer versao, String nome, String descricao, UUID categoriaId, Boolean ativo,
         List<OpcaoEdicao> opcoes, List<VarianteEdicao> variantes) {
 
+    /** Lista que não veio no JSON vale vazia, como no criar; a validação recusa o que faltar. */
+    public ProdutoEdicao {
+        opcoes = opcoes == null ? List.of() : opcoes;
+        variantes = variantes == null ? List.of() : variantes;
+    }
+
     /** Uma opção, com os valores na ordem da posição. */
     public record OpcaoEdicao(UUID id, String nome, List<ValorEdicao> valores) {
+        public OpcaoEdicao {
+            valores = valores == null ? List.of() : valores;
+        }
     }
 
     /** Um valor da opção; o texto novo de um valor existente é o renomear (RN07). */
@@ -31,9 +40,8 @@ public record ProdutoEdicao(Integer versao, String nome, String descricao, UUID 
      * A validação mantém a ordem e o tamanho das listas, então quem a chama volta aos ids pelo índice.
      */
     ProdutoForm paraFormulario() {
-        List<OpcaoForm> opcoesForm = opcoes == null ? null : opcoes.stream().map(ProdutoEdicao::paraOpcao).toList();
-        List<VarianteForm> variantesForm = variantes == null ? null
-                : variantes.stream().map(ProdutoEdicao::paraVariante).toList();
+        List<OpcaoForm> opcoesForm = opcoes.stream().map(ProdutoEdicao::paraOpcao).toList();
+        List<VarianteForm> variantesForm = variantes.stream().map(ProdutoEdicao::paraVariante).toList();
         return new ProdutoForm(nome, descricao, categoriaId, ativo, opcoesForm, variantesForm);
     }
 
@@ -41,8 +49,7 @@ public record ProdutoEdicao(Integer versao, String nome, String descricao, UUID 
         if (opcao == null) {
             return null;
         }
-        List<String> textos = opcao.valores() == null ? null
-                : opcao.valores().stream().map(valor -> valor == null ? null : valor.valor()).toList();
+        List<String> textos = opcao.valores().stream().map(valor -> valor == null ? null : valor.valor()).toList();
         return new OpcaoForm(opcao.nome(), textos);
     }
 

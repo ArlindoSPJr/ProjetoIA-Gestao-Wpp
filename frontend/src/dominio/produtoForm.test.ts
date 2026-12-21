@@ -199,7 +199,9 @@ describe('gerarLinhas com variantes existentes', () => {
       'Preta · G · Linho',
       'Areia · M · Linho',
     ])
-    expect(padrao).toHaveLength(8)
+    // a combinação que o produto não tem (Areia · G) não volta com a opção nova
+    expect(padrao).toHaveLength(6)
+    expect(padrao.map((l) => l.nome).some((nome) => nome.startsWith('Areia · G'))).toBe(false)
   })
 
   it('T68 deveManterAExistenteDeUmProdutoSemOpcoes_ePerderAoRemoverOValor', () => {

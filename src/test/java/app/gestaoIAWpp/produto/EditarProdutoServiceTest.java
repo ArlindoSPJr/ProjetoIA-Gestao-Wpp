@@ -360,8 +360,8 @@ class EditarProdutoServiceTest {
     }
 
     @Test
-    @DisplayName("RN07 trocar os nomes de dois valores na mesma edição é 400: o banco recusaria a troca no meio do flush")
-    void deveRecusarComBadRequest_quandoTrocaOsNomesDeDoisValores() {
+    @DisplayName("RN07 trocar os nomes de dois valores na mesma edição é aceito, em duas fases para não bater no UNIQUE")
+    void deveTrocarOsNomes_quandoTrocaOsNomesDeDoisValores() {
         camisaBasica();
         ProdutoEdicao e = igual();
         ProdutoEdicao.OpcaoEdicao cor = e.opcoes().stream().filter(o -> o.nome().equals("Cor")).findFirst().orElseThrow();
@@ -369,15 +369,22 @@ class EditarProdutoServiceTest {
                 new ProdutoEdicao.ValorEdicao(cor.valores().get(0).id(), cor.valores().get(1).valor()),
                 new ProdutoEdicao.ValorEdicao(cor.valores().get(1).id(), cor.valores().get(0).valor())));
         List<ProdutoEdicao.OpcaoEdicao> opcoes = e.opcoes().stream().map(o -> o == cor ? trocada : o).toList();
+        List<ProdutoEdicao.VarianteEdicao> variantes = e.variantes().stream()
+                .map(v -> new ProdutoEdicao.VarianteEdicao(v.id(), v.sku(), v.preco(), v.estoque(), v.estoqueAnterior(),
+                        v.ativo(), v.valores().stream().map(t -> t.equals("Preta") ? "Areia" : t.equals("Areia") ? "Preta" : t).toList()))
+                .toList();
 
-        assertThatThrownBy(() -> editar(com(e, opcoes, e.variantes()))).isInstanceOf(CadastroInvalidoException.class)
-                .hasMessageContaining("Areia");
-        verify(produtos, never()).excluirValores(any());
+        ProdutoDetalhe detalhe = editar(com(e, opcoes, variantes));
+
+        assertThat(detalhe.variantes()).extracting(VarianteDetalhe::nome)
+                .containsExactlyInAnyOrder("Areia · M", "Areia · G", "Preta · M");
+        // a primeira fase grava nomes provisórios e o flush manda o UPDATE antes da segunda
+        verify(produtos, org.mockito.Mockito.times(2)).flush();
     }
 
     @Test
-    @DisplayName("RN07 trocar os nomes de duas opções na mesma edição é 400")
-    void deveRecusarComBadRequest_quandoTrocaOsNomesDeDuasOpcoes() {
+    @DisplayName("RN07 trocar os nomes de duas opções na mesma edição é aceito")
+    void deveTrocarOsNomes_quandoTrocaOsNomesDeDuasOpcoes() {
         camisaBasica();
         ProdutoEdicao e = igual();
         ProdutoEdicao.OpcaoEdicao primeira = e.opcoes().get(0);
@@ -386,8 +393,55 @@ class EditarProdutoServiceTest {
                 new ProdutoEdicao.OpcaoEdicao(primeira.id(), segunda.nome(), primeira.valores()),
                 new ProdutoEdicao.OpcaoEdicao(segunda.id(), primeira.nome(), segunda.valores()));
 
-        assertThatThrownBy(() -> editar(com(e, opcoes, e.variantes()))).isInstanceOf(CadastroInvalidoException.class)
-                .hasMessageContaining(segunda.nome());
+        ProdutoDetalhe detalhe = editar(com(e, opcoes, e.variantes()));
+
+        assertThat(detalhe.opcoes()).extracting(OpcaoDetalhe::nome).containsExactly("Tamanho", "Cor");
+    }
+
+    @Test
+    @DisplayName("RN07 sem colisão de nomes só há um flush")
+    void deveFazerUmSoFlush_quandoNenhumNomeColide() {
+        camisaBasica();
+
+        editar(igual());
+
+        verify(produtos, org.mockito.Mockito.times(1)).flush();
+    }
+
+    @Test
+    @DisplayName("RN19 opção, valor ou variante informados duas vezes são recusados")
+    void deveRecusarComBadRequest_quandoIdRepetido() {
+        camisaBasica();
+        ProdutoEdicao e = igual();
+        ProdutoEdicao.OpcaoEdicao cor = e.opcoes().get(0);
+        ProdutoEdicao.OpcaoEdicao tamanho = e.opcoes().get(1);
+        List<ProdutoEdicao.OpcaoEdicao> opcaoRepetida = List.of(cor,
+                new ProdutoEdicao.OpcaoEdicao(cor.id(), "Outra", tamanho.valores()));
+        List<ProdutoEdicao.OpcaoEdicao> valorRepetido = List.of(cor, new ProdutoEdicao.OpcaoEdicao(tamanho.id(), "Tamanho",
+                List.of(new ProdutoEdicao.ValorEdicao(cor.valores().get(0).id(), "M"), tamanho.valores().get(1))));
+        ProdutoEdicao.VarianteEdicao primeira = e.variantes().get(0);
+        List<ProdutoEdicao.VarianteEdicao> varianteRepetida = List.of(primeira,
+                new ProdutoEdicao.VarianteEdicao(primeira.id(), "OUTRO", primeira.preco(), primeira.estoque(),
+                        primeira.estoqueAnterior(), primeira.ativo(), e.variantes().get(1).valores()));
+
+        assertThatThrownBy(() -> editar(com(e, opcaoRepetida, e.variantes()))).isInstanceOf(CadastroInvalidoException.class)
+                .hasMessage("A opção Cor foi informada mais de uma vez.");
+        assertThatThrownBy(() -> editar(com(e, valorRepetido, e.variantes()))).isInstanceOf(CadastroInvalidoException.class)
+                .hasMessage("Valor não encontrado neste produto.");
+        assertThatThrownBy(() -> editar(com(e, e.opcoes(), varianteRepetida))).isInstanceOf(CadastroInvalidoException.class)
+                .hasMessage("Informe uma vez cada variante, com o estoque que o painel mostrava.");
+    }
+
+    @Test
+    @DisplayName("RN04 PUT sem as listas de opções e de variantes é 400, não erro interno")
+    void deveRecusarComBadRequest_quandoOsCamposDeListaNaoVieram() {
+        camisaBasica();
+        ProdutoEdicao e = igual();
+
+        assertThatThrownBy(() -> editar(com(e, null, e.variantes()))).isInstanceOf(CadastroInvalidoException.class);
+        assertThat(com(e, null, null).opcoes()).isEmpty();
+        assertThat(com(e, null, null).variantes()).isEmpty();
+        assertThat(new ProdutoEdicao.OpcaoEdicao(null, "X", null).valores()).isEmpty();
     }
 
     @Test

@@ -24,6 +24,9 @@ final class PlanoDeEdicao {
     private final ProdutoForm form;
     private final Set<UUID> opcoesExcluidas = new LinkedHashSet<>();
     private final Set<UUID> valoresExcluidos = new LinkedHashSet<>();
+    // Itens mantidos cujo nome atual é o nome novo de outro: ganham um nome provisório antes (troca de nomes).
+    private final Set<UUID> opcoesALiberar = new HashSet<>();
+    private final Set<UUID> valoresALiberar = new HashSet<>();
     private final List<Variante> variantesExcluidas;
     private final List<AjusteEstoque> ajustes = new ArrayList<>();
 
@@ -39,9 +42,8 @@ final class PlanoDeEdicao {
     }
 
     /**
-     * RN07: opção ou valor que o produto não tem é 400; opção excluída só se tinha um único valor. Nome que ainda é de
-     * outro item mantido (troca de nomes) também é 400: o Hibernate grava os INSERTs antes dos UPDATEs e o banco
-     * recusaria a colisão transitória do UNIQUE.
+     * RN07: opção ou valor que o produto não tem é 400; opção excluída só se tinha um único valor. Os nomes em disputa
+     * entre itens mantidos são separados por {@link #liberarNomes}.
      */
     private void conferirOpcoes(Produto produto) {
         Map<UUID, Opcao> doBanco = porId(produto.getOpcoes(), Opcao::getId);
@@ -76,12 +78,12 @@ final class PlanoDeEdicao {
     }
 
     private void conferirNomesDasOpcoes(Map<UUID, Opcao> doBanco, List<ProdutoEdicao.OpcaoEdicao> opcoes) {
-        conferirTrocaDeNomes(opcoes.stream().map(ProdutoEdicao.OpcaoEdicao::id).toList(),
+        opcoesALiberar.addAll(nomesAindaEmUso(opcoes.stream().map(ProdutoEdicao.OpcaoEdicao::id).toList(),
                 form.opcoes().stream().map(OpcaoForm::nome).toList(),
-                id -> doBanco.get(id).getNome());
+                id -> doBanco.get(id).getNome()));
     }
 
-    private static void conferirValores(Opcao opcao, ProdutoEdicao.OpcaoEdicao opcaoEdicao, OpcaoForm formulario,
+    private void conferirValores(Opcao opcao, ProdutoEdicao.OpcaoEdicao opcaoEdicao, OpcaoForm formulario,
             Set<UUID> valoresMantidos) {
         Map<UUID, ValorOpcao> doBanco = porId(opcao.getValores(), ValorOpcao::getId);
         List<UUID> ids = opcaoEdicao.valores().stream().map(ProdutoEdicao.ValorEdicao::id).toList();
@@ -90,22 +92,39 @@ final class PlanoDeEdicao {
                 throw new CadastroInvalidoException("Valor não encontrado neste produto.");
             }
         }
-        conferirTrocaDeNomes(ids, formulario.valores(), id -> doBanco.get(id).getValor());
+        valoresALiberar.addAll(nomesAindaEmUso(ids, formulario.valores(), id -> doBanco.get(id).getValor()));
     }
 
-    /** O nome novo do item i não pode ser o nome atual de outro item mantido: seria uma troca de nomes. */
-    private static void conferirTrocaDeNomes(List<UUID> ids, List<String> novos, Function<UUID, String> nomeAtual) {
+    /** Os itens mantidos cujo nome atual é o nome novo de outro item: o UNIQUE do banco recusaria a colisão no flush. */
+    private static Set<UUID> nomesAindaEmUso(List<UUID> ids, List<String> novos, Function<UUID, String> nomeAtual) {
+        Set<UUID> emUso = new HashSet<>();
         for (int i = 0; i < ids.size(); i++) {
             for (UUID outro : ids) {
                 if (outro != null && !outro.equals(ids.get(i)) && novos.get(i).equals(nomeAtual.apply(outro))) {
-                    throw new CadastroInvalidoException(mensagemDeNomeEmUso(novos.get(i)));
+                    emUso.add(outro);
                 }
             }
         }
+        return emUso;
     }
 
-    private static String mensagemDeNomeEmUso(String nome) {
-        return "\"" + nome + "\" ainda é o nome de outro item. Salve a troca de nomes em duas etapas.";
+    /**
+     * Troca de nomes (P e M viram M e P) ou nome reaproveitado (P vira PP e entra outro P): o Hibernate grava os INSERTs
+     * antes dos UPDATEs e o UNIQUE recusaria o meio do caminho. Quem tem o nome em disputa ganha um provisório, que o
+     * chamador grava (flush) antes do {@link #aplicarEm}. Devolve se houve algum.
+     */
+    boolean liberarNomes(Produto produto) {
+        for (Opcao opcao : produto.getOpcoes()) {
+            if (opcoesALiberar.contains(opcao.getId())) {
+                opcao.atualizar("~" + UUID.randomUUID(), opcao.getPosicao());
+            }
+            for (ValorOpcao valor : opcao.getValores()) {
+                if (valoresALiberar.contains(valor.getId())) {
+                    valor.atualizar("~" + UUID.randomUUID(), valor.getPosicao());
+                }
+            }
+        }
+        return !opcoesALiberar.isEmpty() || !valoresALiberar.isEmpty();
     }
 
     private void excluirSeSaiu(Opcao opcao, Set<UUID> opcoesMantidas, Set<UUID> valoresMantidos) {

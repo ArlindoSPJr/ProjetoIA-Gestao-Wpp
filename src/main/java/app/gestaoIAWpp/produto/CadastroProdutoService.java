@@ -106,6 +106,9 @@ public class CadastroProdutoService {
         if (excluir(plano)) {
             produto = carregar(empresaId, id);
         }
+        if (plano.liberarNomes(produto)) {
+            produtos.flush();
+        }
         plano.aplicarEm(produto);
         produtos.flush();
         for (AjusteEstoque ajuste : plano.ajustes()) {
@@ -148,7 +151,8 @@ public class CadastroProdutoService {
         if (!plano.opcoesExcluidas().isEmpty()) {
             produtos.excluirOpcoes(plano.opcoesExcluidas());
         }
-        return !plano.variantesExcluidas().isEmpty() || !plano.valoresExcluidos().isEmpty();
+        return !plano.variantesExcluidas().isEmpty() || !plano.valoresExcluidos().isEmpty()
+                || !plano.opcoesExcluidas().isEmpty();
     }
 
     /** RN03: o nome da categoria da empresa (nulo sem categoria), com a linha travada até o commit; inexistente é 400. */

@@ -63,17 +63,14 @@ export function gerarLinhas(opcoes: OpcaoEstado[], removidas: ReadonlySet<string
     (ate, valores) => ate.flatMap((parcial) => valores.map((valor) => [...parcial, valor])),
     [[]],
   )
-  return combinacoes
-    .map((valores) => {
-      const existente = acharExistente(comValores, valores, existentes)
-      return {
-        chave: existente?.id ?? valores.map((valor) => valor.chave).join('|'),
-        nome: valores.map((valor) => valor.texto).join(' · '),
-        valores: valores.map((valor) => valor.texto),
-        existente,
-      }
-    })
-    .filter((linha) => !removidas.has(linha.chave))
+  return combinacoes.flatMap((valores) => {
+    const existente = acharExistente(comValores, valores, existentes)
+    const chave = valores.map((valor) => valor.chave).join('|')
+    // Opção nova não traz de volta a combinação que o produto já não tinha: vale a chave só das opções que já existem.
+    const chaveDasExistentes = valores.filter((_, i) => comValores[i].id !== undefined).map((valor) => valor.chave).join('|')
+    const linha = { chave: existente?.id ?? chave, nome: valores.map((valor) => valor.texto).join(' · '), valores: valores.map((valor) => valor.texto), existente }
+    return removidas.has(linha.chave) || (existente === undefined && removidas.has(chaveDasExistentes)) ? [] : [linha]
+  })
 }
 
 type Estado = {

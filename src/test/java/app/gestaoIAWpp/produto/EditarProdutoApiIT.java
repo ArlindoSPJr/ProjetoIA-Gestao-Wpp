@@ -267,7 +267,7 @@ class EditarProdutoApiIT {
     }
 
     @Test
-    @DisplayName("T31 renomear opção e valor mantém os ids e as variantes; trocar o nome de duas variantes não perde estoque")
+    @DisplayName("T31 renomear opção e valor mantém os ids e as variantes")
     void deveManterOsIds_quandoRenomeia() throws Exception {
         List<String> variantes = List.of(
                 v(pretaM, "ZZE-PM", "59.90", 14, 14, "Preto", "M"), v(pretaG, "ZZE-PG", "59.90", 2, 2, "Preto", "G"),
@@ -282,6 +282,60 @@ class EditarProdutoApiIT {
                 .andExpect(jsonPath("$.variantes[?(@.id == '%s')].nome".formatted(pretaM)).value("Preto · M"));
 
         assertThat(jdbc.queryForObject("SELECT valor FROM valor_opcao WHERE id = ?", String.class, preta)).isEqualTo("Preto");
+    }
+
+    @Test
+    @DisplayName("RN07 RN08 exclusão junto com renomear o produto, mudar preço e criar variante grava tudo")
+    void deveGravarTudo_quandoExcluiValorERenomeiaECriaNoMesmoPut() throws Exception {
+        String tamanhoNovo = o(tamanho, "Tamanho", val(m, "M"), val(null, "GG"));
+        List<String> variantes = List.of(
+                v(pretaM, "ZZE-PM", "70.00", 14, 14, "Preta", "M"), v(areiaM, "ZZE-AM", "59.90", 5, 5, "Areia", "M"),
+                nova("ZZE-PGG", "64.90", 0, "Preta", "GG"));
+
+        editar(corpo(4, "Zz Editar Camisa Nova", o(cor, "Cor", val(preta, "Preta"), val(areia, "Areia")) + "," + tamanhoNovo,
+                variantes))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nome").value("Zz Editar Camisa Nova"))
+                .andExpect(jsonPath("$.variantes", hasSize(3)));
+
+        assertThat(nomeNoBanco()).isEqualTo("Zz Editar Camisa Nova");
+        assertThat(jdbc.queryForObject("SELECT preco FROM variante WHERE id = ?", java.math.BigDecimal.class, pretaM))
+                .isEqualByComparingTo("70.00");
+        assertThat(contar("SELECT count(*) FROM valor_opcao WHERE opcao_id IN (SELECT id FROM opcao WHERE produto_id = ?)"))
+                .isEqualTo(4);
+        assertThat(contar("SELECT count(*) FROM variante WHERE produto_id = ?")).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("RN07 trocar os nomes de dois valores, e de duas opções, na mesma edição")
+    void deveTrocarOsNomes_quandoDoisValoresEDuasOpcoesTrocamDeNome() throws Exception {
+        List<String> variantes = List.of(
+                v(pretaM, "ZZE-PM", "59.90", 14, 14, "Areia", "M"), v(pretaG, "ZZE-PG", "59.90", 2, 2, "Areia", "G"),
+                v(areiaM, "ZZE-AM", "59.90", 5, 5, "Preta", "M"), v(areiaG, "ZZE-AG", "59.90", 0, 0, "Preta", "G"));
+
+        editar(corpo(4, "Zz Editar Camisa", o(cor, "Tamanho", val(preta, "Areia"), val(areia, "Preta")) + ","
+                + o(tamanho, "Cor", val(m, "M"), val(g, "G")), variantes))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.variantes[?(@.id == '%s')].nome".formatted(pretaM)).value("Areia · M"));
+
+        assertThat(jdbc.queryForObject("SELECT valor FROM valor_opcao WHERE id = ?", String.class, preta)).isEqualTo("Areia");
+        assertThat(jdbc.queryForObject("SELECT valor FROM valor_opcao WHERE id = ?", String.class, areia)).isEqualTo("Preta");
+    }
+
+    @Test
+    @DisplayName("RN07 renomear um valor e reaproveitar o nome antigo num valor novo na mesma edição")
+    void deveAceitar_quandoUmValorGanhaONomeAntigoDeOutroQueFoiRenomeado() throws Exception {
+        List<String> variantes = new java.util.ArrayList<>(basicas());
+        variantes.set(0, v(pretaM, "ZZE-PM", "59.90", 14, 14, "Preta", "MM"));
+        variantes.set(2, v(areiaM, "ZZE-AM", "59.90", 5, 5, "Areia", "MM"));
+        variantes.add(nova("ZZE-PNOVO", "64.90", 0, "Preta", "M"));
+
+        editar(corpo(4, "Zz Editar Camisa", o(cor, "Cor", val(preta, "Preta"), val(areia, "Areia")) + ","
+                + o(tamanho, "Tamanho", val(m, "MM"), val(g, "G"), val(null, "M")), variantes))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.variantes", hasSize(5)));
+
+        assertThat(jdbc.queryForObject("SELECT valor FROM valor_opcao WHERE id = ?", String.class, m)).isEqualTo("MM");
     }
 
     @Test
