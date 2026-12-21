@@ -36,8 +36,9 @@ function abrir(rotas: Rotas = {}, produto: ProdutoDetalhe = CAMISA) {
     aoNaoEncontrado: vi.fn(),
     aoCategoriaCriada: vi.fn(),
   }
-  render(<ModalProduto categorias={[CAMISAS]} produto={produto} {...props} />)
-  return { mock, ...props, dialogo: screen.getByRole('dialog', { name: 'Editar produto' }) }
+  const { rerender } = render(<ModalProduto categorias={[CAMISAS]} produto={produto} {...props} />)
+  const reabrirCom = (novo: ProdutoDetalhe) => rerender(<ModalProduto categorias={[CAMISAS]} produto={novo} {...props} />)
+  return { mock, reabrirCom, ...props, dialogo: screen.getByRole('dialog', { name: 'Editar produto' }) }
 }
 
 const corpoEnviado = (mock: ReturnType<typeof fakeFetch>['mock']) => {
@@ -197,5 +198,32 @@ describe('ModalProduto no modo editar', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Descartar' }))
 
     expect(aoFechar).toHaveBeenCalledTimes(1)
+  })
+
+  it('T69 CA11 deveReenviarAVersaoQueOModalViu_quandoOChamadorRecarregaOProdutoDepoisDoConflito', async () => {
+    const erro = 'Este produto foi alterado por outra pessoa. Recarregue para ver a versão atual.'
+    const { mock, reabrirCom } = abrir({ 'PUT /api/produtos/prod-9': { status: 409, corpo: { erro } } })
+    await salvar()
+    await screen.findByRole('alert')
+
+    reabrirCom({ ...CAMISA, nome: 'Camisa do outro atendente', versao: 5 })
+    await salvar()
+
+    await waitFor(() => expect(mock.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(2))
+    const envios = mock.mock.calls.filter(([, init]) => init?.method === 'PUT').map(([, init]) => JSON.parse(String(init?.body)))
+    expect(envios.map((corpo) => corpo.versao)).toEqual([4, 4])
+    expect(envios[1].nome).toBe('Camisa Básica')
+  })
+
+  it('deveNaoOferecerALixeira_quandoOProdutoNaoTemOpcoesESoTemAVarianteUnica', () => {
+    const semOpcoes = produtoDetalhe({
+      id: 'prod-9',
+      opcoes: [],
+      variantes: [{ id: 'u', sku: null, nome: 'Única', valorIds: [], preco: 10, estoque: 3, ativo: true, estoqueBaixo: false }],
+    })
+
+    abrir({}, semOpcoes)
+
+    expect(screen.queryByRole('button', { name: /Remover variante/ })).not.toBeInTheDocument()
   })
 })

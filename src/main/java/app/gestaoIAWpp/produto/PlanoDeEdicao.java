@@ -38,13 +38,20 @@ final class PlanoDeEdicao {
         return new PlanoDeEdicao(produto, edicao, form);
     }
 
-    /** RN07: opção ou valor que o produto não tem é 400; opção excluída só se tinha um único valor. */
+    /**
+     * RN07: opção ou valor que o produto não tem é 400; opção excluída só se tinha um único valor. Nome que ainda é de
+     * outro item mantido (troca de nomes) também é 400: o Hibernate grava os INSERTs antes dos UPDATEs e o banco
+     * recusaria a colisão transitória do UNIQUE.
+     */
     private void conferirOpcoes(Produto produto) {
         Map<UUID, Opcao> doBanco = porId(produto.getOpcoes(), Opcao::getId);
         Set<UUID> mantidas = new HashSet<>();
         Set<UUID> valoresMantidos = new HashSet<>();
-        for (ProdutoEdicao.OpcaoEdicao opcaoEdicao : opcoesDaEdicao()) {
+        List<ProdutoEdicao.OpcaoEdicao> opcoes = edicao.opcoes();
+        for (int i = 0; i < opcoes.size(); i++) {
+            ProdutoEdicao.OpcaoEdicao opcaoEdicao = opcoes.get(i);
             if (opcaoEdicao.id() == null) {
+                conferirValoresDeOpcaoNova(opcaoEdicao);
                 continue;
             }
             Opcao opcao = doBanco.get(opcaoEdicao.id());
@@ -54,23 +61,51 @@ final class PlanoDeEdicao {
             if (!mantidas.add(opcao.getId())) {
                 throw new CadastroInvalidoException("A opção " + opcao.getNome() + " foi informada mais de uma vez.");
             }
-            conferirValores(opcao, opcaoEdicao, valoresMantidos);
+            conferirValores(opcao, opcaoEdicao, form.opcoes().get(i), valoresMantidos);
         }
+        conferirNomesDasOpcoes(doBanco, opcoes);
         for (Opcao opcao : doBanco.values()) {
             excluirSeSaiu(opcao, mantidas, valoresMantidos);
         }
     }
 
-    private static void conferirValores(Opcao opcao, ProdutoEdicao.OpcaoEdicao opcaoEdicao, Set<UUID> valoresMantidos) {
+    private static void conferirValoresDeOpcaoNova(ProdutoEdicao.OpcaoEdicao opcaoEdicao) {
+        if (opcaoEdicao.valores().stream().anyMatch(valor -> valor.id() != null)) {
+            throw new CadastroInvalidoException("Valor não encontrado neste produto.");
+        }
+    }
+
+    private void conferirNomesDasOpcoes(Map<UUID, Opcao> doBanco, List<ProdutoEdicao.OpcaoEdicao> opcoes) {
+        conferirTrocaDeNomes(opcoes.stream().map(ProdutoEdicao.OpcaoEdicao::id).toList(),
+                form.opcoes().stream().map(OpcaoForm::nome).toList(),
+                id -> doBanco.get(id).getNome());
+    }
+
+    private static void conferirValores(Opcao opcao, ProdutoEdicao.OpcaoEdicao opcaoEdicao, OpcaoForm formulario,
+            Set<UUID> valoresMantidos) {
         Map<UUID, ValorOpcao> doBanco = porId(opcao.getValores(), ValorOpcao::getId);
-        for (ProdutoEdicao.ValorEdicao valor : opcaoEdicao.valores()) {
-            if (valor.id() == null) {
-                continue;
-            }
-            if (!doBanco.containsKey(valor.id()) || !valoresMantidos.add(valor.id())) {
+        List<UUID> ids = opcaoEdicao.valores().stream().map(ProdutoEdicao.ValorEdicao::id).toList();
+        for (UUID id : ids) {
+            if (id != null && (!doBanco.containsKey(id) || !valoresMantidos.add(id))) {
                 throw new CadastroInvalidoException("Valor não encontrado neste produto.");
             }
         }
+        conferirTrocaDeNomes(ids, formulario.valores(), id -> doBanco.get(id).getValor());
+    }
+
+    /** O nome novo do item i não pode ser o nome atual de outro item mantido: seria uma troca de nomes. */
+    private static void conferirTrocaDeNomes(List<UUID> ids, List<String> novos, Function<UUID, String> nomeAtual) {
+        for (int i = 0; i < ids.size(); i++) {
+            for (UUID outro : ids) {
+                if (outro != null && !outro.equals(ids.get(i)) && novos.get(i).equals(nomeAtual.apply(outro))) {
+                    throw new CadastroInvalidoException(mensagemDeNomeEmUso(novos.get(i)));
+                }
+            }
+        }
+    }
+
+    private static String mensagemDeNomeEmUso(String nome) {
+        return "\"" + nome + "\" ainda é o nome de outro item. Salve a troca de nomes em duas etapas.";
     }
 
     private void excluirSeSaiu(Opcao opcao, Set<UUID> opcoesMantidas, Set<UUID> valoresMantidos) {
@@ -90,7 +125,7 @@ final class PlanoDeEdicao {
     private List<Variante> conferirVariantes(Produto produto) {
         Map<UUID, Variante> doBanco = porId(produto.getVariantes(), Variante::getId);
         Set<UUID> mantidas = new HashSet<>();
-        for (ProdutoEdicao.VarianteEdicao v : variantesDaEdicao()) {
+        for (ProdutoEdicao.VarianteEdicao v : edicao.variantes()) {
             if (v.id() == null) {
                 continue;
             }
@@ -140,8 +175,8 @@ final class PlanoDeEdicao {
         Map<UUID, Opcao> opcoes = porId(produto.getOpcoes(), Opcao::getId);
         List<Map<String, ValorOpcao>> valoresPorOpcao = new ArrayList<>();
         for (int i = 0; i < form.opcoes().size(); i++) {
-            Opcao opcao = opcaoDe(produto, opcoes, opcoesDaEdicao().get(i).id(), form.opcoes().get(i), i);
-            valoresPorOpcao.add(aplicarValores(opcao, opcoesDaEdicao().get(i), form.opcoes().get(i)));
+            Opcao opcao = opcaoDe(produto, opcoes, edicao.opcoes().get(i).id(), form.opcoes().get(i), i);
+            valoresPorOpcao.add(aplicarValores(opcao, edicao.opcoes().get(i), form.opcoes().get(i)));
         }
         Map<UUID, Variante> variantes = porId(produto.getVariantes(), Variante::getId);
         for (int k = 0; k < form.variantes().size(); k++) {
@@ -150,7 +185,7 @@ final class PlanoDeEdicao {
             for (int i = 0; i < valoresPorOpcao.size(); i++) {
                 valores.add(valoresPorOpcao.get(i).get(formulario.valores().get(i)));
             }
-            UUID id = variantesDaEdicao().get(k).id();
+            UUID id = edicao.variantes().get(k).id();
             if (id == null) {
                 produto.adicionarVariante(new Variante(produto, formulario.sku(), formulario.preco(),
                         formulario.estoque(), formulario.ativo(), valores));
@@ -190,14 +225,6 @@ final class PlanoDeEdicao {
             porTexto.put(texto, valor);
         }
         return porTexto;
-    }
-
-    private List<ProdutoEdicao.OpcaoEdicao> opcoesDaEdicao() {
-        return edicao.opcoes() == null ? List.of() : edicao.opcoes();
-    }
-
-    private List<ProdutoEdicao.VarianteEdicao> variantesDaEdicao() {
-        return edicao.variantes() == null ? List.of() : edicao.variantes();
     }
 
     private static <T> Map<UUID, T> porId(java.util.Collection<T> itens, Function<T, UUID> id) {

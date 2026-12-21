@@ -359,6 +359,53 @@ class EditarProdutoServiceTest {
                 .isInstanceOf(VarianteNaoEncontradaException.class);
     }
 
+    @Test
+    @DisplayName("RN07 trocar os nomes de dois valores na mesma edição é 400: o banco recusaria a troca no meio do flush")
+    void deveRecusarComBadRequest_quandoTrocaOsNomesDeDoisValores() {
+        camisaBasica();
+        ProdutoEdicao e = igual();
+        ProdutoEdicao.OpcaoEdicao cor = e.opcoes().stream().filter(o -> o.nome().equals("Cor")).findFirst().orElseThrow();
+        ProdutoEdicao.OpcaoEdicao trocada = new ProdutoEdicao.OpcaoEdicao(cor.id(), cor.nome(), List.of(
+                new ProdutoEdicao.ValorEdicao(cor.valores().get(0).id(), cor.valores().get(1).valor()),
+                new ProdutoEdicao.ValorEdicao(cor.valores().get(1).id(), cor.valores().get(0).valor())));
+        List<ProdutoEdicao.OpcaoEdicao> opcoes = e.opcoes().stream().map(o -> o == cor ? trocada : o).toList();
+
+        assertThatThrownBy(() -> editar(com(e, opcoes, e.variantes()))).isInstanceOf(CadastroInvalidoException.class)
+                .hasMessageContaining("Areia");
+        verify(produtos, never()).excluirValores(any());
+    }
+
+    @Test
+    @DisplayName("RN07 trocar os nomes de duas opções na mesma edição é 400")
+    void deveRecusarComBadRequest_quandoTrocaOsNomesDeDuasOpcoes() {
+        camisaBasica();
+        ProdutoEdicao e = igual();
+        ProdutoEdicao.OpcaoEdicao primeira = e.opcoes().get(0);
+        ProdutoEdicao.OpcaoEdicao segunda = e.opcoes().get(1);
+        List<ProdutoEdicao.OpcaoEdicao> opcoes = List.of(
+                new ProdutoEdicao.OpcaoEdicao(primeira.id(), segunda.nome(), primeira.valores()),
+                new ProdutoEdicao.OpcaoEdicao(segunda.id(), primeira.nome(), segunda.valores()));
+
+        assertThatThrownBy(() -> editar(com(e, opcoes, e.variantes()))).isInstanceOf(CadastroInvalidoException.class)
+                .hasMessageContaining(segunda.nome());
+    }
+
+    @Test
+    @DisplayName("RN19 id de valor numa opção nova é 400, não erro interno")
+    void deveRecusarComBadRequest_quandoOpcaoNovaTrazIdDeValor() {
+        camisaBasica();
+        ProdutoEdicao e = igual();
+        List<ProdutoEdicao.OpcaoEdicao> opcoes = mais(e.opcoes(), new ProdutoEdicao.OpcaoEdicao(null, "Tecido",
+                List.of(new ProdutoEdicao.ValorEdicao(UUID.randomUUID(), "Algodão"))));
+        List<ProdutoEdicao.VarianteEdicao> variantes = e.variantes().stream()
+                .map(v -> new ProdutoEdicao.VarianteEdicao(v.id(), v.sku(), v.preco(), v.estoque(), v.estoqueAnterior(),
+                        v.ativo(), mais(v.valores(), "Algodão")))
+                .toList();
+
+        assertThatThrownBy(() -> editar(com(e, opcoes, variantes))).isInstanceOf(CadastroInvalidoException.class)
+                .hasMessage("Valor não encontrado neste produto.");
+    }
+
     /** Como {@link #igual()}, para qualquer produto do catálogo. */
     private ProdutoEdicao formularioDe(Produto p, int versao) {
         Produto anterior = camisa;

@@ -58,7 +58,7 @@ const textoDeVariantes = (quantidade: number) => `${quantidade} ${quantidade ===
 // detalhe e o que já existe leva o id (e o estoque visto), para o backend saber o que é novo, o que mudou e o que saiu.
 export function ModalProduto(props: Props) {
   const { categorias, produto, aoFechar, aoCategoriaCriada } = props
-  const [inicial] = useState(() => (produto === undefined ? null : estadoDoDetalhe(produto)))
+  const [inicial] = useState(() => (produto === undefined ? null : { ...estadoDoDetalhe(produto), versao: produto.versao }))
   const existentes = inicial?.existentes ?? SEM_EXISTENTES
   const [nome, setNome] = useState(produto?.nome ?? '')
   const [descricao, setDescricao] = useState(produto?.descricao ?? '')
@@ -101,7 +101,7 @@ export function ModalProduto(props: Props) {
     if (props.produto !== undefined) {
       const editando: Editar = props
       try {
-        editando.aoEditado(await editarProduto(editando.produto.id, montarEdicao({ ...estado, versao: editando.produto.versao, ativo, existentes })))
+        editando.aoEditado(await editarProduto(editando.produto.id, montarEdicao({ ...estado, versao: inicial?.versao ?? editando.produto.versao, ativo, existentes })))
       } catch (falha) {
         tratarFalhaDaEdicao(falha, editando)
       }
@@ -245,7 +245,7 @@ export function ModalProduto(props: Props) {
                     setLinhas((atuais) => ({ ...atuais, [linha.chave]: { ...dadosDeLinha(atuais, linha.chave), ...parcial } }))
                   }
                   nova={produto !== undefined && linha.existente === undefined}
-                  aoRemover={linha.chave === '' ? undefined : () => setRemovidas(new Set([...removidas, linha.chave]))}
+                  aoRemover={linha.chave === '' || (produto !== undefined && opcoes.length === 0) ? undefined : () => setRemovidas(new Set([...removidas, linha.chave]))}
                 />
               ))}
             </ul>
