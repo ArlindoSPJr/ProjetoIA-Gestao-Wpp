@@ -5,6 +5,7 @@ import type {
   ConfiguracaoEmpresa,
   ConversaDetalhe,
   DadosCategoria,
+  DadosProduto,
   FiltroProdutos,
   PaginaPedidos,
   PaginaProdutos,
@@ -155,6 +156,17 @@ export function buscarProdutos(filtro: FiltroProdutos, pagina: number): Promise<
 
 export function buscarProduto(id: string): Promise<ProdutoDetalhe> {
   return obter<ProdutoDetalhe>(`/api/produtos/${id}`)
+}
+
+// RN03 a RN06: 201 com o detalhe; 400 (dado inválido) e 409 (SKU já usado) trazem o `erro` que o modal mostra.
+export async function criarProduto(dados: DadosProduto): Promise<ProdutoDetalhe> {
+  const resposta = await fetch('/api/produtos', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(dados),
+  })
+  await garantirOk(resposta)
+  return (await resposta.json()) as ProdutoDetalhe
 }
 
 // Tudo ou nada (RN11): `estoqueAnterior` é o valor que o painel mostrava; se mudou no banco, o backend responde 409.

@@ -1,7 +1,9 @@
 package app.gestaoIAWpp.produto;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
@@ -20,6 +22,7 @@ import java.util.UUID;
 class Produto {
 
     @Id
+    @GeneratedValue
     private UUID id;
 
     @Column(name = "empresa_id", nullable = false)
@@ -39,17 +42,16 @@ class Produto {
     @Column(nullable = false)
     private boolean ativo;
 
-    @OneToMany(mappedBy = "produto")
+    @OneToMany(mappedBy = "produto", cascade = CascadeType.PERSIST)
     private Set<Opcao> opcoes = new LinkedHashSet<>();
 
-    @OneToMany(mappedBy = "produto")
+    @OneToMany(mappedBy = "produto", cascade = CascadeType.PERSIST)
     private Set<Variante> variantes = new LinkedHashSet<>();
 
     protected Produto() {
     }
 
-    Produto(UUID id, UUID empresaId, String nome, String descricao, UUID categoriaId, boolean ativo) {
-        this.id = id;
+    Produto(UUID empresaId, String nome, String descricao, UUID categoriaId, boolean ativo) {
         this.empresaId = empresaId;
         this.nome = nome;
         this.descricao = descricao;

@@ -2,6 +2,7 @@ package app.gestaoIAWpp.produto;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -13,6 +14,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Monta entidades do catálogo em memória para os testes unitários (sem banco) e repositórios
@@ -56,6 +58,15 @@ public final class CatalogoTeste {
         return c;
     }
 
+    /**
+     * Dá um id fixo à entidade, como o JPA daria ao persistir: a produção gera o id ({@code @GeneratedValue}) e não tem
+     * construtor que o receba, então o teste o atribui por reflexão.
+     */
+    public static <T> T comId(T entidade, UUID id) {
+        ReflectionTestUtils.setField(entidade, "id", id);
+        return entidade;
+    }
+
     public UUID empresaId() {
         return empresaId;
     }
@@ -66,7 +77,7 @@ public final class CatalogoTeste {
 
     /** Produto ativo; a categoria (pelo nome, ou nula) é criada na primeira vez que aparece. */
     public Produto produto(String nome, String descricao, String categoria) {
-        Produto p = new Produto(proximoId(), empresaId, nome, descricao, idDaCategoria(categoria), true);
+        Produto p = comId(new Produto(empresaId, nome, descricao, idDaCategoria(categoria), true), proximoId());
         produtos.add(p);
         return p;
     }
@@ -87,11 +98,11 @@ public final class CatalogoTeste {
     }
 
     public ValorOpcao[] opcao(Produto produto, String nome, int posicao, String... valores) {
-        Opcao opcao = new Opcao(proximoId(), produto, nome, posicao);
+        Opcao opcao = comId(new Opcao(produto, nome, posicao), proximoId());
         produto.adicionarOpcao(opcao);
         ValorOpcao[] criados = new ValorOpcao[valores.length];
         for (int i = 0; i < valores.length; i++) {
-            criados[i] = new ValorOpcao(proximoId(), opcao, valores[i], i);
+            criados[i] = comId(new ValorOpcao(opcao, valores[i], i), proximoId());
             opcao.adicionarValor(criados[i]);
         }
         return criados;
@@ -106,8 +117,8 @@ public final class CatalogoTeste {
     }
 
     private Variante variante(Produto produto, String preco, int estoque, boolean ativo, ValorOpcao... valores) {
-        Variante v = new Variante(proximoId(), produto, null, new BigDecimal(preco), estoque, ativo,
-                new LinkedHashSet<>(Arrays.asList(valores)));
+        Variante v = comId(new Variante(produto, null, new BigDecimal(preco), estoque, ativo,
+                new LinkedHashSet<>(Arrays.asList(valores))), proximoId());
         produto.adicionarVariante(v);
         return v;
     }
@@ -139,6 +150,8 @@ public final class CatalogoTeste {
     CategoriaRepository categoriaRepository() {
         CategoriaRepository repo = mock(CategoriaRepository.class);
         when(repo.findByEmpresaId(empresaId)).thenReturn(List.copyOf(categorias));
+        when(repo.nomeTravandoParaProduto(eq(empresaId), any())).thenAnswer(inv -> categorias.stream()
+                .filter(c -> c.getId().equals(inv.getArgument(1))).map(Categoria::getNome).findFirst());
         return repo;
     }
 

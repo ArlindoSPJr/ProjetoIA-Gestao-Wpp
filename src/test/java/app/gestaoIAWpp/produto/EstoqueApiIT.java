@@ -169,4 +169,17 @@ class EstoqueApiIT {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.erro").value("Id inválido."));
     }
+
+    @Test
+    @DisplayName("RN06 estoque novo com casa decimal responde 400 e não grava o valor truncado")
+    void deveResponder400_quandoEstoqueNovoNaoEInteiro() throws Exception {
+        UUID produto = produto(lojaDemo(), "Zz Estoque Decimal");
+        UUID variante = variante(produto, 4, true);
+
+        ajustar(produto, "[{\"varianteId\":\"%s\",\"estoqueAnterior\":4,\"estoqueNovo\":20.5}]".formatted(variante))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erro").value("Corpo inválido."));
+
+        assertThat(estoque(variante)).isEqualTo(4);
+    }
 }

@@ -21,6 +21,10 @@ spring:
       max-request-size: 11MB
       # O multipart é lido dentro da chamada do handler: o @ExceptionHandler do controller pega o estouro de tamanho.
       resolve-lazily: true
+  jackson:
+    deserialization:
+      # 20.5 num campo inteiro (ex.: estoque) dá 400 em vez de o Jackson truncar para 20 e gravar outro valor.
+      accept-float-as-int: false
   jpa:
     hibernate:
       ddl-auto: validate

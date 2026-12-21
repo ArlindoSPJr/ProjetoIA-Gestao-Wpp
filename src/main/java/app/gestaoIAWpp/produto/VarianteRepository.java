@@ -71,4 +71,17 @@ interface VarianteRepository extends JpaRepository<Variante, UUID> {
             where v.id in :ids
             """)
     List<Variante> resumoDasVariantes(@Param("ids") Collection<UUID> ids);
+
+    /**
+     * RN06: as variantes da empresa que têm SKU (de qualquer produto, ativo ou não), com o produto e os valores
+     * carregados para dar nome a quem usa o SKU. A comparação normalizada do SKU é feita em Java.
+     */
+    @Query("""
+            select distinct v from Variante v
+            join fetch v.produto p
+            left join fetch v.valores vo
+            left join fetch vo.opcao
+            where p.empresaId = :empresaId and v.sku is not null
+            """)
+    List<Variante> comSkuDaEmpresa(@Param("empresaId") UUID empresaId);
 }

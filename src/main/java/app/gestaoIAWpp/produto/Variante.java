@@ -3,6 +3,7 @@ package app.gestaoIAWpp.produto;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
@@ -24,6 +25,7 @@ import java.util.stream.Collectors;
 class Variante {
 
     @Id
+    @GeneratedValue
     private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -50,9 +52,8 @@ class Variante {
     protected Variante() {
     }
 
-    Variante(UUID id, Produto produto, String sku, BigDecimal preco, int quantidadeEstoque, boolean ativo,
+    Variante(Produto produto, String sku, BigDecimal preco, int quantidadeEstoque, boolean ativo,
             Set<ValorOpcao> valores) {
-        this.id = id;
         this.produto = produto;
         this.sku = sku;
         this.preco = preco;

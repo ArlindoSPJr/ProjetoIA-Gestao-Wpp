@@ -43,15 +43,15 @@ class CadastroProdutoServiceTest {
     }
 
     private Produto inativo(String nome) {
-        Produto p = new Produto(UUID.randomUUID(), EMPRESA, nome, null, null, false);
+        Produto p = CatalogoTeste.comId(new Produto(EMPRESA, nome, null, null, false), UUID.randomUUID());
         catalogo.produtos().add(p);
         return p;
     }
 
     private static Variante variante(Produto produto, String sku, String preco, int estoque, boolean ativo,
             ValorOpcao... valores) {
-        Variante v = new Variante(UUID.randomUUID(), produto, sku, new BigDecimal(preco), estoque, ativo,
-                new LinkedHashSet<>(List.of(valores)));
+        Variante v = CatalogoTeste.comId(new Variante(produto, sku, new BigDecimal(preco), estoque, ativo,
+                new LinkedHashSet<>(List.of(valores))), UUID.randomUUID());
         produto.adicionarVariante(v);
         return v;
     }
@@ -411,8 +411,8 @@ class CadastroProdutoServiceTest {
     }
 
     private static Variante varianteComId(long id, Produto produto, int estoque, boolean ativo, ValorOpcao... valores) {
-        Variante v = new Variante(new UUID(1L, id), produto, null, new BigDecimal("49.90"), estoque, ativo,
-                new LinkedHashSet<>(List.of(valores)));
+        Variante v = CatalogoTeste.comId(new Variante(produto, null, new BigDecimal("49.90"), estoque, ativo,
+                new LinkedHashSet<>(List.of(valores))), new UUID(1L, id));
         produto.adicionarVariante(v);
         return v;
     }

@@ -1,8 +1,10 @@
 package app.gestaoIAWpp.produto;
 
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -19,6 +21,7 @@ import java.util.UUID;
 class Opcao {
 
     @Id
+    @GeneratedValue
     private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -31,14 +34,13 @@ class Opcao {
     @Column(nullable = false)
     private int posicao;
 
-    @OneToMany(mappedBy = "opcao")
+    @OneToMany(mappedBy = "opcao", cascade = CascadeType.PERSIST)
     private Set<ValorOpcao> valores = new LinkedHashSet<>();
 
     protected Opcao() {
     }
 
-    Opcao(UUID id, Produto produto, String nome, int posicao) {
-        this.id = id;
+    Opcao(Produto produto, String nome, int posicao) {
         this.produto = produto;
         this.nome = nome;
         this.posicao = posicao;

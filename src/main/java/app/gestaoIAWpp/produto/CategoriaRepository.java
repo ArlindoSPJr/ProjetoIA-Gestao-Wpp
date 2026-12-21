@@ -28,6 +28,14 @@ interface CategoriaRepository extends Repository<Categoria, UUID> {
             """)
     List<CategoriaResumo> resumos(@Param("empresaId") UUID empresaId);
 
+    /**
+     * O nome da categoria da empresa, lido com {@code FOR KEY SHARE}: um {@code DELETE} concorrente espera o commit de
+     * quem salva um produto com ela (e o {@code SET NULL} deixa o produto sem categoria); se o {@code DELETE} chegou
+     * antes, a linha não existe mais e o resultado vem vazio.
+     */
+    @Query(nativeQuery = true, value = "SELECT nome FROM categoria WHERE empresa_id = :empresaId AND id = :id FOR KEY SHARE")
+    Optional<String> nomeTravandoParaProduto(@Param("empresaId") UUID empresaId, @Param("id") UUID id);
+
     @Query("select count(p) from Produto p where p.empresaId = :empresaId and p.categoriaId = :categoriaId")
     long contarProdutos(@Param("empresaId") UUID empresaId, @Param("categoriaId") UUID categoriaId);
 

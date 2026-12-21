@@ -2,7 +2,10 @@ package app.gestaoIAWpp.produto;
 
 import app.gestaoIAWpp.empresa.ConfiguracaoEmpresaService;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -62,6 +65,83 @@ public class CadastroProdutoService {
         List<ProdutoNaLista> daPagina = inicio >= linhas.size() ? List.of()
                 : linhas.subList((int) inicio, (int) Math.min(inicio + TAMANHO_DA_PAGINA, linhas.size()));
         return new PaginaProdutos(daPagina, pagina, linhas.size());
+    }
+
+    /**
+     * RN03 a RN06: valida o formulário (400), confere a categoria da empresa (400) e o SKU na empresa (409) e grava o
+     * produto, as opções, os valores e as variantes numa transação. O detalhe devolvido vem do que foi gravado.
+     */
+    @Transactional
+    public ProdutoDetalhe criar(UUID empresaId, ProdutoForm formulario) {
+        ProdutoForm form = ValidacaoProduto.validar(formulario);
+        String categoria = nomeDaCategoria(empresaId, form.categoriaId());
+        conferirSkus(empresaId, form);
+        Produto produto = gravar(empresaId, form);
+        return detalhe(produto, categoria, configuracao.ver(empresaId).limiteEstoqueBaixo());
+    }
+
+    /** RN03: o nome da categoria da empresa (nulo sem categoria), com a linha travada até o commit; inexistente é 400. */
+    private String nomeDaCategoria(UUID empresaId, UUID categoriaId) {
+        if (categoriaId == null) {
+            return null;
+        }
+        return categorias.nomeTravandoParaProduto(empresaId, categoriaId)
+                .orElseThrow(() -> new CadastroInvalidoException("Categoria não encontrada."));
+    }
+
+    /** RN06: o SKU é único na empresa (comparação normalizada), entre as variantes gravadas e as do próprio formulário. */
+    private void conferirSkus(UUID empresaId, ProdutoForm form) {
+        Map<String, String> donos = new HashMap<>();
+        variantes.comSkuDaEmpresa(empresaId)
+                .forEach(v -> donos.put(Normalizacao.chave(v.getSku()), nomeDaVariante(v)));
+        for (VarianteForm variante : form.variantes()) {
+            if (variante.sku() == null) {
+                continue;
+            }
+            String dono = donos.putIfAbsent(Normalizacao.chave(variante.sku()), nomeDaVariante(variante));
+            if (dono != null) {
+                throw new ConflitoNoCadastroException("O SKU " + variante.sku() + " já é usado por " + dono + ".");
+            }
+        }
+    }
+
+    /** Só há duas variantes no formulário com opções, então o nome é sempre os valores escolhidos. */
+    private static String nomeDaVariante(VarianteForm variante) {
+        return String.join(" · ", variante.valores());
+    }
+
+    /**
+     * Monta o grafo (produto, opções com os valores, variantes) e o grava de uma vez: o {@code save} do produto persiste
+     * as coleções em cascata, e os ids são gerados pelo JPA.
+     */
+    private Produto gravar(UUID empresaId, ProdutoForm form) {
+        Produto produto = new Produto(empresaId, form.nome(), form.descricao(), form.categoriaId(), form.ativo());
+        List<Map<String, ValorOpcao>> valoresPorOpcao = new ArrayList<>();
+        for (int i = 0; i < form.opcoes().size(); i++) {
+            valoresPorOpcao.add(montarOpcao(produto, form.opcoes().get(i), i));
+        }
+        for (VarianteForm formulario : form.variantes()) {
+            Set<ValorOpcao> valores = new LinkedHashSet<>();
+            for (int i = 0; i < valoresPorOpcao.size(); i++) {
+                valores.add(valoresPorOpcao.get(i).get(formulario.valores().get(i)));
+            }
+            produto.adicionarVariante(new Variante(produto, formulario.sku(), formulario.preco(), formulario.estoque(),
+                    formulario.ativo(), valores));
+        }
+        return produtos.save(produto);
+    }
+
+    /** Liga a opção e os valores dela ao produto; devolve cada valor pelo seu texto. */
+    private static Map<String, ValorOpcao> montarOpcao(Produto produto, OpcaoForm formulario, int posicao) {
+        Opcao opcao = new Opcao(produto, formulario.nome(), posicao);
+        produto.adicionarOpcao(opcao);
+        Map<String, ValorOpcao> valores = new HashMap<>();
+        for (int i = 0; i < formulario.valores().size(); i++) {
+            ValorOpcao valor = new ValorOpcao(opcao, formulario.valores().get(i), i);
+            opcao.adicionarValor(valor);
+            valores.put(valor.getValor(), valor);
+        }
+        return valores;
     }
 
     /** RN12: o produto da empresa, ativo ou inativo, ou vazio se não existe nela (RN19). */
