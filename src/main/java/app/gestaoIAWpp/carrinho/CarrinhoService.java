@@ -77,6 +77,28 @@ public class CarrinhoService {
         return resumoDoAberto(empresaId, clienteId);
     }
 
+    /**
+     * RN16: tira do carrinho ABERTO do cliente os itens fora de venda, devolvendo o estoque, e devolve os nomes deles, na
+     * ordem do carrinho. Sem carrinho ou sem item indisponível, não muda nada e devolve a lista vazia.
+     */
+    @Transactional
+    public List<String> removerIndisponiveis(UUID empresaId, UUID clienteId) {
+        return carrinhoAbertoTravado(empresaId, clienteId).map(this::tirarIndisponiveis).orElse(List.of());
+    }
+
+    private List<String> tirarIndisponiveis(Carrinho carrinho) {
+        List<ItemCarrinhoResumo> fora = resumirComVariantes(carrinho).itens().stream()
+                .filter(i -> !i.disponivel())
+                .toList();
+        // Todos saem da lista antes do primeiro UPDATE de estoque, que grava as remoções e limpa o contexto.
+        fora.forEach(i -> carrinho.tirar(carrinho.item(i.varianteId()).orElseThrow()));
+        // Variantes travadas em ordem de id, como no abandonar.
+        fora.stream()
+                .sorted(Comparator.comparing(ItemCarrinhoResumo::varianteId))
+                .forEach(i -> produtos.devolverEstoque(i.varianteId(), i.quantidade()));
+        return fora.stream().map(ItemCarrinhoResumo::nome).toList();
+    }
+
     @Transactional(readOnly = true)
     public CarrinhoResumo ver(UUID empresaId, UUID clienteId) {
         return resumoDoAberto(empresaId, clienteId);
@@ -199,14 +221,11 @@ public class CarrinhoService {
                     if (v == null) {
                         throw new IllegalStateException("Variante " + i.getVarianteId() + " do carrinho não existe.");
                     }
-                    return new ItemCarrinhoResumo(i.getVarianteId(), v.nome(), v.preco(), i.getQuantidade());
+                    return new ItemCarrinhoResumo(i.getVarianteId(), v.nome(), v.preco(), i.getQuantidade(), v.vendavel());
                 })
                 .toList();
-        BigDecimal total = itens.stream()
-                .map(ItemCarrinhoResumo::subtotal)
-                .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .setScale(2);
-        return new CarrinhoResumo(itens, total);
+        return new CarrinhoResumo(itens,
+                CarrinhoResumo.soma(itens.stream().filter(ItemCarrinhoResumo::disponivel)));
     }
 
     private record Devolucao(UUID varianteId, int quantidade) {

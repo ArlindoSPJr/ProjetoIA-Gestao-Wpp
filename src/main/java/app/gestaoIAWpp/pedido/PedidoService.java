@@ -64,13 +64,19 @@ public class PedidoService {
     /**
      * Finaliza o pedido do cliente: só grava se estiver completo (RN01/RN02) e se o cliente não tiver outro
      * aguardando validação (RN04). As formas são buscadas na empresa (RN16d): id de outra empresa vira pendência
-     * e não revela nada. O carrinho passa de {@code ABERTO} a {@code CONVERTIDO} na mesma transação (RN10): o
-     * próximo item do cliente cria um carrinho novo. O evento {@link PedidoFinalizado} avisa quem depende do pedido.
+     * e não revela nada. Item que saiu de venda é removido do carrinho e recusa o pedido antes das pendências (RN16); a
+     * recusa não desfaz a remoção ({@code noRollbackFor}), e nenhum pedido nem evento sai nesse caminho. O carrinho passa
+     * de {@code ABERTO} a {@code CONVERTIDO} na mesma transação (RN10): o próximo item do cliente cria um carrinho novo. O
+     * evento {@link PedidoFinalizado} avisa quem depende do pedido.
      */
-    @Transactional
+    @Transactional(noRollbackFor = ItensIndisponiveisException.class)
     public PedidoResumo finalizar(UUID empresaId, UUID clienteId, NovoPedido novo) {
         if (pedidos.existsByEmpresaIdAndClienteIdAndStatus(empresaId, clienteId, StatusPedido.AGUARDANDO_VALIDACAO)) {
             throw new PedidoJaAguardandoValidacaoException();
+        }
+        List<String> removidos = carrinho.removerIndisponiveis(empresaId, clienteId);
+        if (!removidos.isEmpty()) {
+            throw ItensIndisponiveisException.aoFinalizar(removidos);
         }
         Optional<UUID> carrinhoId = carrinho.idDoAberto(empresaId, clienteId);
         FormaEntrega entrega = buscarEntrega(empresaId, novo.formaEntregaId());
@@ -216,20 +222,32 @@ public class PedidoService {
         return new PedidoDetalhe(pedido.getId(), pedido.getNumero(), pedido.getStatus(), entrega.getNome(),
                 pagamento.getNome(), entrega.isExigeEndereco(), endereco, cliente.nomeExibido(),
                 pedido.getCriadoEm(), itens.itens().stream().map(PedidoService::item).toList(), quantidade(itens),
-                itens.total(), pedido.getFrete(), totalDe(pedido, itens));
+                subtotalDe(pedido, itens), pedido.getFrete(), totalDe(pedido, itens));
     }
 
     private static ItemPedido item(ItemCarrinhoResumo item) {
-        return new ItemPedido(item.varianteId(), item.nome(), item.precoUnitario(), item.quantidade(), item.subtotal());
+        return new ItemPedido(item.varianteId(), item.nome(), item.precoUnitario(), item.quantidade(), item.subtotal(),
+                item.disponivel());
     }
 
     private static int quantidade(CarrinhoResumo itens) {
         return itens.itens().stream().mapToInt(ItemCarrinhoResumo::quantidade).sum();
     }
 
-    /** RN02/RN03: o total gravado na validação; antes dela, a soma dos itens a preço atual. */
+    /** RN02/RN03: o total gravado na validação; antes dela, o subtotal dos itens. */
     private static BigDecimal totalDe(Pedido pedido, CarrinhoResumo itens) {
-        return pedido.getValorTotal() != null ? pedido.getValorTotal() : itens.total();
+        return pedido.getValorTotal() != null ? pedido.getValorTotal() : subtotalDe(pedido, itens);
+    }
+
+    /**
+     * Soma dos itens a preço atual. Item fora de venda só sai da soma enquanto o pedido aguarda validação (RN15); depois
+     * disso ele é apenas marcado e os valores não mudam (RN17).
+     */
+    private static BigDecimal subtotalDe(Pedido pedido, CarrinhoResumo itens) {
+        if (pedido.getStatus() == StatusPedido.AGUARDANDO_VALIDACAO) {
+            return itens.total();
+        }
+        return CarrinhoResumo.soma(itens.itens().stream());
     }
 
     /** O pedido referencia carrinho e cliente por chave estrangeira: se a consulta em lote não os trouxe, é inconsistência. */
@@ -244,8 +262,8 @@ public class PedidoService {
     /**
      * Valida o pedido (RN04): de {@code AGUARDANDO_VALIDACAO} a {@code AGUARDANDO_PAGAMENTO}, gravando o frete e o
      * total (soma dos itens a preço atual mais o frete; frete nulo conta 0). A ordem das checagens é 404, 409 (status
-     * lido), 400 (frete) e o {@code UPDATE} condicional, que dá 409 se outro atendente mudou o pedido no meio. Não
-     * mexe na conversa nem no chamado e não publica evento (RN12).
+     * lido), 409 (item fora de venda, RN17), 400 (frete) e o {@code UPDATE} condicional, que dá 409 se outro atendente
+     * mudou o pedido no meio. Não mexe na conversa nem no chamado e não publica evento (RN12).
      */
     @Transactional
     public PedidoDetalhe validar(UUID empresaId, UUID id, BigDecimal frete) {
@@ -253,10 +271,17 @@ public class PedidoService {
         if (pedido.getStatus() != StatusPedido.AGUARDANDO_VALIDACAO) {
             throw naoAguardaValidacao();
         }
-        FormaEntrega entrega = entregas.findByIdAndEmpresaId(pedido.getFormaEntregaId(), empresaId).orElseThrow();
-        validarFrete(entrega, frete);
         CarrinhoResumo itens = daConsulta(
                 carrinho.resumos(empresaId, List.of(pedido.getCarrinhoId())), pedido.getCarrinhoId());
+        List<String> indisponiveis = itens.itens().stream()
+                .filter(i -> !i.disponivel())
+                .map(ItemCarrinhoResumo::nome)
+                .toList();
+        if (!indisponiveis.isEmpty()) {
+            throw ItensIndisponiveisException.aoValidar(indisponiveis);
+        }
+        FormaEntrega entrega = entregas.findByIdAndEmpresaId(pedido.getFormaEntregaId(), empresaId).orElseThrow();
+        validarFrete(entrega, frete);
         BigDecimal total = frete == null ? itens.total() : itens.total().add(frete);
         if (pedidos.validar(empresaId, id, frete, total) == 0) {
             throw naoAguardaValidacao();

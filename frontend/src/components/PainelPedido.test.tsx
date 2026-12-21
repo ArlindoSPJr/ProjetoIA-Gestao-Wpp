@@ -67,6 +67,15 @@ describe('PainelPedido', () => {
     expect(within(painel).getByText('Total').nextSibling).toHaveTextContent(/R\$\s159,70/)
   })
 
+  it('deveSelarSoOItemForaDeVenda_quandoPedidoTemItemIndisponivel', () => {
+    const [polo, bone] = pedidoResposta().itens
+    const { painel } = renderizar(pedidoResposta({ itens: [{ ...polo, disponivel: false }, bone] }))
+
+    const [linhaPolo, linhaBone] = within(painel).getAllByRole('listitem')
+    expect(within(linhaPolo).getByText('Indisponível · avise o cliente')).toBeInTheDocument()
+    expect(within(linhaBone).queryByText(/Indisponível/)).not.toBeInTheDocument()
+  })
+
   it('deveMostrarFreteGravado_quandoPedidoValidado', () => {
     const { painel } = renderizar(
       pedidoResposta({ status: 'AGUARDANDO_PAGAMENTO', frete: 15, total: 174.7 }),

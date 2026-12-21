@@ -5,6 +5,7 @@ import { formatarMoeda, tempoRelativo, textoMotivo, textoStatusPedido } from '..
 import type { Complemento } from '../hooks/useDetalhe'
 import type { Secao } from '../hooks/useSecao'
 import { Button } from './Button'
+import { CartItem } from './CartItem'
 import { PanelHeader } from './PanelHeader'
 import styles from './PainelLateral.module.css'
 
@@ -53,13 +54,9 @@ function SecaoCarrinho({ carrinho }: { carrinho: CarrinhoResposta }) {
         <p className={styles.texto}>Carrinho vazio</p>
       ) : (
         <>
-          <ul className={styles.itens}>
+          <ul className={styles.itens} aria-label="Itens do carrinho">
             {carrinho.itens.map((item) => (
-              <li key={item.varianteId} className={styles.item}>
-                <span className={styles.nomeItem}>{item.nome}</span>
-                <span className={styles.quantidade}>{`${item.quantidade}×`}</span>
-                <span className={styles.valor}>{formatarMoeda(item.subtotal)}</span>
-              </li>
+              <CartItem key={item.varianteId} item={item} />
             ))}
           </ul>
           <p className={styles.total}>

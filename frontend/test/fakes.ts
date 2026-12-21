@@ -94,8 +94,8 @@ export function pedidoResposta(sobrescritas: Partial<PedidoResposta> = {}): Pedi
     cliente: 'Mariana Souza',
     criadoEm: '2026-12-15T11:56:00Z',
     itens: [
-      { varianteId: 'var-1', nome: 'Camiseta Polo Azul M', precoUnitario: 59.9, quantidade: 2, subtotal: 119.8 },
-      { varianteId: 'var-2', nome: 'Boné Preto', precoUnitario: 39.9, quantidade: 1, subtotal: 39.9 },
+      { varianteId: 'var-1', nome: 'Camiseta Polo Azul M', precoUnitario: 59.9, quantidade: 2, subtotal: 119.8, disponivel: true },
+      { varianteId: 'var-2', nome: 'Boné Preto', precoUnitario: 39.9, quantidade: 1, subtotal: 39.9, disponivel: true },
     ],
     quantidadeItens: 3,
     subtotalItens: 159.7,
@@ -134,6 +134,7 @@ export function carrinhoResposta(sobrescritas: Partial<CarrinhoResposta> = {}): 
         precoUnitario: 59.9,
         quantidade: 2,
         subtotal: 119.8,
+        disponivel: true,
       },
       {
         varianteId: 'var-2',
@@ -141,6 +142,7 @@ export function carrinhoResposta(sobrescritas: Partial<CarrinhoResposta> = {}): 
         precoUnitario: 39.9,
         quantidade: 1,
         subtotal: 39.9,
+        disponivel: true,
       },
     ],
     ...sobrescritas,

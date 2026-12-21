@@ -54,7 +54,7 @@ class CaracterizacaoToolsTest {
 
     private String carrinhoPretaM(int quantidade, String subtotal) {
         return "{\"itens\":[{\"varianteId\":\"" + pretaM + "\",\"nome\":\"Camisa Básica (Preta / M)\","
-                + "\"precoUnitario\":49.90,\"quantidade\":" + quantidade + ",\"subtotal\":" + subtotal + "}],"
+                + "\"precoUnitario\":49.90,\"quantidade\":" + quantidade + ",\"subtotal\":" + subtotal + ",\"disponivel\":true}],"
                 + "\"total\":" + subtotal + "}";
     }
 

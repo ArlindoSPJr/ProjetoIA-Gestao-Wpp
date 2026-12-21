@@ -41,7 +41,9 @@ class PromptSistemaTest {
             "EscopoChamarAtendente|de chamar um atendente quando o cliente pedir uma pessoa",
             "DadosExatamenteComoOClienteEscreveu|exatamente como ele escreveu",
             "NovaConfirmacaoDepoisDeMudanca|mostre o resumo atualizado e peça nova confirmação",
-            "EnderecoNoResumo|endereço de entrega quando houver"
+            "EnderecoNoResumo|endereço de entrega quando houver",
+            "ItemForaDeVenda|Item do carrinho com disponivel falso saiu de venda: avise o cliente",
+            "RecusaPorItemForaDeVenda|mostre o carrinho atualizado com ver_carrinho e peça a confirmação dele"
     })
     void deveConterARegra_quandoPromptCarregado(String regra, String trechoChave) throws IOException {
         assertThat(lerPrompt()).as(regra).contains(trechoChave);

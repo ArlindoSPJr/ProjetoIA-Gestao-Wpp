@@ -2,8 +2,10 @@ package app.gestaoIAWpp.carrinho;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -23,6 +25,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 /**
  * Regras de decisão do carrinho com os repositórios mockados. O que depende do SQL (upsert, índice
@@ -33,6 +36,7 @@ class CarrinhoServiceTest {
     private static final UUID EMPRESA = UUID.randomUUID();
     private static final UUID CLIENTE = UUID.randomUUID();
 
+    private CatalogoTeste catalogo;
     private ProdutoService produtos;
     private CarrinhoRepository carrinhos;
     private CarrinhoService carrinho;
@@ -41,7 +45,7 @@ class CarrinhoServiceTest {
 
     @BeforeEach
     void setUp() {
-        var catalogo = CatalogoTeste.lojaDemo(EMPRESA);
+        catalogo = CatalogoTeste.lojaDemo(EMPRESA);
         produtos = spy(catalogo.produtoService());
         carrinhos = CarrinhoTeste.repositorio();
         carrinho = new CarrinhoService(produtos, carrinhos);
@@ -116,9 +120,67 @@ class CarrinhoServiceTest {
         CarrinhoResumo r = carrinho.adicionar(EMPRESA, CLIENTE, pretaM, 1);
 
         assertThat(r.itens()).containsExactly(
-                new ItemCarrinhoResumo(pretaM, "Camisa Básica (Preta / M)", new BigDecimal("49.90"), 1));
+                new ItemCarrinhoResumo(pretaM, "Camisa Básica (Preta / M)", new BigDecimal("49.90"), 1, true));
         assertThat(r.total()).isEqualTo(new BigDecimal("49.90"));
         verify(produtos).baixarEstoque(pretaM, 1);
+    }
+
+    @Test
+    @DisplayName("T58 item de variante desativada ou de produto desativado fica no carrinho, marcado e fora do total")
+    void deveMarcarItemETirarDoTotal_quandoVarianteOuProdutoSaiDeVenda() {
+        carrinho.adicionar(EMPRESA, CLIENTE, pretaM, 1);
+        carrinho.adicionar(EMPRESA, CLIENTE, brancaM, 2);
+        carrinho.adicionar(EMPRESA, CLIENTE, catalogo.idDaVariante("Boné Ajustável"), 1);
+        catalogo.desativarVariante("Camisa Básica (Preta / M)");
+        catalogo.desativarProdutoDaVariante("Boné Ajustável");
+
+        CarrinhoResumo r = carrinho.ver(EMPRESA, CLIENTE);
+
+        assertThat(r.itens()).extracting(ItemCarrinhoResumo::nome, ItemCarrinhoResumo::disponivel).containsExactly(
+                tuple("Camisa Básica (Preta / M)", false),
+                tuple("Camisa Básica (Branca / M)", true),
+                tuple("Boné Ajustável", false));
+        assertThat(r.total()).isEqualTo(new BigDecimal("99.80"));
+    }
+
+    @Test
+    @DisplayName("T59 removerIndisponiveis tira só o item fora de venda, devolve o estoque dele e devolve o nome")
+    void deveTirarSoOForaDeVendaEDevolverEstoque_quandoCarrinhoTemItemIndisponivel() {
+        carrinho.adicionar(EMPRESA, CLIENTE, pretaM, 2);
+        carrinho.adicionar(EMPRESA, CLIENTE, brancaM, 1);
+        catalogo.desativarVariante("Camisa Básica (Preta / M)");
+
+        List<String> removidos = carrinho.removerIndisponiveis(EMPRESA, CLIENTE);
+
+        assertThat(removidos).containsExactly("Camisa Básica (Preta / M)");
+        assertThat(carrinho.ver(EMPRESA, CLIENTE).itens()).extracting(ItemCarrinhoResumo::varianteId)
+                .containsExactly(brancaM);
+        verify(produtos).devolverEstoque(pretaM, 2);
+        verify(produtos, never()).devolverEstoque(brancaM, 1);
+    }
+
+    @Test
+    @DisplayName("removerIndisponiveis com vários itens devolve o estoque em ordem de variante, para não haver deadlock")
+    void deveDevolverEmOrdemDeVariante_quandoVariosItensSaemDeVenda() {
+        carrinho.adicionar(EMPRESA, CLIENTE, brancaM, 1);
+        carrinho.adicionar(EMPRESA, CLIENTE, pretaM, 2);
+        catalogo.desativarVariante("Camisa Básica (Preta / M)");
+        catalogo.desativarVariante("Camisa Básica (Branca / M)");
+
+        assertThat(carrinho.removerIndisponiveis(EMPRESA, CLIENTE))
+                .containsExactly("Camisa Básica (Branca / M)", "Camisa Básica (Preta / M)");
+
+        assertThat(carrinho.ver(EMPRESA, CLIENTE).itens()).isEmpty();
+        InOrder ordem = inOrder(produtos);
+        ordem.verify(produtos).devolverEstoque(pretaM, 2);
+        ordem.verify(produtos).devolverEstoque(brancaM, 1);
+    }
+
+    @Test
+    @DisplayName("removerIndisponiveis sem carrinho aberto não devolve nada")
+    void deveDevolverListaVazia_quandoNaoHaCarrinhoAberto() {
+        assertThat(carrinho.removerIndisponiveis(EMPRESA, CLIENTE)).isEmpty();
+        verifyNoInteractions(produtos);
     }
 
     @Test

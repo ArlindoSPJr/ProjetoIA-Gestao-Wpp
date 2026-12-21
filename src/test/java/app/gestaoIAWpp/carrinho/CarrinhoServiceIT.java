@@ -114,7 +114,7 @@ class CarrinhoServiceIT {
 		assertThat(saldo(pretaM)).isEqualTo(10);
 		assertThat(quantidadesNoBanco(cliente)).containsExactly(2);
 		assertThat(resumo.itens()).containsExactly(
-				new ItemCarrinhoResumo(pretaM, "Camisa Básica (Preta / M)", new BigDecimal("49.90"), 2));
+				new ItemCarrinhoResumo(pretaM, "Camisa Básica (Preta / M)", new BigDecimal("49.90"), 2, true));
 		assertThat(resumo.itens().get(0).subtotal()).isEqualTo(new BigDecimal("99.80"));
 		assertThat(resumo.total()).isEqualTo(new BigDecimal("99.80"));
 

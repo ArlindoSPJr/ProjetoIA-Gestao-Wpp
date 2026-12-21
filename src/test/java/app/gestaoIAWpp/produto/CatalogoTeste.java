@@ -136,6 +136,16 @@ public final class CatalogoTeste {
         return variante(nomeCompleto).getId();
     }
 
+    /** Tira a variante de venda depois de montada (ela já pode estar num carrinho). */
+    public void desativarVariante(String nomeCompleto) {
+        ReflectionTestUtils.setField(variante(nomeCompleto), "ativo", false);
+    }
+
+    /** Tira de venda o produto inteiro da variante, que continua ativa. */
+    public void desativarProdutoDaVariante(String nomeCompleto) {
+        ReflectionTestUtils.setField(variante(nomeCompleto).getProduto(), "ativo", false);
+    }
+
     /** Id do produto na posição dada do catálogo (para testes fora do pacote produto). */
     public UUID idDoProduto(int indice) {
         return produtos.get(indice).getId();

@@ -37,24 +37,26 @@ class CarrinhoControllerTest {
         UUID polo = UUID.randomUUID();
         when(empresaAtual.id()).thenReturn(empresa);
         when(carrinhos.ver(empresa, cliente)).thenReturn(new CarrinhoResumo(List.of(
-                new ItemCarrinhoResumo(camisa, "Camisa Básica Preta M", new BigDecimal("49.90"), 2),
-                new ItemCarrinhoResumo(polo, "Camisa Polo Branca G", new BigDecimal("79.90"), 1)),
-                new BigDecimal("179.70")));
+                new ItemCarrinhoResumo(camisa, "Camisa Básica Preta M", new BigDecimal("49.90"), 2, true),
+                new ItemCarrinhoResumo(polo, "Camisa Polo Branca G", new BigDecimal("79.90"), 1, false)),
+                new BigDecimal("99.80")));
 
         mvc.perform(get("/api/carrinhos").param("clienteId", cliente.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.clienteId").value(cliente.toString()))
                 .andExpect(jsonPath("$.quantidadeItens").value(3))
-                .andExpect(jsonPath("$.total").value(179.70))
+                .andExpect(jsonPath("$.total").value(99.80))
                 .andExpect(jsonPath("$.itens.length()").value(2))
                 .andExpect(jsonPath("$.itens[0].varianteId").value(camisa.toString()))
                 .andExpect(jsonPath("$.itens[0].nome").value("Camisa Básica Preta M"))
                 .andExpect(jsonPath("$.itens[0].precoUnitario").value(49.90))
                 .andExpect(jsonPath("$.itens[0].quantidade").value(2))
                 .andExpect(jsonPath("$.itens[0].subtotal").value(99.80))
+                .andExpect(jsonPath("$.itens[0].disponivel").value(true))
                 .andExpect(jsonPath("$.itens[1].varianteId").value(polo.toString()))
                 .andExpect(jsonPath("$.itens[1].quantidade").value(1))
-                .andExpect(jsonPath("$.itens[1].subtotal").value(79.90));
+                .andExpect(jsonPath("$.itens[1].subtotal").value(79.90))
+                .andExpect(jsonPath("$.itens[1].disponivel").value(false));
     }
 
     @Test

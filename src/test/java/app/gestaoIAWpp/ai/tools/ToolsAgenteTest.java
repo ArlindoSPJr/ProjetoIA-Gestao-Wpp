@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
@@ -30,6 +31,7 @@ class ToolsAgenteTest {
     private static final UUID EMPRESA = UUID.randomUUID();
     private static final UUID CLIENTE = UUID.randomUUID();
 
+    private CatalogoTeste catalogo;
     private ProdutoService produtos;
     private CarrinhoService carrinho;
     private ToolRegistry registry;
@@ -40,7 +42,7 @@ class ToolsAgenteTest {
 
     @BeforeEach
     void setUp() {
-        var catalogo = CatalogoTeste.lojaDemo(EMPRESA);
+        catalogo = CatalogoTeste.lojaDemo(EMPRESA);
         produtos = spy(catalogo.produtoService());
         carrinho = CarrinhoTeste.servico(produtos);
         carrinhoTool = new CarrinhoTool(carrinho);
@@ -63,6 +65,18 @@ class ToolsAgenteTest {
         assertThat(carrinho.ver(EMPRESA, CLIENTE).itens()).singleElement()
                 .satisfies(i -> assertThat(i.quantidade()).isEqualTo(2));
         verify(produtos).baixarEstoque(pretaM, 2);
+    }
+
+    @Test
+    @DisplayName("T62 item que saiu de venda volta ao modelo marcado como indisponível e fora do total")
+    void deveMarcarOItemNaResposta_quandoVarianteSaiuDeVenda() {
+        carrinhoTool.adicionarAoCarrinho(pretaMTexto, 1, ctx);
+        catalogo.desativarVariante("Camisa Básica (Preta / M)");
+
+        var resposta = carrinhoTool.verCarrinho(ctx);
+
+        assertThat(resposta.itens()).singleElement().satisfies(i -> assertThat(i.disponivel()).isFalse());
+        assertThat(resposta.total()).isEqualByComparingTo("0.00");
     }
 
     @Test
