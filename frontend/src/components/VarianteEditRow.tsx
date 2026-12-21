@@ -7,7 +7,8 @@ type Props = {
   dados: DadosLinha
   disabled?: boolean
   aoMudar: (parcial: Partial<DadosLinha>) => void
-  aoRemover: () => void
+  // Ausente na linha única de um produto sem opções: sem ela o produto ficaria sem variante.
+  aoRemover?: () => void
 }
 
 // Os títulos das colunas, na mesma grade das linhas.
@@ -62,11 +63,15 @@ export function VarianteEditRow({ linha, dados, disabled = false, aoMudar, aoRem
         disabled={disabled}
         onChange={(evento) => aoMudar({ estoque: evento.target.value })}
       />
-      <button type="button" className={styles.lixeira} aria-label={`Remover variante ${linha.nome}`} disabled={disabled} onClick={aoRemover}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3" />
-        </svg>
-      </button>
+      {aoRemover === undefined ? (
+        <span />
+      ) : (
+        <button type="button" className={styles.lixeira} aria-label={`Remover variante ${linha.nome}`} disabled={disabled} onClick={aoRemover}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3" />
+          </svg>
+        </button>
+      )}
     </li>
   )
 }

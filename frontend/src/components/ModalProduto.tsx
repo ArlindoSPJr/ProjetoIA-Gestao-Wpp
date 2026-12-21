@@ -56,12 +56,15 @@ export function ModalProduto({ categorias, aoFechar, aoCriado, aoCategoriaCriada
   const criar = async () => {
     setEnviando(true)
     setAviso(null)
+    let criado: ProdutoDetalhe
     try {
-      aoCriado(await criarProduto(montarDados({ nome, descricao, categoriaId, opcoes, linhas, removidas })))
+      criado = await criarProduto(montarDados({ nome, descricao, categoriaId, opcoes, linhas, removidas }))
     } catch (falha) {
       setAviso(textoDaFalha(falha))
       setEnviando(false)
+      return
     }
+    aoCriado(criado)
   }
 
   // com o envio em andamento o modal não fecha: a resposta fecharia outro modal aberto depois
@@ -157,7 +160,7 @@ export function ModalProduto({ categorias, aoFechar, aoCriado, aoCategoriaCriada
                   aoMudar={(parcial) =>
                     setLinhas((atuais) => ({ ...atuais, [linha.chave]: { ...dadosDeLinha(atuais, linha.chave), ...parcial } }))
                   }
-                  aoRemover={() => setRemovidas(new Set([...removidas, linha.chave]))}
+                  aoRemover={linha.chave === '' ? undefined : () => setRemovidas(new Set([...removidas, linha.chave]))}
                 />
               ))}
             </ul>

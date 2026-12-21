@@ -122,6 +122,12 @@ describe('ModalProduto', () => {
     expect(screen.getByRole('textbox', { name: 'Preço de Preta' })).toBeInTheDocument()
   })
 
+  it('deveNaoOferecerALixeira_quandoProdutoSemOpcoesTemSoALinhaUnica', () => {
+    abrir()
+
+    expect(screen.queryByRole('button', { name: /^Remover variante/ })).not.toBeInTheDocument()
+  })
+
   it('deveTirarOValorEAsVariantesDele_quandoRemoveOChip', async () => {
     abrir()
     await adicionarOpcao('Cor', ['Preta', 'Branca'])
