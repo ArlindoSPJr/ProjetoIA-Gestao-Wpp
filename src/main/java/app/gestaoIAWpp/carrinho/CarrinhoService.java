@@ -202,12 +202,8 @@ public class CarrinhoService {
                     return new ItemCarrinhoResumo(i.getVarianteId(), v.nome(), v.preco(), i.getQuantidade(), v.vendavel());
                 })
                 .toList();
-        BigDecimal total = itens.stream()
-                .filter(ItemCarrinhoResumo::disponivel)
-                .map(ItemCarrinhoResumo::subtotal)
-                .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .setScale(2);
-        return new CarrinhoResumo(itens, total);
+        return new CarrinhoResumo(itens,
+                CarrinhoResumo.soma(itens.stream().filter(ItemCarrinhoResumo::disponivel)));
     }
 
     private record Devolucao(UUID varianteId, int quantidade) {

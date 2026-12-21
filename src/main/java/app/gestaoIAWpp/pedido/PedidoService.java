@@ -64,8 +64,9 @@ public class PedidoService {
     /**
      * Finaliza o pedido do cliente: só grava se estiver completo (RN01/RN02) e se o cliente não tiver outro
      * aguardando validação (RN04). As formas são buscadas na empresa (RN16d): id de outra empresa vira pendência
-     * e não revela nada. Item que saiu de venda recusa o pedido antes das pendências (RN16). O carrinho passa de {@code ABERTO} a {@code CONVERTIDO} na mesma transação (RN10): o
-     * próximo item do cliente cria um carrinho novo. O evento {@link PedidoFinalizado} avisa quem depende do pedido.
+     * e não revela nada. Item que saiu de venda recusa o pedido antes das pendências (RN16). O carrinho passa de
+     * {@code ABERTO} a {@code CONVERTIDO} na mesma transação (RN10): o próximo item do cliente cria um carrinho novo. O
+     * evento {@link PedidoFinalizado} avisa quem depende do pedido.
      */
     @Transactional
     public PedidoResumo finalizar(UUID empresaId, UUID clienteId, NovoPedido novo) {
@@ -248,10 +249,7 @@ public class PedidoService {
         if (pedido.getStatus() == StatusPedido.AGUARDANDO_VALIDACAO) {
             return itens.total();
         }
-        return itens.itens().stream()
-                .map(ItemCarrinhoResumo::subtotal)
-                .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .setScale(2);
+        return CarrinhoResumo.soma(itens.itens().stream());
     }
 
     /** O pedido referencia carrinho e cliente por chave estrangeira: se a consulta em lote não os trouxe, é inconsistência. */
@@ -266,8 +264,8 @@ public class PedidoService {
     /**
      * Valida o pedido (RN04): de {@code AGUARDANDO_VALIDACAO} a {@code AGUARDANDO_PAGAMENTO}, gravando o frete e o
      * total (soma dos itens a preço atual mais o frete; frete nulo conta 0). A ordem das checagens é 404, 409 (status
-     * lido), 409 (item fora de venda, RN17), 400 (frete) e o {@code UPDATE} condicional, que dá 409 se outro atendente mudou o pedido no meio. Não
-     * mexe na conversa nem no chamado e não publica evento (RN12).
+     * lido), 409 (item fora de venda, RN17), 400 (frete) e o {@code UPDATE} condicional, que dá 409 se outro atendente
+     * mudou o pedido no meio. Não mexe na conversa nem no chamado e não publica evento (RN12).
      */
     @Transactional
     public PedidoDetalhe validar(UUID empresaId, UUID id, BigDecimal frete) {
