@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import app.gestaoIAWpp.empresa.ConfiguracaoEmpresa;
 import app.gestaoIAWpp.empresa.ConfiguracaoEmpresaService;
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -39,7 +40,7 @@ class CadastroProdutoServiceTest {
         ConfiguracaoEmpresaService configuracao = mock(ConfiguracaoEmpresaService.class);
         when(configuracao.ver(EMPRESA)).thenReturn(new ConfiguracaoEmpresa(limiteEstoqueBaixo));
         return new CadastroProdutoService(produtos, catalogo.categoriaRepository(), mock(VarianteRepository.class),
-                configuracao);
+                configuracao, mock(EntityManager.class));
     }
 
     private Produto inativo(String nome) {
@@ -324,7 +325,7 @@ class CadastroProdutoServiceTest {
         ConfiguracaoEmpresaService configuracao = mock(ConfiguracaoEmpresaService.class);
         when(configuracao.ver(EMPRESA)).thenReturn(new ConfiguracaoEmpresa(limiteEstoqueBaixo));
         return new CadastroProdutoService(produtos, catalogo.categoriaRepository(), mock(VarianteRepository.class),
-                configuracao);
+                configuracao, mock(EntityManager.class));
     }
 
     @Test
@@ -427,7 +428,7 @@ class CadastroProdutoServiceTest {
         ConfiguracaoEmpresaService configuracao = mock(ConfiguracaoEmpresaService.class);
         when(configuracao.ver(EMPRESA)).thenReturn(new ConfiguracaoEmpresa(limiteEstoqueBaixo));
         return new CadastroProdutoService(repositorioComDetalhe(produto), catalogo.categoriaRepository(), variantes,
-                configuracao);
+                configuracao, mock(EntityManager.class));
     }
 
     @Test
@@ -592,7 +593,7 @@ class CadastroProdutoServiceTest {
         when(produtos.detalheDaEmpresa(EMPRESA, id)).thenReturn(Optional.empty());
         ConfiguracaoEmpresaService configuracao = mock(ConfiguracaoEmpresaService.class);
         CadastroProdutoService service = new CadastroProdutoService(produtos, catalogo.categoriaRepository(),
-                ajustesQueGravam(), configuracao);
+                ajustesQueGravam(), configuracao, mock(EntityManager.class));
         List<AjusteEstoque> ajustes = List.of(new AjusteEstoque(UUID.randomUUID(), 1, 2));
 
         assertThatThrownBy(() -> service.ajustarEstoque(EMPRESA, id, ajustes))

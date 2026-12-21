@@ -4,15 +4,18 @@ import app.gestaoIAWpp.empresa.EmpresaAtual;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
@@ -63,6 +66,16 @@ class ProdutoController {
     @GetMapping("/{id}")
     ProdutoDetalhe detalhar(@PathVariable UUID id) {
         return produtos.detalhar(empresaAtual.id(), id).orElseThrow(ProdutoNaoEncontradoException::new);
+    }
+
+    /**
+     * RN03 a RN06: cria o produto com as opções e variantes do formulário. 201 com o detalhe; 400 para dado inválido ou
+     * categoria que não é da empresa, 409 para SKU já usado.
+     */
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    ProdutoDetalhe criar(@RequestBody ProdutoForm form) {
+        return produtos.criar(empresaAtual.id(), form);
     }
 
     /**
