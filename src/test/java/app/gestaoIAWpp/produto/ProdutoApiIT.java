@@ -15,6 +15,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -152,6 +153,15 @@ class ProdutoApiIT {
         mvc.perform(get("/api/produtos?busca=outra"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.produtos[*].nome", not(hasItem("Da Outra Empresa"))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", " " })
+    @DisplayName("RN12 categoria vazia ou só espaços vale como ausente: traz todas")
+    void deveTrazerTodas_quandoCategoriaEmBranco(String categoria) throws Exception {
+        mvc.perform(get("/api/produtos").param("categoria", categoria).param("busca", "basica"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.produtos[*].nome", contains("Camisa Básica")));
     }
 
     @ParameterizedTest

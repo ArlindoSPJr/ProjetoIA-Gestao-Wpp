@@ -364,9 +364,10 @@ class CadastroProdutoServiceTest {
     @Test
     @DisplayName("RN19 detalhar de produto que não é da empresa devolve vazio")
     void deveDevolverVazio_quandoProdutoNaoExisteNaEmpresa() {
+        UUID id = UUID.randomUUID();
         ProdutoRepository produtos = mock(ProdutoRepository.class);
-        when(produtos.detalheDaEmpresa(EMPRESA, UUID.randomUUID())).thenReturn(Optional.empty());
+        when(produtos.detalheDaEmpresa(EMPRESA, id)).thenReturn(Optional.empty());
 
-        assertThat(serviceCom(produtos).detalhar(EMPRESA, UUID.randomUUID())).isEmpty();
+        assertThat(serviceCom(produtos).detalhar(EMPRESA, id)).isEmpty();
     }
 }
