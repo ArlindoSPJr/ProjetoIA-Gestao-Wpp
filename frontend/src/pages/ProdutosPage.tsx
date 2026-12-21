@@ -9,6 +9,7 @@ import { SearchField } from '../components/SearchField'
 import { Segmented } from '../components/Segmented'
 import { textoDoRodape } from '../dominio/formatacao'
 import { MENSAGEM_FALHA_CARGA_PRODUTOS } from '../dominio/mensagens'
+import { useAjusteEstoque } from '../hooks/useAjusteEstoque'
 import { useCategorias } from '../hooks/useCategorias'
 import { useProdutoSelecionado } from '../hooks/useProdutoSelecionado'
 import { useProdutos } from '../hooks/useProdutos'
@@ -48,9 +49,33 @@ export function ProdutosPage() {
   const { lista: categorias } = useCategorias()
   const { lista, recarregar: recarregarLista } = useProdutos({ busca, categoria, situacao: situacaoDaAba(aba) }, pagina)
   // o produto sumiu (404): fecha o painel e a lista mostra o que existe agora
-  const { produto } = useProdutoSelecionado(selecionadoId, () => {
+  const {
+    produto,
+    recarregar: recarregarDetalhe,
+    substituir,
+  } = useProdutoSelecionado(selecionadoId, () => {
     setSelecionadoId(null)
     void recarregarLista()
+  })
+  const acaoEstoque = useAjusteEstoque({
+    produtoId: selecionadoId,
+    // o corpo da resposta já é o detalhe novo: não busca de novo; só a lista (unidades e situação) recarrega
+    aoSucesso: (novo) => {
+      substituir(novo)
+      void recarregarLista()
+    },
+    // 409: o painel mostra os valores atuais e continua em edição; só recarrega o detalhe se ainda é o do produto
+    aoConflito: (id) => {
+      if (id === selecionadoId) {
+        void recarregarDetalhe()
+      }
+      void recarregarLista()
+    },
+    // o PUT pode voltar depois de o atendente abrir outro produto: só fecha o painel se ainda é o dele
+    aoNaoEncontrado: (id) => {
+      setSelecionadoId((atual) => (atual === id ? null : atual))
+      void recarregarLista()
+    },
   })
 
   const produtos = lista.dados?.produtos ?? []
@@ -124,7 +149,12 @@ export function ProdutosPage() {
             </div>
           </footer>
         </section>
-        <PainelProduto selecionado={selecionadoId !== null} produto={produto} aoFechar={() => setSelecionadoId(null)} />
+        <PainelProduto
+          selecionado={selecionadoId !== null}
+          produto={produto}
+          acao={acaoEstoque}
+          aoFechar={() => setSelecionadoId(null)}
+        />
       </div>
     </main>
   )

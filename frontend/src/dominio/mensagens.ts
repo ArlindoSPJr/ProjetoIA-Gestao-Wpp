@@ -10,3 +10,4 @@ export const MENSAGEM_FALHA_CARGA_CONFIGURACAO = 'Não foi possível carregar as
 export const MENSAGEM_FALHA_SALVAR_CONFIGURACAO = 'Não foi possível salvar as configurações. Tente de novo.'
 export const MENSAGEM_FALHA_CARGA_PRODUTOS = 'Não foi possível carregar os produtos.'
 export const MENSAGEM_FALHA_CARGA_PRODUTO = 'Não foi possível carregar o produto.'
+export const MENSAGEM_FALHA_AJUSTE_ESTOQUE = 'Não foi possível salvar o estoque. Tente de novo.'

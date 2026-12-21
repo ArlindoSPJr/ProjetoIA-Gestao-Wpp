@@ -43,6 +43,23 @@ interface VarianteRepository extends JpaRepository<Variante, UUID> {
     int devolverEstoque(@Param("varianteId") UUID varianteId, @Param("quantidade") int quantidade);
 
     /**
+     * RN09, RN11: grava o estoque que o atendente digitou só se ele ainda é o que ele viu (D06). 0 linhas afetadas =
+     * o estoque mudou no meio. Limpa o contexto de persistência para leituras seguintes não verem o estoque antigo.
+     */
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(nativeQuery = true, value = """
+            UPDATE variante SET quantidade_estoque = :estoqueNovo, atualizado_em = now()
+            WHERE id = :varianteId AND quantidade_estoque = :estoqueAnterior
+            """)
+    int ajustarEstoque(@Param("varianteId") UUID varianteId, @Param("estoqueAnterior") int estoqueAnterior,
+            @Param("estoqueNovo") int estoqueNovo);
+
+    /** O estoque que está no banco agora (consulta escalar: não devolve o valor guardado no contexto de persistência). */
+    @Query("select v.quantidadeEstoque from Variante v where v.id = :varianteId")
+    Optional<Integer> estoqueAtual(@Param("varianteId") UUID varianteId);
+
+    /**
      * Resumo em lote para o carrinho: as variantes pelos ids, com produto, valores e opções carregados. Sem filtro
      * de ativo (RN08): o resumo de um carrinho aberto mostra o preço atual mesmo de variante desativada depois.
      */

@@ -1,8 +1,8 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeFetch, paginaDeProdutos, produtoDetalhe, produtoNaLista } from '../../test/fakes'
-import type { Rotas } from '../../test/fakes'
+import type { Rota, Rotas } from '../../test/fakes'
 import type { Categoria, PaginaProdutos } from '../api/tipos'
 import { ProdutosPage } from './ProdutosPage'
 
@@ -224,5 +224,173 @@ describe('ProdutosPage', () => {
 
     await waitFor(() => expect(chamadasDaLista(chamadas)).toHaveLength(2))
     expect(screen.getByRole('complementary', { name: NOME_PAINEL })).toHaveTextContent('Selecione um produto')
+  })
+
+  describe('ajustar estoque', () => {
+    const ROTA_PUT = 'PUT /api/produtos/prod-1/estoque'
+
+    const chamadasDe = (chamadas: string[], url: string) => chamadas.filter((c) => c === url).length
+
+    async function abrirAjuste() {
+      const painel = screen.getByRole('complementary', { name: NOME_PAINEL })
+      await userEvent.click(await screen.findByText('Camisa Básica'))
+      await userEvent.click(await within(painel).findByRole('button', { name: 'Ajustar estoque' }))
+      return painel
+    }
+
+    const campo = (painel: HTMLElement, nome: string) => within(painel).getByRole('textbox', { name: `Estoque de ${nome}` })
+
+    async function digitar(painel: HTMLElement, nome: string, valor: string) {
+      await userEvent.clear(campo(painel, nome))
+      await userEvent.type(campo(painel, nome), valor)
+    }
+
+    it('T70 deveEnviarSoAsAlteradasESairDaEdicaoRecarregandoSoALista_quandoSalvaComSucesso', async () => {
+      const novo = produtoDetalhe({
+        unidades: 28,
+        variantes: produtoDetalhe().variantes.map((v) => (v.id === 'var-1' ? { ...v, estoque: 20 } : v)),
+      })
+      const { chamadas, mock } = fakeFetch(
+        rotas(paginaDeProdutos(), { 'GET /api/produtos/prod-1': { corpo: produtoDetalhe() }, [ROTA_PUT]: { corpo: novo } }),
+      )
+      render(<ProdutosPage />)
+      const painel = await abrirAjuste()
+      await digitar(painel, 'Preta · M', '20')
+      await digitar(painel, 'Preta · G', '0')
+
+      await userEvent.click(within(painel).getByRole('button', { name: 'Salvar estoque' }))
+
+      await waitFor(() => expect(within(painel).getByRole('button', { name: 'Ajustar estoque' })).toBeInTheDocument())
+      const envio = mock.mock.calls.find(([, init]) => init?.method === 'PUT')
+      expect(JSON.parse(String(envio?.[1]?.body))).toEqual([
+        { varianteId: 'var-1', estoqueAnterior: 12, estoqueNovo: 20 },
+        { varianteId: 'var-2', estoqueAnterior: 2, estoqueNovo: 0 },
+      ])
+      expect(within(painel).getByText('20 un.', { selector: 'span' })).toBeInTheDocument()
+      expect(chamadasDe(chamadas, '/api/produtos/prod-1')).toBe(1)
+      await waitFor(() => expect(chamadasDaLista(chamadas)).toHaveLength(2))
+    })
+
+    it('T70 deveMostrarOAvisoRecarregarOsValoresEContinuarEmEdicao_quando409', async () => {
+      let leituras = 0
+      const atual = produtoDetalhe({
+        variantes: produtoDetalhe().variantes.map((v) => (v.id === 'var-1' ? { ...v, estoque: 13 } : v)),
+      })
+      const { chamadas } = fakeFetch(
+        rotas(paginaDeProdutos(), {
+          'GET /api/produtos/prod-1': () => ({ corpo: ++leituras === 1 ? produtoDetalhe() : atual }),
+          [ROTA_PUT]: { status: 409, corpo: { erro: 'O estoque de Preta · M mudou enquanto você editava (agora 13).' } },
+        }),
+      )
+      render(<ProdutosPage />)
+      const painel = await abrirAjuste()
+      await digitar(painel, 'Preta · M', '20')
+
+      await userEvent.click(within(painel).getByRole('button', { name: 'Salvar estoque' }))
+
+      expect(await within(painel).findByRole('alert')).toHaveTextContent('agora 13')
+      await waitFor(() => expect(within(painel).getByText('antes: 13')).toBeInTheDocument())
+      expect(campo(painel, 'Preta · M')).toHaveValue('20')
+      expect(within(painel).getByRole('button', { name: 'Salvar estoque' })).toBeEnabled()
+      expect(within(painel).queryByRole('button', { name: 'Ajustar estoque' })).not.toBeInTheDocument()
+      expect(chamadasDe(chamadas, '/api/produtos/prod-1')).toBe(2)
+      await waitFor(() => expect(chamadasDaLista(chamadas)).toHaveLength(2))
+    })
+
+    it('T70 deveFecharOPainelERecarregarALista_quandoOProdutoSumiuNoPut', async () => {
+      const { chamadas } = fakeFetch(
+        rotas(paginaDeProdutos(), {
+          'GET /api/produtos/prod-1': { corpo: produtoDetalhe() },
+          [ROTA_PUT]: { status: 404, corpo: { erro: 'Produto não encontrado.' } },
+        }),
+      )
+      render(<ProdutosPage />)
+      const painel = await abrirAjuste()
+      await digitar(painel, 'Preta · M', '20')
+
+      await userEvent.click(within(painel).getByRole('button', { name: 'Salvar estoque' }))
+
+      await waitFor(() => expect(painel).toHaveTextContent('Selecione um produto'))
+      await waitFor(() => expect(chamadasDaLista(chamadas)).toHaveLength(2))
+    })
+
+    it('T70 deveMostrarAMensagemDoBackendEContinuarEmEdicao_quando400', async () => {
+      fakeFetch(
+        rotas(paginaDeProdutos(), {
+          'GET /api/produtos/prod-1': { corpo: produtoDetalhe() },
+          [ROTA_PUT]: { status: 400, corpo: { erro: 'O estoque deve ficar entre 0 e 99999.' } },
+        }),
+      )
+      render(<ProdutosPage />)
+      const painel = await abrirAjuste()
+      await digitar(painel, 'Preta · M', '100000')
+
+      await userEvent.click(within(painel).getByRole('button', { name: 'Salvar estoque' }))
+
+      expect(await within(painel).findByRole('alert')).toHaveTextContent('O estoque deve ficar entre 0 e 99999.')
+      expect(campo(painel, 'Preta · M')).toHaveValue('100000')
+    })
+
+    it('deveVoltarParaALeitura_quandoSelecionaOutroProdutoEmEdicao', async () => {
+      fakeFetch(
+        rotas(
+          paginaDeProdutos({
+            totalProdutos: 2,
+            produtos: [produtoNaLista(), produtoNaLista({ id: 'prod-2', nome: 'Calça Jeans' })],
+          }),
+          {
+            'GET /api/produtos/prod-1': { corpo: produtoDetalhe() },
+            'GET /api/produtos/prod-2': { corpo: produtoDetalhe({ id: 'prod-2', nome: 'Calça Jeans' }) },
+          },
+        ),
+      )
+      render(<ProdutosPage />)
+      const painel = await abrirAjuste()
+
+      await userEvent.click(screen.getByText('Calça Jeans'))
+
+      expect(await within(painel).findByRole('button', { name: 'Ajustar estoque' })).toBeInTheDocument()
+      expect(within(painel).queryByRole('textbox')).not.toBeInTheDocument()
+    })
+    it.each([
+      { status: 409, corpo: { erro: 'O estoque de Preta · M mudou enquanto você editava (agora 13).' } },
+      { status: 404, corpo: { erro: 'Produto não encontrado.' } },
+    ])(
+      'deveNaoMexerNoPainelDoOutroProduto_quandoOPut$status_voltaDepoisDeAbrirOutroProduto',
+      async (resposta) => {
+        let liberar: () => void = () => {}
+        const { chamadas } = fakeFetch(
+          rotas(
+            paginaDeProdutos({
+              totalProdutos: 2,
+              produtos: [produtoNaLista(), produtoNaLista({ id: 'prod-2', nome: 'Calça Jeans' })],
+            }),
+            {
+              'GET /api/produtos/prod-1': { corpo: produtoDetalhe() },
+              'GET /api/produtos/prod-2': { corpo: produtoDetalhe({ id: 'prod-2', nome: 'Calça Jeans' }) },
+              [ROTA_PUT]: () =>
+                new Promise<Rota>((resolver) => {
+                  liberar = () => resolver(resposta)
+                }),
+            },
+          ),
+        )
+        render(<ProdutosPage />)
+        const painel = await abrirAjuste()
+        await digitar(painel, 'Preta · M', '20')
+        await userEvent.click(within(painel).getByRole('button', { name: 'Salvar estoque' }))
+        // com o PUT em andamento o Salvar fica desabilitado, mesmo com a alteração ainda digitada
+        expect(within(painel).getByRole('button', { name: 'Salvar estoque' })).toBeDisabled()
+        await userEvent.click(screen.getByText('Calça Jeans'))
+        await within(painel).findByRole('button', { name: 'Ajustar estoque' })
+
+        await act(async () => liberar())
+
+        await waitFor(() => expect(chamadasDaLista(chamadas)).toHaveLength(2))
+        expect(painel).not.toHaveTextContent('Selecione um produto')
+        expect(chamadasDe(chamadas, '/api/produtos/prod-2')).toBe(1)
+        expect(within(painel).getByText('Calça Jeans')).toBeInTheDocument()
+      },
+    )
   })
 })
