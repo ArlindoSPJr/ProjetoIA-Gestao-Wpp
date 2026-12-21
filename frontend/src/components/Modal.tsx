@@ -1,4 +1,4 @@
-import { useEffect, useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import type { ReactNode } from 'react'
 import styles from './Modal.module.css'
 
@@ -12,19 +12,35 @@ type Props = {
   children: ReactNode
 }
 
+// Os modais abertos, do mais antigo ao mais novo: o Escape fecha só o de cima (a nova categoria sobre o produto).
+const abertos: symbol[] = []
+
 // Janela sobre a tela, com o fundo escurecido. Fecha pelo botão ×, pelo Escape ou por um botão do rodapé.
 export function Modal({ titulo, subtitulo, tamanho = 'pequeno', aoFechar, acoes, children }: Props) {
   const idTitulo = useId()
 
+  // a vez na pilha é de quando o modal abriu; não muda quando o pai renderiza de novo
+  const vez = useRef(Symbol('modal'))
+  const aoFecharAtual = useRef(aoFechar)
+
   useEffect(() => {
+    aoFecharAtual.current = aoFechar
+  })
+
+  useEffect(() => {
+    const minha = vez.current
+    abertos.push(minha)
     const aoApertar = (evento: KeyboardEvent) => {
-      if (evento.key === 'Escape') {
-        aoFechar()
+      if (evento.key === 'Escape' && abertos[abertos.length - 1] === minha) {
+        aoFecharAtual.current()
       }
     }
     document.addEventListener('keydown', aoApertar)
-    return () => document.removeEventListener('keydown', aoApertar)
-  }, [aoFechar])
+    return () => {
+      document.removeEventListener('keydown', aoApertar)
+      abertos.splice(abertos.indexOf(minha), 1)
+    }
+  }, [])
 
   return (
     <div className={styles.fundo}>
