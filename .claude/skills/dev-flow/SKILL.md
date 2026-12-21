@@ -188,7 +188,7 @@ Opus onde um erro custa caro (decisão e review final); volume de código no Son
 | Papel | Modelo | Como |
 |---|---|---|
 | Coordenador (grill, spec, tickets) | Opus, effort alto | modelo da sessão; se ela estiver em outro, avise o humano antes do grill |
-| Worker (plano curto + implementação com TDD) | Sonnet | `--model claude-sonnet-5-5 --effort high` ao lançar pelo Orca |
+| Worker (plano curto + implementação com TDD) | Sonnet | `--model claude-sonnet-5-6 --effort high` ao lançar pelo Orca |
 | Review de implementação (uma por ticket) | Sonnet | subagente novo chamado pelo worker com `model: sonnet` |
 | `blind-reviewer` | Opus | fixado no frontmatter do agente (`model: opus`) |
 | `sonar-fix` (CI) | definido no `sonar-fix.yml` | fora desta skill |
@@ -202,7 +202,7 @@ Opus onde um erro custa caro (decisão e review final); volume de código no Son
 2. Crie a branch `<tipo>/<nº da sub-issue>-<slug-curto>`, com tipo `feat`, `fix` ou `refactor` (prefactor). Ex.: `feat/21-carrinho-remover-item`.
 3. Se a spec ainda não está na `main`, copie o arquivo da spec aprovada (da sua working tree) para a branch e commite-o (cópia idêntica em cada branch de ticket; não conflita). Commits usam `Refs #<nº>`.
 4. Crie a worktree do Orca com o **mesmo nome** da branch, a partir dela.
-5. Lance o worker com o prompt abaixo, preenchido, e o modelo da seção "Modelos" (`--model claude-sonnet-5-5 --effort high` no comando do Orca que cria a worktree ou lança o agente).
+5. Lance o worker com o prompt abaixo, preenchido, e o modelo da seção "Modelos" (`--model claude-sonnet-5-6 --effort high` no comando do Orca que cria a worktree ou lança o agente).
 6. Acompanhe as mensagens do worker pelo Orca: perguntas (`ask`, que você responde com `reply`) e o `worker_done` final. Escalação e aviso de divisão chegam como `ask` (ou como `worker_done` com status `escalado` e o motivo). Responda você o que a spec e o ticket respondem; o que só o humano decide, pergunte a ele.
 
 ### Divisão de ticket
