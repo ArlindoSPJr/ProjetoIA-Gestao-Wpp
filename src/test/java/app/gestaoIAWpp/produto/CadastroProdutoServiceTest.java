@@ -217,6 +217,15 @@ class CadastroProdutoServiceTest {
     }
 
     @Test
+    @DisplayName("RN12 a ordem usa o nome normalizado: espaços internos reduzidos a um")
+    void deveOrdenarPeloNomeNormalizado_quandoNomeTemEspacosDuplicados() {
+        catalogo.produto("Camisa Azul", null, null);
+        catalogo.produto("Camisa  Polo", null, null);
+
+        assertThat(nomes(FiltroCatalogo.todos())).containsExactly("Camisa Azul", "Camisa  Polo");
+    }
+
+    @Test
     @DisplayName("T50 busca nula, vazia ou só espaços não filtra")
     void deveTrazerTodos_quandoBuscaVazia() {
         catalogo.produto("Camisa", null, null);

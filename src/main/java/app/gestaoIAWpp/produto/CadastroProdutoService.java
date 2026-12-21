@@ -24,7 +24,7 @@ public class CadastroProdutoService {
     static final int TAMANHO_DA_PAGINA = 10;
 
     private static final Comparator<Produto> POR_NOME = Comparator
-            .comparing((Produto p) -> Normalizacao.semAcento(p.getNome()))
+            .comparing((Produto p) -> Normalizacao.chave(p.getNome()))
             .thenComparing(Produto::getId);
 
     private final ProdutoRepository produtos;
