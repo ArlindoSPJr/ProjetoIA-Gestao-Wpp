@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
@@ -12,6 +13,7 @@ import static org.mockito.Mockito.when;
 import app.gestaoIAWpp.empresa.ConfiguracaoEmpresa;
 import app.gestaoIAWpp.empresa.ConfiguracaoEmpresaService;
 import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -20,6 +22,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.InOrder;
 
 class CadastroProdutoServiceTest {
 
@@ -398,10 +401,18 @@ class CadastroProdutoServiceTest {
         Produto p = catalogo.produto("Camisa Básica", null, null);
         ValorOpcao[] cor = catalogo.opcao(p, "Cor", 0, "Preta");
         ValorOpcao[] tamanho = catalogo.opcao(p, "Tamanho", 1, "M", "G", "P");
+        // ids em ordem crescente: o serviço grava em ordem de id, e o teste precisa saber qual vem primeiro
         return new CenarioDeAjuste(p,
-                variante(p, null, "49.90", 12, true, cor[0], tamanho[0]),
-                variante(p, null, "49.90", 2, true, cor[0], tamanho[1]),
-                variante(p, null, "49.90", 5, false, cor[0], tamanho[2]));
+                varianteComId(1, p, 12, true, cor[0], tamanho[0]),
+                varianteComId(2, p, 2, true, cor[0], tamanho[1]),
+                varianteComId(3, p, 5, false, cor[0], tamanho[2]));
+    }
+
+    private static Variante varianteComId(long id, Produto produto, int estoque, boolean ativo, ValorOpcao... valores) {
+        Variante v = new Variante(new UUID(1L, id), produto, null, new BigDecimal("49.90"), estoque, ativo,
+                new LinkedHashSet<>(List.of(valores)));
+        produto.adicionarVariante(v);
+        return v;
     }
 
     private VarianteRepository ajustesQueGravam() {
@@ -459,6 +470,20 @@ class CadastroProdutoServiceTest {
                 .isInstanceOf(ConflitoNoCadastroException.class)
                 .hasMessage("O estoque de Preta · M mudou enquanto você editava (agora 13).");
         verify(variantes, never()).ajustarEstoque(c.pretaG().getId(), 2, 3);
+    }
+
+    @Test
+    @DisplayName("RN11 grava sempre em ordem de id, qualquer que seja a ordem da lista (sem deadlock entre dois PUTs)")
+    void deveGravarEmOrdemDeId_quandoListaVemEmOutraOrdem() {
+        CenarioDeAjuste c = produtoComTresVariantes();
+        VarianteRepository variantes = ajustesQueGravam();
+
+        serviceDeAjuste(c.produto(), variantes).ajustarEstoque(EMPRESA, c.produto().getId(), List.of(
+                new AjusteEstoque(c.pretaG().getId(), 2, 3), new AjusteEstoque(c.pretaM().getId(), 12, 20)));
+
+        InOrder ordem = inOrder(variantes);
+        ordem.verify(variantes).ajustarEstoque(c.pretaM().getId(), 12, 20);
+        ordem.verify(variantes).ajustarEstoque(c.pretaG().getId(), 2, 3);
     }
 
     @Test
@@ -531,6 +556,8 @@ class CadastroProdutoServiceTest {
         UUID produtoId = c.produto().getId();
         UUID variante = c.pretaM().getId();
 
+        assertThatThrownBy(() -> service.ajustarEstoque(EMPRESA, produtoId, Arrays.asList((AjusteEstoque) null)))
+                .isInstanceOf(CadastroInvalidoException.class);
         assertThatThrownBy(() -> service.ajustarEstoque(EMPRESA, produtoId,
                 List.of(new AjusteEstoque(null, 12, 20)))).isInstanceOf(CadastroInvalidoException.class);
         assertThatThrownBy(() -> service.ajustarEstoque(EMPRESA, produtoId,

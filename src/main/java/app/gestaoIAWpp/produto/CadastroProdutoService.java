@@ -3,12 +3,12 @@ package app.gestaoIAWpp.produto;
 import app.gestaoIAWpp.empresa.ConfiguracaoEmpresaService;
 import java.math.BigDecimal;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
@@ -80,10 +80,13 @@ public class CadastroProdutoService {
     @Transactional
     public ProdutoDetalhe ajustarEstoque(UUID empresaId, UUID id, List<AjusteEstoque> ajustes) {
         Produto produto = produtos.detalheDaEmpresa(empresaId, id).orElseThrow(ProdutoNaoEncontradoException::new);
-        validarAjustes(produto, ajustes);
-        for (AjusteEstoque ajuste : ajustes) {
-            gravar(produto, ajuste);
-        }
+        Map<UUID, Variante> doProduto = produto.getVariantes().stream()
+                .collect(Collectors.toMap(Variante::getId, Function.identity()));
+        validarAjustes(ajustes, doProduto.keySet());
+        // sempre na mesma ordem: dois ajustes simultâneos do mesmo produto não se travam um ao outro (deadlock)
+        ajustes.stream()
+                .sorted(Comparator.comparing(AjusteEstoque::varianteId))
+                .forEach(ajuste -> gravar(doProduto.get(ajuste.varianteId()), ajuste));
         // cada UPDATE limpou o contexto de persistência: a leitura abaixo traz o estoque novo
         int limite = configuracao.ver(empresaId).limiteEstoqueBaixo();
         return produtos.detalheDaEmpresa(empresaId, id)
@@ -91,22 +94,10 @@ public class CadastroProdutoService {
                 .orElseThrow(ProdutoNaoEncontradoException::new);
     }
 
-    private static void validarAjustes(Produto produto, List<AjusteEstoque> ajustes) {
-        if (ajustes == null || ajustes.isEmpty()) {
-            throw new CadastroInvalidoException("Informe pelo menos uma variante para ajustar.");
-        }
-        Set<UUID> vistas = new HashSet<>();
-        for (AjusteEstoque ajuste : ajustes) {
-            if (ajuste == null || ajuste.varianteId() == null || ajuste.estoqueAnterior() == null
-                    || ajuste.estoqueNovo() == null) {
-                throw new CadastroInvalidoException("Informe a variante, o estoque visto e o estoque novo.");
-            }
-            if (!vistas.add(ajuste.varianteId())) {
-                throw new CadastroInvalidoException("A mesma variante foi informada mais de uma vez.");
-            }
-        }
-        Set<UUID> doProduto = produto.getVariantes().stream().map(Variante::getId).collect(Collectors.toSet());
-        if (!doProduto.containsAll(vistas)) {
+    /** Ordem das checagens: estrutura (400), variante que não é do produto (404), faixa do estoque novo (400). */
+    private static void validarAjustes(List<AjusteEstoque> ajustes, Set<UUID> variantesDoProduto) {
+        validarEstrutura(ajustes);
+        if (!variantesDoProduto.containsAll(ajustes.stream().map(AjusteEstoque::varianteId).toList())) {
             throw new VarianteNaoEncontradaException();
         }
         if (ajustes.stream().anyMatch(a -> a.estoqueNovo() < 0 || a.estoqueNovo() > ESTOQUE_MAXIMO)) {
@@ -114,14 +105,28 @@ public class CadastroProdutoService {
         }
     }
 
-    private void gravar(Produto produto, AjusteEstoque ajuste) {
-        if (variantes.ajustarEstoque(ajuste.varianteId(), ajuste.estoqueAnterior(), ajuste.estoqueNovo()) > 0) {
+    private static void validarEstrutura(List<AjusteEstoque> ajustes) {
+        if (ajustes == null || ajustes.isEmpty()) {
+            throw new CadastroInvalidoException("Informe pelo menos uma variante para ajustar.");
+        }
+        if (ajustes.stream().anyMatch(CadastroProdutoService::incompleto)) {
+            throw new CadastroInvalidoException("Informe a variante, o estoque visto e o estoque novo.");
+        }
+        if (ajustes.stream().map(AjusteEstoque::varianteId).distinct().count() != ajustes.size()) {
+            throw new CadastroInvalidoException("A mesma variante foi informada mais de uma vez.");
+        }
+    }
+
+    private static boolean incompleto(AjusteEstoque ajuste) {
+        return ajuste == null || ajuste.varianteId() == null || ajuste.estoqueAnterior() == null
+                || ajuste.estoqueNovo() == null;
+    }
+
+    private void gravar(Variante variante, AjusteEstoque ajuste) {
+        if (variantes.ajustarEstoque(variante.getId(), ajuste.estoqueAnterior(), ajuste.estoqueNovo()) > 0) {
             return;
         }
-        int atual = variantes.estoqueAtual(ajuste.varianteId()).orElseThrow(VarianteNaoEncontradaException::new);
-        Variante variante = produto.getVariantes().stream()
-                .filter(v -> v.getId().equals(ajuste.varianteId()))
-                .findFirst().orElseThrow(VarianteNaoEncontradaException::new);
+        int atual = variantes.estoqueAtual(variante.getId()).orElseThrow(VarianteNaoEncontradaException::new);
         throw new ConflitoNoCadastroException(
                 "O estoque de " + nomeDaVariante(variante) + " mudou enquanto você editava (agora " + atual + ").");
     }
