@@ -58,6 +58,7 @@ export function ProdutosPage() {
     substituir,
   } = useProdutoSelecionado(selecionadoId, () => {
     setSelecionadoId(null)
+    setEditando(false)
     void recarregarLista()
   })
   const acaoEstoque = useAjusteEstoque({

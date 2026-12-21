@@ -23,6 +23,15 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 
 /**
  * Contrato HTTP de {@code PUT /api/produtos/{id}} (CA06 a CA11, CA18; RN07 a RN10, RN19): aplicação inteira, SQL real e
@@ -40,6 +49,9 @@ class EditarProdutoApiIT {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    DataSource dataSource;
 
     private UUID empresa;
     private UUID produto;
@@ -115,12 +127,12 @@ class EditarProdutoApiIT {
     }
 
     private static String textos(String... valores) {
-        return String.join(",", java.util.Arrays.stream(valores).map(t -> "\"" + t + "\"").toList());
+        return String.join(",", Arrays.stream(valores).map(t -> "\"" + t + "\"").toList());
     }
 
     private static String o(UUID id, String nome, String... valores) {
         return "{\"id\":%s,\"nome\":\"%s\",\"valores\":[%s]}".formatted(id == null ? "null" : "\"" + id + "\"", nome,
-                String.join(",", java.util.Arrays.stream(valores).toList()));
+                String.join(",", Arrays.stream(valores).toList()));
     }
 
     private static String val(UUID id, String texto) {
@@ -230,7 +242,7 @@ class EditarProdutoApiIT {
     @DisplayName("T27 CA06 valor novo grava as variantes novas com estoque 0 e as antigas mantêm id e estoque")
     void deveCriarAsVariantesNovas_quandoAcrescentaValor() throws Exception {
         String tamanhoComGg = o(tamanho, "Tamanho", val(m, "M"), val(g, "G"), val(null, "GG"));
-        List<String> variantes = new java.util.ArrayList<>(basicas());
+        List<String> variantes = new ArrayList<>(basicas());
         variantes.add(nova("ZZE-PGG", "64.90", 0, "Preta", "GG"));
         variantes.add(nova("ZZE-AGG", "64.90", 0, "Areia", "GG"));
 
@@ -325,7 +337,7 @@ class EditarProdutoApiIT {
     @Test
     @DisplayName("RN07 renomear um valor e reaproveitar o nome antigo num valor novo na mesma edição")
     void deveAceitar_quandoUmValorGanhaONomeAntigoDeOutroQueFoiRenomeado() throws Exception {
-        List<String> variantes = new java.util.ArrayList<>(basicas());
+        List<String> variantes = new ArrayList<>(basicas());
         variantes.set(0, v(pretaM, "ZZE-PM", "59.90", 14, 14, "Preta", "MM"));
         variantes.set(2, v(areiaM, "ZZE-AM", "59.90", 5, 5, "Areia", "MM"));
         variantes.add(nova("ZZE-PNOVO", "64.90", 0, "Preta", "M"));
@@ -396,11 +408,75 @@ class EditarProdutoApiIT {
     }
 
     @Test
+    @DisplayName("RN08 D09 variante que já foi a carrinho não pode ser religada a outra combinação: 409 e nada é gravado")
+    void deveResponder409_quandoVarianteVendidaMudaDeCombinacao() throws Exception {
+        carrinhoComItem(pretaG, "CONVERTIDO");
+
+        editar(corpo(4, "Zz Editar Mudou", opcoesBasicas(), List.of(
+                v(pretaM, "ZZE-PM", "59.90", 14, 14, "Preta", "M"), v(pretaG, "ZZE-PG", "59.90", 2, 2, "Areia", "G"),
+                v(areiaM, "ZZE-AM", "59.90", 5, 5, "Areia", "M"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.erro").value("Preta · G já foi vendida; desative-a em vez de excluir."));
+
+        assertThat(contar("SELECT count(*) FROM variante WHERE produto_id = ?")).isEqualTo(4);
+        assertThat(nomeNoBanco()).isEqualTo("Zz Editar Camisa");
+    }
+
+    @Test
+    @DisplayName("RN08 variante nunca vendida que muda de combinação: a antiga é apagada e nasce outra, com o estoque do formulário")
+    void deveApagarANascerOutra_quandoVarianteNuncaVendidaMudaDeCombinacao() throws Exception {
+        editar(corpo(4, "Zz Editar Camisa", opcoesBasicas(), List.of(
+                v(pretaM, "ZZE-PM", "59.90", 14, 14, "Preta", "M"), v(pretaG, "ZZE-PG", "59.90", 2, 2, "Areia", "G"),
+                v(areiaM, "ZZE-AM", "59.90", 5, 5, "Areia", "M"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.variantes", hasSize(3)))
+                .andExpect(jsonPath("$.variantes[?(@.id == '%s')]".formatted(pretaG)).isEmpty());
+
+        assertThat(contar("SELECT count(*) FROM variante WHERE produto_id = ? AND id = '%s'".formatted(pretaG))).isZero();
+        assertThat(contar("""
+                SELECT v.quantidade_estoque FROM variante v
+                JOIN variante_valor a ON a.variante_id = v.id AND a.valor_opcao_id = '%s'
+                JOIN variante_valor b ON b.variante_id = v.id AND b.valor_opcao_id = '%s'
+                WHERE v.produto_id = ?""".formatted(areia, g))).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("D09 carrinho que ainda não commitou o item da variante a excluir: o PUT espera e responde 409, não 500")
+    void deveResponder409_quandoUmCarrinhoAdicionaAVarianteEnquantoOPutExclui() throws Exception {
+        UUID cliente = jdbc.queryForObject("INSERT INTO cliente (empresa_id, user_id) VALUES (?, ?) RETURNING id",
+                UUID.class, empresa, "zz-editar-" + UUID.randomUUID());
+        UUID carrinho = jdbc.queryForObject("INSERT INTO carrinho (empresa_id, cliente_id, status) VALUES (?, ?, 'ABERTO') RETURNING id",
+                UUID.class, empresa, cliente);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try (Connection conexao = dataSource.getConnection()) {
+            conexao.setAutoCommit(false);
+            try (PreparedStatement insert = conexao.prepareStatement(
+                    "INSERT INTO item_carrinho (carrinho_id, variante_id, quantidade) VALUES (?, ?, 1)")) {
+                insert.setObject(1, carrinho);
+                insert.setObject(2, pretaG);
+                insert.executeUpdate();
+            }
+            // o item de Preta·G ainda não foi commitado: a leitura do PUT não o enxerga, mas o lock da variante o espera
+            Future<Integer> put = executor.submit(() -> editar(corpo(4, "Zz Editar Camisa", opcoesBasicas(), List.of(
+                    v(pretaM, "ZZE-PM", "59.90", 14, 14, "Preta", "M"), v(areiaM, "ZZE-AM", "59.90", 5, 5, "Areia", "M"),
+                    v(areiaG, "ZZE-AG", "59.90", 0, 0, "Areia", "G")))).andReturn().getResponse().getStatus());
+            Thread.sleep(1500);
+            conexao.commit();
+
+            assertThat(put.get(30, TimeUnit.SECONDS)).isEqualTo(409);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(contar("SELECT count(*) FROM variante WHERE produto_id = ?")).isEqualTo(4);
+    }
+
+    @Test
     @DisplayName("T34 CA09 salvar só o preço não regrava o estoque: o que o carrinho baixou no meio continua")
     void deveManterOEstoqueDoBanco_quandoSoOPrecoMudou() throws Exception {
         // o modal viu 14; um cliente adicionou 1 ao carrinho (13) antes de o atendente salvar
         jdbc.update("UPDATE variante SET quantidade_estoque = 13 WHERE id = ?", pretaM);
-        List<String> variantes = new java.util.ArrayList<>(basicas());
+        List<String> variantes = new ArrayList<>(basicas());
         variantes.set(0, v(pretaM, "ZZE-PM", "64.90", 14, 14, "Preta", "M"));
 
         editar(corpo(4, "Zz Editar Camisa", opcoesBasicas(), variantes))
@@ -416,7 +492,7 @@ class EditarProdutoApiIT {
     @Test
     @DisplayName("T36 estoque mudado pelo atendente e ainda igual ao que ele viu é gravado")
     void deveGravarOEstoque_quandoSemConflito() throws Exception {
-        List<String> variantes = new java.util.ArrayList<>(basicas());
+        List<String> variantes = new ArrayList<>(basicas());
         variantes.set(0, v(pretaM, "ZZE-PM", "59.90", 14, 20, "Preta", "M"));
 
         editar(corpo(4, "Zz Editar Camisa", opcoesBasicas(), variantes))
@@ -430,7 +506,7 @@ class EditarProdutoApiIT {
     @DisplayName("T35 CA10 estoque alterado no meio da edição: 409 e nada é gravado, nem o preço, o nome ou a versão")
     void deveDesfazerTudo_quandoEstoqueMudouNoMeio() throws Exception {
         jdbc.update("UPDATE variante SET quantidade_estoque = 13 WHERE id = ?", pretaM);
-        List<String> variantes = new java.util.ArrayList<>(basicas());
+        List<String> variantes = new ArrayList<>(basicas());
         variantes.set(0, v(pretaM, "ZZE-PM", "64.90", 14, 20, "Preta", "M"));
 
         editar(corpo(4, "Zz Editar Mudou", opcoesBasicas(), variantes))
@@ -451,7 +527,7 @@ class EditarProdutoApiIT {
                 "INSERT INTO produto (empresa_id, nome) VALUES (?, 'Zz Editar Outro') RETURNING id", UUID.class, empresa);
         jdbc.update("INSERT INTO variante (produto_id, sku, preco, quantidade_estoque) VALUES (?, 'ZZE-OUTRO', 10, 1)", outro);
         editar(corpo(4, "Zz Editar Camisa", opcoesBasicas(), basicas())).andExpect(status().isOk());
-        List<String> variantes = new java.util.ArrayList<>(basicas());
+        List<String> variantes = new ArrayList<>(basicas());
         variantes.set(1, v(pretaG, "zze-outro", "59.90", 2, 2, "Preta", "G"));
 
         editar(corpo(5, "Zz Editar Camisa", opcoesBasicas(), variantes))

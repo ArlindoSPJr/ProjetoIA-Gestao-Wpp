@@ -131,7 +131,9 @@ public class CadastroProdutoService {
         if (excluidas.isEmpty()) {
             return;
         }
-        Set<UUID> vendidas = new HashSet<>(variantes.idsJaEmCarrinho(excluidas.stream().map(Variante::getId).toList()));
+        List<UUID> ids = excluidas.stream().map(Variante::getId).toList();
+        variantes.travar(ids);
+        Set<UUID> vendidas = new HashSet<>(variantes.idsJaEmCarrinho(ids));
         for (Variante variante : excluidas) {
             if (vendidas.contains(variante.getId())) {
                 throw new ConflitoNoCadastroException(

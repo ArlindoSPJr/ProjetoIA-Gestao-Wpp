@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.Collection;
 
 /**
  * O que a edição de um produto muda (RN07 a RN09): casa os ids do formulário com o que está no banco, recusa o que não
@@ -27,6 +28,7 @@ final class PlanoDeEdicao {
     // Itens mantidos cujo nome atual é o nome novo de outro: ganham um nome provisório antes (troca de nomes).
     private final Set<UUID> opcoesALiberar = new HashSet<>();
     private final Set<UUID> valoresALiberar = new HashSet<>();
+    private final Set<UUID> variantesMantidas = new HashSet<>();
     private final List<Variante> variantesExcluidas;
     private final List<AjusteEstoque> ajustes = new ArrayList<>();
 
@@ -140,11 +142,17 @@ final class PlanoDeEdicao {
                 .forEach(valoresExcluidos::add);
     }
 
-    /** RN08, RN19: variante que não é do produto é 404; a que não veio no formulário sai. Anota o que o estoque regrava. */
+    /**
+     * RN08, RN19: variante que não é do produto é 404; a que não veio no formulário sai, e a que veio com outra
+     * combinação de valores (fora ganhar o valor de uma opção nova ou perder o de uma opção excluída) também: a antiga
+     * sai, com o 409 se já foi a um carrinho, e o formulário cria outra. Anota o que o estoque regrava.
+     */
     private List<Variante> conferirVariantes(Produto produto) {
         Map<UUID, Variante> doBanco = porId(produto.getVariantes(), Variante::getId);
-        Set<UUID> mantidas = new HashSet<>();
-        for (ProdutoEdicao.VarianteEdicao v : edicao.variantes()) {
+        Set<UUID> vistas = new HashSet<>();
+        List<ProdutoEdicao.VarianteEdicao> variantes = edicao.variantes();
+        for (int k = 0; k < variantes.size(); k++) {
+            ProdutoEdicao.VarianteEdicao v = variantes.get(k);
             if (v.id() == null) {
                 continue;
             }
@@ -152,19 +160,50 @@ final class PlanoDeEdicao {
             if (variante == null) {
                 throw new VarianteNaoEncontradaException();
             }
-            if (!mantidas.add(v.id()) || v.estoqueAnterior() == null) {
+            if (!vistas.add(v.id()) || v.estoqueAnterior() == null) {
                 throw new CadastroInvalidoException(
                         "Informe uma vez cada variante, com o estoque que o painel mostrava.");
             }
+            if (!mantemACombinacao(variante, k)) {
+                continue;
+            }
+            variantesMantidas.add(v.id());
             if (!v.estoque().equals(v.estoqueAnterior())) {
                 ajustes.add(new AjusteEstoque(v.id(), v.estoqueAnterior(), v.estoque()));
             }
         }
         ajustes.sort(Comparator.comparing(AjusteEstoque::varianteId));
         return produto.getVariantes().stream()
-                .filter(v -> !mantidas.contains(v.getId()))
+                .filter(v -> !variantesMantidas.contains(v.getId()))
                 .sorted(ProdutoService.ORDEM_VARIANTES)
                 .toList();
+    }
+
+    /**
+     * A variante segue a mesma se os valores que ela tinha e continuam (não excluídos) são exatamente os que o formulário
+     * lhe dá; valor sem id só vale se for de uma opção nova (a variante existente ganha o valor dela, RN07).
+     */
+    private boolean mantemACombinacao(Variante variante, int k) {
+        Set<UUID> atuais = variante.getValores().stream().map(ValorOpcao::getId)
+                .filter(id -> !valoresExcluidos.contains(id)).collect(Collectors.toSet());
+        Set<UUID> finais = new HashSet<>();
+        List<String> textos = form.variantes().get(k).valores();
+        for (int i = 0; i < textos.size(); i++) {
+            UUID id = idDoValor(i, textos.get(i));
+            if (id == null && edicao.opcoes().get(i).id() != null) {
+                return false;
+            }
+            if (id != null) {
+                finais.add(id);
+            }
+        }
+        return finais.equals(atuais);
+    }
+
+    /** O id do valor da opção i que tem esse texto no formulário (nulo se é um valor novo). */
+    private UUID idDoValor(int opcao, String texto) {
+        int j = form.opcoes().get(opcao).valores().indexOf(texto);
+        return edicao.opcoes().get(opcao).valores().get(j).id();
     }
 
     List<Variante> variantesExcluidas() {
@@ -205,7 +244,7 @@ final class PlanoDeEdicao {
                 valores.add(valoresPorOpcao.get(i).get(formulario.valores().get(i)));
             }
             UUID id = edicao.variantes().get(k).id();
-            if (id == null) {
+            if (!variantesMantidas.contains(id)) {
                 produto.adicionarVariante(new Variante(produto, formulario.sku(), formulario.preco(),
                         formulario.estoque(), formulario.ativo(), valores));
             } else {
@@ -246,7 +285,7 @@ final class PlanoDeEdicao {
         return porTexto;
     }
 
-    private static <T> Map<UUID, T> porId(java.util.Collection<T> itens, Function<T, UUID> id) {
+    private static <T> Map<UUID, T> porId(Collection<T> itens, Function<T, UUID> id) {
         return itens.stream().collect(Collectors.toMap(id, Function.identity()));
     }
 }

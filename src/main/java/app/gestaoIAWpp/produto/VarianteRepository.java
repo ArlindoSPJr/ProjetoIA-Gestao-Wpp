@@ -93,6 +93,15 @@ interface VarianteRepository extends JpaRepository<Variante, UUID> {
     @Query(nativeQuery = true, value = "SELECT DISTINCT variante_id FROM item_carrinho WHERE variante_id IN (:ids)")
     List<UUID> idsJaEmCarrinho(@Param("ids") Collection<UUID> ids);
 
+    /**
+     * D09: trava as linhas das variantes (em ordem de id, para não haver impasse entre dois PUT). Quem adiciona a
+     * variante a um carrinho cria um item que referencia a linha e conflita com este lock: ou o item já está
+     * commitado quando {@link #idsJaEmCarrinho} lê, ou espera o fim do PUT. Sem o lock, o {@code DELETE} bateria na
+     * chave estrangeira com 500 em vez do 409.
+     */
+    @Query(nativeQuery = true, value = "SELECT id FROM variante WHERE id IN (:ids) ORDER BY id FOR UPDATE")
+    List<UUID> travar(@Param("ids") Collection<UUID> ids);
+
     /** RN08: apaga as variantes (as ligações com os valores saem pelo {@code ON DELETE CASCADE}). Limpa o contexto. */
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)

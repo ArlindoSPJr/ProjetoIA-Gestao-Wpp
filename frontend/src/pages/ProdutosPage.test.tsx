@@ -503,6 +503,32 @@ describe('ProdutosPage', () => {
       await waitFor(() => expect(chamadasDaLista(chamadas)).toHaveLength(2))
     })
 
+    it('deveNaoAbrirOModalDeEdicaoNoProximoProduto_quandoODetalheSomeDepoisDoConflito', async () => {
+      let leituras = 0
+      fakeFetch(
+        rotas(
+          paginaDeProdutos({
+            totalProdutos: 2,
+            produtos: [produtoNaLista(), produtoNaLista({ id: 'prod-2', nome: 'Calça Jeans' })],
+          }),
+          {
+            'GET /api/produtos/prod-1': () => (++leituras === 1 ? { corpo: produtoDetalhe() } : { status: 404, corpo: { erro: 'Produto não encontrado.' } }),
+            'GET /api/produtos/prod-2': { corpo: produtoDetalhe({ id: 'prod-2', nome: 'Calça Jeans' }) },
+            [ROTA_PUT]: { status: 409, corpo: { erro: 'Este produto foi alterado por outra pessoa. Recarregue para ver a versão atual.' } },
+          },
+        ),
+      )
+      render(<ProdutosPage />)
+      const { painel, modal } = await abrirEdicao()
+      await userEvent.click(within(modal).getByRole('button', { name: 'Salvar alterações' }))
+      await waitFor(() => expect(painel).toHaveTextContent('Selecione um produto para ver os detalhes'))
+
+      await userEvent.click(screen.getByText('Calça Jeans'))
+
+      expect(await within(painel).findByRole('button', { name: 'Editar produto' })).toBeInTheDocument()
+      expect(screen.queryByRole('dialog', { name: 'Editar produto' })).not.toBeInTheDocument()
+    })
+
     it('deveFecharOModalSemSalvar_quandoDescarta', async () => {
       const { mock } = fakeFetch(rotas(paginaDeProdutos(), { 'GET /api/produtos/prod-1': { corpo: produtoDetalhe() } }))
       render(<ProdutosPage />)

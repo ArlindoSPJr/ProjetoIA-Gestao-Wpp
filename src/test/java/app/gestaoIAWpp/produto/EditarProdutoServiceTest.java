@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -19,6 +21,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import java.util.Arrays;
+import org.mockito.InOrder;
 
 /**
  * {@code CadastroProdutoService.editar} (RN07 a RN10) sobre repositórios mockados: o que o serviço decide sozinho
@@ -379,7 +383,7 @@ class EditarProdutoServiceTest {
         assertThat(detalhe.variantes()).extracting(VarianteDetalhe::nome)
                 .containsExactlyInAnyOrder("Areia · M", "Areia · G", "Preta · M");
         // a primeira fase grava nomes provisórios e o flush manda o UPDATE antes da segunda
-        verify(produtos, org.mockito.Mockito.times(2)).flush();
+        verify(produtos, times(2)).flush();
     }
 
     @Test
@@ -405,7 +409,7 @@ class EditarProdutoServiceTest {
 
         editar(igual());
 
-        verify(produtos, org.mockito.Mockito.times(1)).flush();
+        verify(produtos, times(1)).flush();
     }
 
     @Test
@@ -495,7 +499,7 @@ class EditarProdutoServiceTest {
         editar(com(e, e.opcoes(), novas));
 
         verify(variantes).ajustarEstoque(pretaM.getId(), 12, 20);
-        verify(variantes, org.mockito.Mockito.times(1)).ajustarEstoque(any(), anyInt(), anyInt());
+        verify(variantes, times(1)).ajustarEstoque(any(), anyInt(), anyInt());
     }
 
     @Test
@@ -552,6 +556,73 @@ class EditarProdutoServiceTest {
                 .hasMessage("Preta · G já foi vendida; desative-a em vez de excluir.");
         verify(variantes, never()).excluir(any());
         verify(produtos, never()).excluirValores(any());
+    }
+
+    private ProdutoEdicao comPretaGMovidaParaAreiaG(ProdutoEdicao e) {
+        List<ProdutoEdicao.VarianteEdicao> movida = e.variantes().stream()
+                .map(v -> v.id().equals(pretaG.getId())
+                        ? new ProdutoEdicao.VarianteEdicao(v.id(), v.sku(), v.preco(), v.estoque(), v.estoqueAnterior(),
+                                v.ativo(), List.of("Areia", "G"))
+                        : v)
+                .toList();
+        return com(e, e.opcoes(), movida);
+    }
+
+    @Test
+    @DisplayName("RN08 variante existente que muda de combinação conta como exclusão: a antiga sai e a nova nasce")
+    void deveExcluirAAntigaECriarANova_quandoVarianteExistenteMudaDeCombinacao() {
+        camisaBasica();
+
+        ProdutoDetalhe detalhe = editar(comPretaGMovidaParaAreiaG(igual()));
+
+        verify(variantes).excluir(argThat(ids -> ids.size() == 1 && ids.contains(pretaG.getId())));
+        verify(variantes, never()).ajustarEstoque(any(), anyInt(), anyInt());
+        assertThat(detalhe.variantes()).extracting(VarianteDetalhe::nome).contains("Areia · G");
+    }
+
+    @Test
+    @DisplayName("RN08 D09 variante que mudou de combinação e já foi a carrinho é 409 e nada é gravado")
+    void deveRecusarComConflito_quandoVarianteVendidaMudaDeCombinacao() {
+        camisaBasica();
+        when(variantes.idsJaEmCarrinho(any())).thenReturn(List.of(pretaG.getId()));
+
+        assertThatThrownBy(() -> editar(comPretaGMovidaParaAreiaG(igual()))).isInstanceOf(ConflitoNoCadastroException.class)
+                .hasMessage("Preta · G já foi vendida; desative-a em vez de excluir.");
+        verify(variantes, never()).excluir(any());
+    }
+
+    @Test
+    @DisplayName("RN04 elemento nulo em opcoes, valores ou variantes é 400, não erro interno")
+    void deveRecusarComBadRequest_quandoUmElementoDaListaENulo() {
+        camisaBasica();
+        ProdutoEdicao e = igual();
+        List<ProdutoEdicao.OpcaoEdicao> opcaoNula = new ArrayList<>(e.opcoes());
+        opcaoNula.set(0, null);
+        List<ProdutoEdicao.OpcaoEdicao> valorNulo = new ArrayList<>(e.opcoes());
+        valorNulo.set(0, new ProdutoEdicao.OpcaoEdicao(e.opcoes().get(0).id(), "Cor", Arrays.asList(
+                e.opcoes().get(0).valores().get(0), null)));
+        List<ProdutoEdicao.VarianteEdicao> varianteNula = new ArrayList<>(e.variantes());
+        varianteNula.set(0, null);
+
+        assertThatThrownBy(() -> editar(com(e, opcaoNula, e.variantes()))).isInstanceOf(CadastroInvalidoException.class);
+        assertThatThrownBy(() -> editar(com(e, valorNulo, e.variantes()))).isInstanceOf(CadastroInvalidoException.class);
+        assertThatThrownBy(() -> editar(com(e, e.opcoes(), varianteNula))).isInstanceOf(CadastroInvalidoException.class);
+    }
+
+    @Test
+    @DisplayName("D09 as variantes a excluir são travadas antes de ler o item_carrinho, para um carrinho concorrente não escapar")
+    void deveTravarAsVariantesAntesDeConferirOCarrinho_quandoExclui() {
+        camisaBasica();
+        ProdutoEdicao e = igual();
+        List<ProdutoEdicao.VarianteEdicao> semPretaG = e.variantes().stream()
+                .filter(v -> !v.id().equals(pretaG.getId())).toList();
+
+        editar(com(e, e.opcoes(), semPretaG));
+
+        InOrder ordem = inOrder(variantes);
+        ordem.verify(variantes).travar(argThat(ids -> ids.contains(pretaG.getId())));
+        ordem.verify(variantes).idsJaEmCarrinho(any());
+        ordem.verify(variantes).excluir(any());
     }
 
     // ---- RN06: SKU na edição ----
