@@ -310,7 +310,7 @@ class CadastroProdutoServiceTest {
         Produto p = catalogo.produto("Camisa Básica", "Algodão", "Camisas");
         ValorOpcao[] cor = catalogo.opcao(p, "Cor", 0, "Preta", "Branca");
         ValorOpcao[] tamanho = catalogo.opcao(p, "Tamanho", 1, "M", "G");
-        Variante brancaG = variante(p, "CB-BRA-G", "59.90", 0, false, cor[1], tamanho[1]);
+        Variante brancaG = variante(p, "CB-BRA-G", "59.90", 2, false, cor[1], tamanho[1]);
         Variante pretaM = variante(p, "CB-PRE-M", "49.90", 14, true, cor[0], tamanho[0]);
         variante(p, null, "49.90", 2, true, cor[0], tamanho[1]);
 
@@ -340,6 +340,9 @@ class CadastroProdutoServiceTest {
         VarianteDetalhe inativa = d.variantes().get(2);
         assertThat(inativa.id()).isEqualTo(brancaG.getId());
         assertThat(inativa.ativo()).isFalse();
+        assertThat(inativa.estoqueBaixo()).as("variante inativa nunca é estoque baixo").isFalse();
+        assertThat(primeira.estoqueBaixo()).as("14 acima do limite 3").isFalse();
+        assertThat(d.variantes().get(1).estoqueBaixo()).as("ativa com 2, dentro do limite 3").isTrue();
     }
 
     @Test

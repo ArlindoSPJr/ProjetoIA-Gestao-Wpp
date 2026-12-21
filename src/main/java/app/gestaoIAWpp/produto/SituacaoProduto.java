@@ -19,7 +19,12 @@ public enum SituacaoProduto {
         if (ativas.stream().allMatch(v -> v.getQuantidadeEstoque() == 0)) {
             return ESGOTADO;
         }
-        boolean baixo = ativas.stream().anyMatch(v -> v.getQuantidadeEstoque() >= 1 && v.getQuantidadeEstoque() <= limite);
+        boolean baixo = ativas.stream().anyMatch(v -> estoqueBaixo(v, limite));
         return baixo ? ESTOQUE_BAIXO : EM_ESTOQUE;
+    }
+
+    /** RN13: variante ativa com de 1 até {@code limite} unidades; limite 0 desliga. */
+    static boolean estoqueBaixo(Variante variante, int limite) {
+        return variante.isAtivo() && variante.getQuantidadeEstoque() >= 1 && variante.getQuantidadeEstoque() <= limite;
     }
 }

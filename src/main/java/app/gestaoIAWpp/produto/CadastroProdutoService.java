@@ -120,7 +120,7 @@ public class CadastroProdutoService {
         List<OpcaoDetalhe> opcoes = opcoesOrdenadas(p).stream().map(CadastroProdutoService::opcaoDetalhe).toList();
         List<VarianteDetalhe> variantes = p.getVariantes().stream()
                 .sorted(ProdutoService.ORDEM_VARIANTES)
-                .map(CadastroProdutoService::varianteDetalhe)
+                .map(v -> varianteDetalhe(v, limite))
                 .toList();
         return new ProdutoDetalhe(p.getId(), p.getNome(), p.getDescricao(), p.getCategoriaId(), categoria, p.isAtivo(),
                 p.getVersao(), SituacaoProduto.de(p, limite), r.unidades(), r.precoMinimo(), r.precoMaximo(), opcoes,
@@ -139,12 +139,12 @@ public class CadastroProdutoService {
         return new OpcaoDetalhe(o.getId(), o.getNome(), valores);
     }
 
-    private static VarianteDetalhe varianteDetalhe(Variante v) {
+    private static VarianteDetalhe varianteDetalhe(Variante v, int limite) {
         List<ValorOpcao> valores = v.valoresOrdenados();
         String nome = valores.isEmpty() ? v.getProduto().getNome()
                 : valores.stream().map(ValorOpcao::getValor).collect(Collectors.joining(" · "));
         return new VarianteDetalhe(v.getId(), v.getSku(), nome, valores.stream().map(ValorOpcao::getId).toList(),
-                v.getPreco(), v.getQuantidadeEstoque(), v.isAtivo());
+                v.getPreco(), v.getQuantidadeEstoque(), v.isAtivo(), SituacaoProduto.estoqueBaixo(v, limite));
     }
 
     /** O que a linha e o painel mostram das variantes ativas (RN13). */
