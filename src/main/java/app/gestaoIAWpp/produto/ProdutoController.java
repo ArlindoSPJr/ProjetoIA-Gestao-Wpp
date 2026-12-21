@@ -1,12 +1,16 @@
 package app.gestaoIAWpp.produto;
 
 import app.gestaoIAWpp.empresa.EmpresaAtual;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -61,9 +65,33 @@ class ProdutoController {
         return produtos.detalhar(empresaAtual.id(), id).orElseThrow(ProdutoNaoEncontradoException::new);
     }
 
-    @ExceptionHandler(ProdutoNaoEncontradoException.class)
-    ResponseEntity<Map<String, String>> naoEncontrado(ProdutoNaoEncontradoException e) {
+    /**
+     * RN11: ajusta o estoque das variantes alteradas, tudo ou nada. 404 produto ou variante que não é da empresa, 409 se
+     * o estoque de alguma mudou desde que o painel o leu, 400 para lista vazia, repetida, incompleta ou fora da faixa.
+     */
+    @PutMapping("/{id}/estoque")
+    ProdutoDetalhe ajustarEstoque(@PathVariable UUID id, @RequestBody List<AjusteEstoque> ajustes) {
+        return produtos.ajustarEstoque(empresaAtual.id(), id, ajustes);
+    }
+
+    @ExceptionHandler({ ProdutoNaoEncontradoException.class, VarianteNaoEncontradaException.class })
+    ResponseEntity<Map<String, String>> naoEncontrado(RuntimeException e) {
         return erro(404, e.getMessage());
+    }
+
+    @ExceptionHandler(CadastroInvalidoException.class)
+    ResponseEntity<Map<String, String>> invalido(CadastroInvalidoException e) {
+        return erro(400, e.getMessage());
+    }
+
+    @ExceptionHandler(ConflitoNoCadastroException.class)
+    ResponseEntity<Map<String, String>> conflito(ConflitoNoCadastroException e) {
+        return erro(409, e.getMessage());
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ResponseEntity<Map<String, String>> corpoInvalido() {
+        return erro(400, "Corpo inválido.");
     }
 
     /** Mensagem fixa por parâmetro: não devolve o valor que o cliente mandou. */
