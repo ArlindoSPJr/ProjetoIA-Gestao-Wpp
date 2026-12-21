@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { FiltroProdutos, SituacaoProduto } from '../api/tipos'
 import { Button } from '../components/Button'
 import { FiltroSelect } from '../components/FiltroSelect'
+import { ModalProduto } from '../components/ModalProduto'
 import { PageHeader } from '../components/PageHeader'
 import { PainelProduto } from '../components/PainelProduto'
 import { ProdutoRow } from '../components/ProdutoRow'
@@ -46,7 +47,8 @@ export function ProdutosPage() {
     setPagina(0)
   }
   const [selecionadoId, setSelecionadoId] = useState<string | null>(null)
-  const { lista: categorias } = useCategorias()
+  const [criando, setCriando] = useState(false)
+  const { lista: categorias, recarregar: recarregarCategorias } = useCategorias()
   const { lista, recarregar: recarregarLista } = useProdutos({ busca, categoria, situacao: situacaoDaAba(aba) }, pagina)
   // o produto sumiu (404): fecha o painel e a lista mostra o que existe agora
   const {
@@ -95,8 +97,7 @@ export function ProdutosPage() {
           <div className={styles.acoes}>
             <SearchField placeholder="Buscar produto, SKU ou valor" valor={buscaDigitada} aoMudar={setBuscaDigitada} />
             <FiltroSelect rotulo="Categoria" valor={categoria} opcoes={opcoesDeCategoria} aoMudar={setCategoria} />
-            {/* o cadastro de produto entra no ticket de criar */}
-            <Button tone="ghost" label="Novo produto" disabled />
+            <Button tone="ghost" label="Novo produto" onClick={() => setCriando(true)} />
           </div>
         }
       />
@@ -156,6 +157,18 @@ export function ProdutosPage() {
           aoFechar={() => setSelecionadoId(null)}
         />
       </div>
+      {criando && (
+        <ModalProduto
+          categorias={categorias.dados ?? []}
+          aoFechar={() => setCriando(false)}
+          // 201: o modal fecha e a lista mostra o produto novo
+          aoCriado={() => {
+            setCriando(false)
+            void recarregarLista()
+          }}
+          aoCategoriaCriada={() => void recarregarCategorias()}
+        />
+      )}
     </main>
   )
 }

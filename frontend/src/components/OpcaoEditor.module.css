@@ -1,0 +1,45 @@
+.opcao {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-sunken);
+  font-family: var(--font-sans);
+}
+
+.topo,
+.novo {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+}
+
+.campo {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 var(--spacing-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  color: var(--color-ink);
+}
+
+.campo:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+
+.campo:disabled {
+  opacity: 0.5;
+}
+
+.valores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+}

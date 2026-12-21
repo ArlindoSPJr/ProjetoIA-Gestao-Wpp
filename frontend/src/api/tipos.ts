@@ -182,3 +182,23 @@ export type FiltroProdutos = {
   categoria: FiltroCategoria
   situacao: Extract<SituacaoProduto, 'ESTOQUE_BAIXO' | 'ESGOTADO'> | null
 }
+
+// Uma variante do POST /api/produtos: `valores` traz o texto do valor de cada opção, na ordem das opções. Preço e estoque
+// nulos quando o texto digitado não é número: o backend recusa com 400 e a mensagem dele aparece no modal.
+export type DadosVariante = {
+  sku: string
+  preco: number | null
+  estoque: number | null
+  ativo: boolean
+  valores: string[]
+}
+
+// O corpo do POST /api/produtos (RN03 a RN06).
+export type DadosProduto = {
+  nome: string
+  descricao: string
+  categoriaId: string | null
+  ativo: boolean
+  opcoes: { nome: string; valores: string[] }[]
+  variantes: DadosVariante[]
+}

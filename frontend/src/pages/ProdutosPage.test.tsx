@@ -70,13 +70,55 @@ describe('ProdutosPage', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Produtos')
   })
 
-  it('T71 deveManterONovoProdutoDesabilitado_ateOTicketDeCriar', async () => {
-    fakeFetch(rotas(paginaDeProdutos()))
-
+  it('CA05 deveAbrirOModalFecharERecarregarALista_quandoCriaUmProduto', async () => {
+    const { chamadas } = fakeFetch(
+      rotas(paginaDeProdutos(), { 'POST /api/produtos': { status: 201, corpo: produtoDetalhe({ id: 'novo-1' }) } }),
+    )
     render(<ProdutosPage />)
-
     await screen.findByText('Camisa Básica')
-    expect(screen.getByRole('button', { name: 'Novo produto' })).toBeDisabled()
+    const listasAntes = chamadasDaLista(chamadas).length
+
+    await userEvent.click(screen.getByRole('button', { name: 'Novo produto' }))
+    const modal = screen.getByRole('dialog', { name: 'Novo produto' })
+    await userEvent.type(within(modal).getByRole('textbox', { name: 'Nome' }), 'Regata')
+    await userEvent.type(within(modal).getByRole('textbox', { name: 'Preço de Única' }), '49,90')
+    await userEvent.click(within(modal).getByRole('button', { name: 'Criar produto' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Novo produto' })).not.toBeInTheDocument())
+    await waitFor(() => expect(chamadasDaLista(chamadas)).toHaveLength(listasAntes + 1))
+  })
+
+  it('deveFecharOModalSemCriar_quandoCancela', async () => {
+    const { chamadas } = fakeFetch(rotas(paginaDeProdutos()))
+    render(<ProdutosPage />)
+    await screen.findByText('Camisa Básica')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Novo produto' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+
+    expect(screen.queryByRole('dialog', { name: 'Novo produto' })).not.toBeInTheDocument()
+    expect(chamadas.some((url) => url === '/api/produtos')).toBe(false)
+  })
+
+  it('T67 deveRecarregarAsCategorias_quandoCriaUmaPeloModalDeProduto', async () => {
+    const { mock } = fakeFetch(
+      rotas(paginaDeProdutos(), {
+        'POST /api/categorias': { status: 201, corpo: { id: 'cat-9', nome: 'Regatas', descricao: null, quantidadeProdutos: 0 } },
+      }),
+    )
+    render(<ProdutosPage />)
+    await screen.findByText('Camisa Básica')
+    await userEvent.click(screen.getByRole('button', { name: 'Novo produto' }))
+
+    await userEvent.click(screen.getByRole('button', { name: '+ Nova categoria' }))
+    const categoria = screen.getByRole('dialog', { name: 'Nova categoria' })
+    await userEvent.type(within(categoria).getByRole('textbox', { name: 'Nome' }), 'Regatas')
+    await userEvent.click(within(categoria).getByRole('button', { name: 'Criar categoria' }))
+
+    const buscasDeCategorias = () =>
+      mock.mock.calls.filter(([url, init]) => String(url) === '/api/categorias' && init?.method === undefined)
+    await waitFor(() => expect(buscasDeCategorias()).toHaveLength(2))
+    expect(screen.getByRole('dialog', { name: 'Novo produto' })).toBeInTheDocument()
   })
 
   it('deveMostrarNenhumProduto_quandoListaVazia', async () => {
