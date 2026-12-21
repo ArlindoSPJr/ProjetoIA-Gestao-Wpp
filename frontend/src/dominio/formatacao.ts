@@ -91,3 +91,20 @@ export function parsearFrete(texto: string): number | null {
   const limpo = texto.trim()
   return FRETE_DIGITADO.test(limpo) ? Number(limpo.replaceAll('.', '').replace(',', '.')) : null
 }
+
+/** Preço de um produto com mais de uma variante: "R$ 89,90 – R$ 99,90"; um valor só se são iguais; "—" sem preço. */
+export function formatarFaixaDePreco(minimo: number | null, maximo: number | null): string {
+  if (minimo === null || maximo === null) {
+    return '—'
+  }
+  return minimo === maximo ? formatarMoeda(minimo) : `${formatarMoeda(minimo)} – ${formatarMoeda(maximo)}`
+}
+
+/** Rodapé da paginação ("11–20 de 37"); página sem itens (vazia ou além do fim) não tem intervalo. */
+export function textoDoRodape(pagina: number, naPagina: number, total: number, tamanhoDaPagina: number): string {
+  if (naPagina === 0) {
+    return `0 de ${total}`
+  }
+  const inicio = pagina * tamanhoDaPagina + 1
+  return `${inicio}–${inicio + naPagina - 1} de ${total}`
+}

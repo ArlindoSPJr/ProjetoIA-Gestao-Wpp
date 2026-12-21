@@ -5,6 +5,7 @@ import { PainelPedido } from '../components/PainelPedido'
 import { PedidoRow } from '../components/PedidoRow'
 import { Button } from '../components/Button'
 import { Segmented } from '../components/Segmented'
+import { textoDoRodape } from '../dominio/formatacao'
 import { MENSAGEM_FALHA_CARGA_PEDIDOS } from '../dominio/mensagens'
 import { useAcaoPedido } from '../hooks/useAcaoPedido'
 import { useAgora } from '../hooks/useAgora'
@@ -25,15 +26,6 @@ const ABAS: { valor: Filtro; label: string }[] = [
 ]
 
 const COLUNAS = ['Pedido', 'Cliente', 'Itens', 'Total', 'Estado', 'Criado']
-
-// "11–20 de 37"; página sem pedidos (vazia ou além do fim) não tem intervalo.
-function textoDoRodape(pagina: number, naPagina: number, total: number): string {
-  if (naPagina === 0) {
-    return `0 de ${total}`
-  }
-  const inicio = pagina * TAMANHO_PAGINA + 1
-  return `${inicio}–${inicio + naPagina - 1} de ${total}`
-}
 
 export function PedidosPage() {
   const agora = useAgora()
@@ -117,7 +109,7 @@ export function PedidosPage() {
             {lista.dados === null && !lista.erro && <p className={styles.vazio}>Carregando…</p>}
           </div>
           <footer className={styles.rodape}>
-            <span>{lista.dados === null ? '' : textoDoRodape(pagina, pedidos.length, total)}</span>
+            <span>{lista.dados === null ? '' : textoDoRodape(pagina, pedidos.length, total, TAMANHO_PAGINA)}</span>
             <div className={styles.paginacao}>
               <Button tone="ghost" label="Anterior" disabled={pagina === 0} onClick={() => setPagina(pagina - 1)} />
               <Button

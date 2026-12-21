@@ -1,12 +1,138 @@
+import { useState } from 'react'
+import type { FiltroProdutos, SituacaoProduto } from '../api/tipos'
+import { Button } from '../components/Button'
+import { FiltroSelect } from '../components/FiltroSelect'
 import { PageHeader } from '../components/PageHeader'
+import { PainelProduto } from '../components/PainelProduto'
+import { ProdutoRow } from '../components/ProdutoRow'
+import { SearchField } from '../components/SearchField'
+import { Segmented } from '../components/Segmented'
+import { textoDoRodape } from '../dominio/formatacao'
+import { MENSAGEM_FALHA_CARGA_PRODUTOS } from '../dominio/mensagens'
+import { useCategorias } from '../hooks/useCategorias'
+import { useProdutoSelecionado } from '../hooks/useProdutoSelecionado'
+import { useProdutos } from '../hooks/useProdutos'
+import { useValorAtrasado } from '../hooks/useValorAtrasado'
 import styles from './ProdutosPage.module.css'
 
-// Espaço da tela de Produtos no menu; o catálogo (lista, filtros e painel) entra no ticket do catálogo.
+const TAMANHO_PAGINA = 10
+const ESPERA_DA_BUSCA_MS = 300
+
+type Aba = 'TODOS' | NonNullable<FiltroProdutos['situacao']>
+
+const ABAS: { valor: Aba; label: string }[] = [
+  { valor: 'TODOS', label: 'Todos' },
+  { valor: 'ESTOQUE_BAIXO', label: 'Estoque baixo' },
+  { valor: 'ESGOTADO', label: 'Esgotados' },
+]
+
+const COLUNAS = ['Produto', 'Variantes', 'Preço', 'Unidades', 'Estoque']
+
+// A situação das abas é a mesma do selo, mas o catálogo só filtra por estas duas (RN12).
+const situacaoDaAba = (aba: Aba): FiltroProdutos['situacao'] => (aba === 'TODOS' ? null : (aba satisfies SituacaoProduto))
+
 export function ProdutosPage() {
+  const [buscaDigitada, setBuscaDigitada] = useState('')
+  const busca = useValorAtrasado(buscaDigitada, ESPERA_DA_BUSCA_MS)
+  const [categoria, setCategoria] = useState('todas')
+  const [aba, setAba] = useState<Aba>('TODOS')
+  const [pagina, setPagina] = useState(0)
+  const [selecionadoId, setSelecionadoId] = useState<string | null>(null)
+  const { lista: categorias } = useCategorias()
+  const { lista, recarregar: recarregarLista } = useProdutos({ busca, categoria, situacao: situacaoDaAba(aba) }, pagina)
+  // o produto sumiu (404): fecha o painel e a lista mostra o que existe agora
+  const { produto } = useProdutoSelecionado(selecionadoId, () => {
+    setSelecionadoId(null)
+    void recarregarLista()
+  })
+
+  // outro filtro, outra lista: a página antiga pode não existir nela; o painel continua aberto
+  const mudarBusca = (texto: string) => {
+    setBuscaDigitada(texto)
+    setPagina(0)
+  }
+  const mudarCategoria = (nova: string) => {
+    setCategoria(nova)
+    setPagina(0)
+  }
+  const mudarAba = (nova: Aba) => {
+    setAba(nova)
+    setPagina(0)
+  }
+
+  const produtos = lista.dados?.produtos ?? []
+  const total = lista.dados?.totalProdutos ?? 0
+  const naUltima = (pagina + 1) * TAMANHO_PAGINA >= total
+  const opcoesDeCategoria = [
+    { valor: 'todas', label: 'Todas' },
+    { valor: 'sem', label: 'Sem categoria' },
+    ...(categorias.dados ?? []).map((c) => ({ valor: c.id, label: c.nome })),
+  ]
+
   return (
     <main className={styles.principal}>
-      <PageHeader titulo="Produtos" />
-      <p className={styles.aviso}>O catálogo de produtos chega em breve.</p>
+      <PageHeader
+        titulo="Produtos"
+        acoes={
+          <div className={styles.acoes}>
+            <SearchField placeholder="Buscar produto, SKU ou valor" valor={buscaDigitada} aoMudar={mudarBusca} />
+            <FiltroSelect rotulo="Categoria" valor={categoria} opcoes={opcoesDeCategoria} aoMudar={mudarCategoria} />
+            {/* o cadastro de produto entra no ticket de criar */}
+            <Button tone="ghost" label="Novo produto" disabled />
+          </div>
+        }
+      />
+      {lista.erro && (
+        <p className={styles.erro} role="alert">
+          {MENSAGEM_FALHA_CARGA_PRODUTOS}
+        </p>
+      )}
+      <div className={styles.corpo}>
+        <section className={styles.lista} aria-label="Catálogo de produtos">
+          <div className={styles.titulos}>
+            <div>
+              <h2 className={styles.titulo}>Catálogo</h2>
+              <p className={styles.subtitulo}>
+                Estoque baixo: alguma variante ativa com poucas unidades (o limite fica em Configurações).
+              </p>
+            </div>
+            <Segmented rotulo="Filtro por situação" opcoes={ABAS} valor={aba} aoMudar={mudarAba} />
+          </div>
+          <div className={styles.tabela}>
+            <table>
+              <thead>
+                <tr>
+                  {COLUNAS.map((coluna) => (
+                    <th key={coluna} scope="col">
+                      {coluna}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {produtos.map((linha) => (
+                  <ProdutoRow
+                    key={linha.id}
+                    produto={linha}
+                    selecionado={linha.id === selecionadoId}
+                    aoSelecionar={() => setSelecionadoId(linha.id)}
+                  />
+                ))}
+              </tbody>
+            </table>
+            {lista.dados !== null && produtos.length === 0 && <p className={styles.vazio}>Nenhum produto</p>}
+            {lista.dados === null && !lista.erro && <p className={styles.vazio}>Carregando…</p>}
+          </div>
+          <footer className={styles.rodape}>
+            <span>{lista.dados === null ? '' : textoDoRodape(pagina, produtos.length, total, TAMANHO_PAGINA)}</span>
+            <div className={styles.paginacao}>
+              <Button tone="ghost" label="Anterior" disabled={pagina === 0} onClick={() => setPagina(pagina - 1)} />
+              <Button tone="ghost" label="Próxima" disabled={naUltima} onClick={() => setPagina(pagina + 1)} />
+            </div>
+          </footer>
+        </section>
+        <PainelProduto selecionado={selecionadoId !== null} produto={produto} aoFechar={() => setSelecionadoId(null)} />
+      </div>
     </main>
   )
 }
