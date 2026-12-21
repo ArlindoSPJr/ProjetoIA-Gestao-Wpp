@@ -12,3 +12,4 @@ export const MENSAGEM_FALHA_CARGA_PRODUTOS = 'Não foi possível carregar os pro
 export const MENSAGEM_FALHA_CARGA_PRODUTO = 'Não foi possível carregar o produto.'
 export const MENSAGEM_FALHA_AJUSTE_ESTOQUE = 'Não foi possível salvar o estoque. Tente de novo.'
 export const MENSAGEM_FALHA_CRIAR_PRODUTO = 'Não foi possível criar o produto. Tente de novo.'
+export const MENSAGEM_FALHA_EDITAR_PRODUTO = 'Não foi possível salvar o produto. Tente de novo.'

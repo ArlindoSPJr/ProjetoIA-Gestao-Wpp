@@ -5,6 +5,7 @@ import type {
   ConfiguracaoEmpresa,
   ConversaDetalhe,
   DadosCategoria,
+  DadosEdicao,
   DadosProduto,
   FiltroProdutos,
   PaginaPedidos,
@@ -162,6 +163,18 @@ export function buscarProduto(id: string): Promise<ProdutoDetalhe> {
 export async function criarProduto(dados: DadosProduto): Promise<ProdutoDetalhe> {
   const resposta = await fetch('/api/produtos', {
     method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(dados),
+  })
+  await garantirOk(resposta)
+  return (await resposta.json()) as ProdutoDetalhe
+}
+
+// RN07 a RN10: 200 com o detalhe; 400 (dado inválido) e 409 (versão, SKU, variante já vendida, estoque que mudou) trazem
+// o `erro` que o modal mostra; 404, o produto sumiu.
+export async function editarProduto(id: string, dados: DadosEdicao): Promise<ProdutoDetalhe> {
+  const resposta = await fetch(`/api/produtos/${id}`, {
+    method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(dados),
   })

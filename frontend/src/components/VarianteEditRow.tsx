@@ -9,6 +9,8 @@ type Props = {
   aoMudar: (parcial: Partial<DadosLinha>) => void
   // Ausente na linha única de um produto sem opções: sem ela o produto ficaria sem variante.
   aoRemover?: () => void
+  // Variante que ainda não existe (modo editar): leva o selo NOVA.
+  nova?: boolean
 }
 
 // Os títulos das colunas, na mesma grade das linhas.
@@ -26,11 +28,14 @@ export function VarianteEditCabecalho() {
 }
 
 // Uma variante no modal de produto: ativa, nome (a combinação), SKU, preço, estoque e a lixeira.
-export function VarianteEditRow({ linha, dados, disabled = false, aoMudar, aoRemover }: Props) {
+export function VarianteEditRow({ linha, dados, disabled = false, aoMudar, aoRemover, nova = false }: Props) {
   return (
     <li className={styles.linha} data-inativa={!dados.ativa}>
       <Toggle rotulo={`Variante ${linha.nome} ativa`} ligado={dados.ativa} disabled={disabled} aoMudar={(ativa) => aoMudar({ ativa })} />
-      <span className={styles.nome}>{linha.nome}</span>
+      <span className={styles.nome}>
+        {linha.nome}
+        {nova && <span className={styles.nova}>NOVA</span>}
+      </span>
       <input
         className={styles.campo}
         type="text"

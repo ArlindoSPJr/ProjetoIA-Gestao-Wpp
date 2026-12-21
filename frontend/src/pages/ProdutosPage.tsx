@@ -48,6 +48,7 @@ export function ProdutosPage() {
   }
   const [selecionadoId, setSelecionadoId] = useState<string | null>(null)
   const [criando, setCriando] = useState(false)
+  const [editando, setEditando] = useState(false)
   const { lista: categorias, recarregar: recarregarCategorias } = useCategorias()
   const { lista, recarregar: recarregarLista } = useProdutos({ busca, categoria, situacao: situacaoDaAba(aba) }, pagina)
   // o produto sumiu (404): fecha o painel e a lista mostra o que existe agora
@@ -155,8 +156,34 @@ export function ProdutosPage() {
           produto={produto}
           acao={acaoEstoque}
           aoFechar={() => setSelecionadoId(null)}
+          aoEditar={() => setEditando(true)}
         />
       </div>
+      {editando && produto.dados !== null && (
+        <ModalProduto
+          categorias={categorias.dados ?? []}
+          produto={produto.dados}
+          aoFechar={() => setEditando(false)}
+          // 200: o corpo já é o produto novo; o painel o mostra sem buscar de novo e a lista (preço, unidades) recarrega
+          aoEditado={(novo) => {
+            setEditando(false)
+            substituir(novo)
+            void recarregarLista()
+          }}
+          // 409: o modal fica aberto com o aviso; o painel e a lista passam a mostrar o que está no banco
+          aoConflito={() => {
+            void recarregarDetalhe()
+            void recarregarLista()
+          }}
+          // o produto sumiu: fecha o modal e o painel
+          aoNaoEncontrado={() => {
+            setEditando(false)
+            setSelecionadoId(null)
+            void recarregarLista()
+          }}
+          aoCategoriaCriada={() => void recarregarCategorias()}
+        />
+      )}
       {criando && (
         <ModalProduto
           categorias={categorias.dados ?? []}

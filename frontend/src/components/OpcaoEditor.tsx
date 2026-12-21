@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { OpcaoEstado } from '../dominio/produtoForm'
 import { Button } from './Button'
+import { CampoSelect } from './CampoSelect'
 import styles from './OpcaoEditor.module.css'
 import { ValorChip } from './ValorChip'
 
@@ -13,10 +14,24 @@ type Props = {
   aoAdicionarValor: (texto: string) => void
   aoRemoverValor: (chaveDoValor: string) => void
   aoRemover: () => void
+  // Modo editar: destaca os valores que ainda não foram salvos.
+  destacarNovos?: boolean
+  // Opção nova num produto com variantes: o valor que as variantes existentes recebem (RN07).
+  valorDasExistentes?: { valor: string; aoMudar: (chaveDoValor: string) => void }
 }
 
 // Uma opção do produto (ex.: Cor): o nome, os valores como chips e o campo para acrescentar mais um.
-export function OpcaoEditor({ posicao, opcao, disabled = false, aoMudarNome, aoAdicionarValor, aoRemoverValor, aoRemover }: Props) {
+export function OpcaoEditor({
+  posicao,
+  opcao,
+  disabled = false,
+  aoMudarNome,
+  aoAdicionarValor,
+  aoRemoverValor,
+  aoRemover,
+  destacarNovos = false,
+  valorDasExistentes,
+}: Props) {
   const [novo, setNovo] = useState('')
 
   const adicionar = () => {
@@ -42,7 +57,13 @@ export function OpcaoEditor({ posicao, opcao, disabled = false, aoMudarNome, aoA
       </div>
       <div className={styles.valores}>
         {opcao.valores.map((valor) => (
-          <ValorChip key={valor.chave} texto={valor.texto} disabled={disabled} aoRemover={() => aoRemoverValor(valor.chave)} />
+          <ValorChip
+            key={valor.chave}
+            texto={valor.texto}
+            disabled={disabled}
+            novo={destacarNovos && valor.id === undefined}
+            aoRemover={() => aoRemoverValor(valor.chave)}
+          />
         ))}
       </div>
       <div className={styles.novo}>
@@ -63,6 +84,15 @@ export function OpcaoEditor({ posicao, opcao, disabled = false, aoMudarNome, aoA
         />
         <Button tone="ghost" label="Adicionar valor" disabled={disabled} onClick={adicionar} />
       </div>
+      {valorDasExistentes !== undefined && (
+        <CampoSelect
+          rotulo="Valor das variantes existentes"
+          valor={valorDasExistentes.valor}
+          disabled={disabled}
+          aoMudar={valorDasExistentes.aoMudar}
+          opcoes={opcao.valores.filter((valor) => valor.texto.trim() !== '').map((valor) => ({ valor: valor.chave, label: valor.texto }))}
+        />
+      )}
     </div>
   )
 }
