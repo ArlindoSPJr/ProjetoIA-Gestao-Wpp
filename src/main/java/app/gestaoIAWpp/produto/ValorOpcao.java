@@ -38,6 +38,11 @@ class ValorOpcao {
         this.posicao = posicao;
     }
 
+    void atualizar(String valor, int posicao) {
+        this.valor = valor;
+        this.posicao = posicao;
+    }
+
     public UUID getId() {
         return id;
     }

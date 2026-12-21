@@ -36,7 +36,8 @@ class Produto {
     @Column(name = "categoria_id")
     private UUID categoriaId;
 
-    @Column(nullable = false)
+    /** Só muda por {@code ProdutoRepository.incrementarVersao} (RN10): o Hibernate nunca a regrava num UPDATE. */
+    @Column(nullable = false, updatable = false)
     private int versao;
 
     @Column(nullable = false)
@@ -53,6 +54,13 @@ class Produto {
 
     Produto(UUID empresaId, String nome, String descricao, UUID categoriaId, boolean ativo) {
         this.empresaId = empresaId;
+        this.nome = nome;
+        this.descricao = descricao;
+        this.categoriaId = categoriaId;
+        this.ativo = ativo;
+    }
+
+    void atualizar(String nome, String descricao, UUID categoriaId, boolean ativo) {
         this.nome = nome;
         this.descricao = descricao;
         this.categoriaId = categoriaId;

@@ -79,6 +79,16 @@ class ProdutoController {
     }
 
     /**
+     * RN07 a RN10: grava o estado desejado do produto. 404 produto (ou variante) que não é da empresa, 400 para dado
+     * inválido, 409 para versão desatualizada, SKU já usado, variante excluída que já foi a carrinho ou estoque que mudou
+     * no meio da edição; nesses casos nada é gravado.
+     */
+    @PutMapping("/{id}")
+    ProdutoDetalhe editar(@PathVariable UUID id, @RequestBody ProdutoEdicao edicao) {
+        return produtos.editar(empresaAtual.id(), id, edicao);
+    }
+
+    /**
      * RN11: ajusta o estoque das variantes alteradas, tudo ou nada. 404 produto ou variante que não é da empresa, 409 se
      * o estoque de alguma mudou desde que o painel o leu, 400 para lista vazia, repetida, incompleta ou fora da faixa.
      */
