@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Queue;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -189,7 +191,7 @@ class CompactacaoMemoriaTest {
     }
 
     private static List<String> mensagens(int de, int ate) {
-        return java.util.stream.IntStream.rangeClosed(de, ate).mapToObj(i -> "mensagem " + i).toList();
+        return IntStream.rangeClosed(de, ate).mapToObj(i -> "mensagem " + i).toList();
     }
 
     // ---------- gatilho ----------
@@ -296,6 +298,111 @@ class CompactacaoMemoriaTest {
 
         assertThat(doCliente(ultimoPrompt())).isEqualTo(mensagens(20, 23));
         assertThat(notas(ultimoPrompt())).singleElement().asString().contains("tênis 40");
+    }
+
+    // ---------- o que o extrator recebe ----------
+
+    private String pedidoAoExtrator(int vez) {
+        return extracoes.get(vez).getUserMessage().getText();
+    }
+
+    @Test
+    void deveLevarAsNotasAnterioresAoExtratorETrocalas_quandoCompactaDeNovo() {
+        extrator = () -> texto("{\"procura\":\"camisa azul\"}");
+        conversarAte(10);
+        compactar();
+        extrator = () -> texto("{\"procura\":\"camisa preta\"}");
+        conversarAte(17);
+        compactar();
+
+        conversar("mensagem 18");
+
+        assertThat(pedidoAoExtrator(1)).contains("camisa azul", "Cliente: mensagem 8", "Bot: ok 8",
+                "Cliente: mensagem 14").doesNotContain("mensagem 15", "mensagem 7\n");
+        assertThat(notas(ultimoPrompt())).singleElement().asString()
+                .contains("camisa preta").doesNotContain("camisa azul");
+        assertThat(doCliente(ultimoPrompt())).isEqualTo(mensagens(15, 18));
+    }
+
+    @Test
+    void deveMandarSoAsFalasAoExtrator_quandoOsTurnosQueSaemTemResultadoDeTool() {
+        respostasDoAgente.add(comTool("t1", "consultar_produto"));
+        respostasDoAgente.add(texto("Temos a polo azul."));
+        conversar("tem polo?");
+        conversarAte(10);
+
+        compactar();
+
+        assertThat(pedidoAoExtrator(0))
+                .contains("Cliente: tem polo?\nBot: Temos a polo azul.\nCliente: mensagem 2")
+                .doesNotContain("R$ 89,90", "consultar_produto");
+    }
+
+    // ---------- o que entra nas notas ----------
+
+    /** Conversa até o 10º turno, com esta 1ª mensagem, compacta e devolve as notas guardadas. */
+    private Notas extrair(String primeiraMensagem, String respostaDoExtrator) {
+        extrator = () -> texto(respostaDoExtrator);
+        conversar(primeiraMensagem);
+        conversarAte(10);
+        compactar();
+        return agente.verMemoria(CLIENTE).notas();
+    }
+
+    @Test
+    void deveDescartarOEndereco_quandoOClienteNaoOEscreveu() {
+        respostasDoAgente.add(texto("Então o CEP é 01310-010?"));
+
+        Notas notas = extrair("meu cep é 0131010, pago no pix",
+                "{\"formaPagamento\":\"Pix\",\"endereco\":[\"01310-010\",\"0131010\"]}");
+        conversar("e agora?");
+
+        assertThat(notas.endereco()).containsExactly("0131010");
+        assertThat(notas.formaPagamento()).isEqualTo("Pix");
+        assertThat(notas(ultimoPrompt())).singleElement().asString().contains("Pix").doesNotContain("01310-010");
+    }
+
+    @Test
+    void deveAceitarOEndereco_quandoSoOsEspacosSaoDiferentes() {
+        Notas notas = extrair("entrega na Rua  X,\n10", "{\"endereco\":[\"Rua X, 10\"]}");
+
+        assertThat(notas.endereco()).containsExactly("Rua X, 10");
+    }
+
+    @Test
+    void deveManterOEndereco_quandoJaEstavaNasNotasAnteriores() {
+        extrair("entrega na Rua X, 10", "{\"endereco\":[\"Rua X, 10\"]}");
+        conversarAte(17);
+
+        compactar();
+
+        assertThat(pedidoAoExtrator(1)).doesNotContain("Cliente: entrega na Rua X, 10");
+        assertThat(agente.verMemoria(CLIENTE).notas().endereco()).containsExactly("Rua X, 10");
+    }
+
+    @Test
+    void deveCortarEIgnorarBrancos_quandoOsCamposPassamDosLimites() {
+        String com200 = "a".repeat(200);
+        String itens = IntStream.rangeClosed(1, 11).mapToObj(i -> "\"item " + i + "\"")
+                .collect(Collectors.joining(",", "[\" \",", "]"));
+
+        Notas notas = extrair("oi", "{\"procura\":\"" + com200 + "\",\"formaEntrega\":\"" + com200 + "b\","
+                + "\"formaPagamento\":\"   \",\"descartados\":" + itens + ",\"perguntasSemResposta\":[\"\"]}");
+
+        assertThat(notas.procura()).isEqualTo(com200);
+        assertThat(notas.formaEntrega()).isEqualTo(com200);
+        assertThat(notas.formaPagamento()).isNull();
+        assertThat(notas.descartados()).hasSize(10).startsWith("item 1").endsWith("item 10");
+        assertThat(notas.perguntasSemResposta()).isNull();
+    }
+
+    @Test
+    void naoDevePartirUmEmojiAoMeio_quandoOCorteCaiNoMeioDele() {
+        String com199 = "a".repeat(199);
+
+        Notas notas = extrair("oi", "{\"procura\":\"" + com199 + "😀\"}");
+
+        assertThat(notas.procura()).isEqualTo(com199);
     }
 
     // ---------- compactação atrasada ----------
