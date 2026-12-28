@@ -9,6 +9,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import org.slf4j.Logger;
@@ -21,7 +23,9 @@ import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.scheduling.annotation.SchedulingConfigurer;
+import org.springframework.scheduling.config.FixedDelayTask;
+import org.springframework.scheduling.config.ScheduledTaskRegistrar;
 import org.springframework.stereotype.Component;
 
 /**
@@ -32,7 +36,7 @@ import org.springframework.stereotype.Component;
  * finalizado, depois do prazo de inatividade (na chegada da mensagem e na limpeza periódica) e no reset.
  */
 @Component
-class MemoriaAgente {
+class MemoriaAgente implements SchedulingConfigurer {
 
     /** Valor de {@link SessionAttributes#AGENT_NAME}, indexado, para o reset e a limpeza acharem todas. */
     private static final String AGENTE = "atendimento";
@@ -41,6 +45,7 @@ class MemoriaAgente {
 
     private final SessionService sessoes;
     private final Duration inatividade;
+    private final Duration intervaloLimpeza;
     private final Clock relogio;
 
     /** Um lock por cliente: turnos do mesmo cliente e a limpeza não podem intercalar na memória. */
@@ -52,6 +57,12 @@ class MemoriaAgente {
     /** Incrementada a cada reset: o turno que começou antes dele não deixa memória. */
     private final AtomicLong geracao = new AtomicLong();
 
+    /**
+     * O reset escreve e os turnos leem, só enquanto escolhem a memória: nenhum turno fica com uma que o reset
+     * está apagando, porque a biblioteca a recriaria sem dono e nada mais a limparia.
+     */
+    private final ReadWriteLock travaDoReset = new ReentrantReadWriteLock();
+
     @Autowired
     MemoriaAgente(SessionService sessoes, AgenteProperties props, ObjectProvider<Clock> relogio) {
         this(sessoes, props, relogio.getIfAvailable(Clock::systemUTC));
@@ -60,7 +71,13 @@ class MemoriaAgente {
     MemoriaAgente(SessionService sessoes, AgenteProperties props, Clock relogio) {
         this.sessoes = sessoes;
         this.inatividade = props.memoria().inatividade();
+        this.intervaloLimpeza = props.memoria().intervaloLimpeza();
         this.relogio = relogio;
+    }
+
+    @Override
+    public void configureTasks(ScheduledTaskRegistrar agendamentos) {
+        agendamentos.addFixedDelayTask(new FixedDelayTask(this::apagarVencidas, intervaloLimpeza, intervaloLimpeza));
     }
 
     SessionService sessoes() {
@@ -76,8 +93,7 @@ class MemoriaAgente {
     <T> T noTurno(UUID clienteId, BooleanSupplier compraTerminou, Function<String, T> turno) {
         synchronized (lockDe(clienteId.toString())) {
             long geracaoDoTurno = geracao.get();
-            String id = idDaMemoria(clienteId);
-            emUso.add(id);
+            String id = reservarMemoria(clienteId);
             try {
                 return turno.apply(id);
             } finally {
@@ -99,16 +115,19 @@ class MemoriaAgente {
     }
 
     void apagarTodas() {
-        geracao.incrementAndGet();
-        for (Session memoria : todas()) {
-            if (!emUso.contains(memoria.id())) {
-                sessoes.delete(memoria.id());
+        travaDoReset.writeLock().lock();
+        try {
+            geracao.incrementAndGet();
+            for (Session memoria : todas()) {
+                if (!emUso.contains(memoria.id())) {
+                    sessoes.delete(memoria.id());
+                }
             }
+        } finally {
+            travaDoReset.writeLock().unlock();
         }
     }
 
-    @Scheduled(fixedDelayString = "${agente.memoria.intervalo-limpeza:1h}",
-            initialDelayString = "${agente.memoria.intervalo-limpeza:1h}")
     void apagarVencidas() {
         for (Session memoria : todas()) {
             try {
@@ -128,6 +147,18 @@ class MemoriaAgente {
             if (vencida(memoria)) {
                 sessoes.delete(memoria.id());
             }
+        }
+    }
+
+    /** Escolhe a memória do turno e a marca como em uso, sem um reset no meio. */
+    private String reservarMemoria(UUID clienteId) {
+        travaDoReset.readLock().lock();
+        try {
+            String id = idDaMemoria(clienteId);
+            emUso.add(id);
+            return id;
+        } finally {
+            travaDoReset.readLock().unlock();
         }
     }
 

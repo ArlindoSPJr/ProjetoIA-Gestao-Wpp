@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -31,6 +32,8 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -65,6 +68,7 @@ import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionService;
 import org.springframework.ai.session.advisor.SessionTurnAdvisor;
+import org.springframework.scheduling.config.ScheduledTaskRegistrar;
 
 class AgenteSpringAiTest {
 
@@ -291,7 +295,7 @@ class AgenteSpringAiTest {
     }
 
     @Test
-    void limiteDeIteracoesNaoDeixaToolUseNaMemoria() {
+    void limiteDeIteracoesNaoDeixaChamadaSemResultado() {
         when(chatModel.call(any(Prompt.class)))
                 .thenReturn(texto("olá"))
                 .thenReturn(comTool("t", "ver_carrinho", "{}"), comTool("t", "ver_carrinho", "{}"),
@@ -315,7 +319,7 @@ class AgenteSpringAiTest {
     }
 
     @Test
-    void limiteDeToolsNaoDeixaToolUseNaMemoria() {
+    void limiteDeToolsNaoDeixaChamadaSemResultado() {
         List<AssistantMessage.ToolCall> onze = new ArrayList<>();
         for (int i = 0; i < 11; i++) {
             onze.add(new AssistantMessage.ToolCall("t" + i, "function", "ver_carrinho", "{}"));
@@ -840,6 +844,55 @@ class AgenteSpringAiTest {
 
         assertThat(sessoes.findByMetadata(SessionAttributes.PRINCIPAL_NAME, CLIENTE.toString())).isEmpty();
         assertThat(sessoes.findByMetadata(SessionAttributes.PRINCIPAL_NAME, outro.toString())).isEmpty();
+    }
+
+    @Test
+    void naoDeveDeixarMemoriaSemDono_quandoUmTurnoComecaNoMeioDoReset() throws InterruptedException {
+        when(chatModel.call(any(Prompt.class))).thenReturn(texto("olá"));
+        agente.responder(EMPRESA, CLIENTE, "oi");
+        String anterior = memoriaDe(CLIENTE).id();
+        var resetListou = new CountDownLatch(1);
+        var turnoAchouAMemoria = new CountDownLatch(1);
+        var resetTerminou = new CountDownLatch(1);
+        // o reset já listou as memórias, e o turno tenta achar a dele antes de o reset apagá-las
+        doAnswer(chamada -> {
+            Object memorias = chamada.callRealMethod();
+            resetListou.countDown();
+            turnoAchouAMemoria.await(500, TimeUnit.MILLISECONDS);
+            return memorias;
+        }).when(sessoes).findByMetadata(eq(SessionAttributes.AGENT_NAME), anyString());
+        doAnswer(chamada -> {
+            Object memorias = chamada.callRealMethod();
+            turnoAchouAMemoria.countDown();
+            resetTerminou.await(2, TimeUnit.SECONDS);
+            return memorias;
+        }).doCallRealMethod().when(sessoes).findByMetadata(eq(SessionAttributes.PRINCIPAL_NAME), anyString());
+        var reset = new Thread(() -> {
+            agente.reiniciarConversas();
+            resetTerminou.countDown();
+        });
+
+        reset.start();
+        resetListou.await();
+        agente.responder(EMPRESA, CLIENTE, "oi de novo");
+        reset.join();
+
+        // recriada pela biblioteca, a sessão apagada ficaria sem dono e nada a limparia
+        assertThat(sessoes.findById(anterior)).isNull();
+    }
+
+    @Test
+    void deveAgendarALimpezaNoIntervaloConfigurado() {
+        var props = new AgenteProperties("claude-haiku-5-5", "low", 5,
+                new AgenteProperties.Memoria(Duration.ofHours(24), Duration.ofMinutes(5)));
+        var agendamentos = new ScheduledTaskRegistrar();
+
+        new MemoriaAgente(sessoes, props, relogio).configureTasks(agendamentos);
+
+        assertThat(agendamentos.getFixedDelayTaskList()).singleElement().satisfies(tarefa -> {
+            assertThat(tarefa.getIntervalDuration()).isEqualTo(Duration.ofMinutes(5));
+            assertThat(tarefa.getInitialDelayDuration()).isEqualTo(Duration.ofMinutes(5));
+        });
     }
 
     @Test
