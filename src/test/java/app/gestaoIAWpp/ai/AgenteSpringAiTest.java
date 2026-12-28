@@ -185,12 +185,6 @@ class AgenteSpringAiTest {
         return r;
     }
 
-    private static void semToolUse(Prompt prompt) {
-        assertThat(enviadas(prompt)).noneMatch(m -> m instanceof ToolResponseMessage);
-        assertThat(enviadas(prompt))
-                .noneMatch(m -> m instanceof AssistantMessage a && a.hasToolCalls());
-    }
-
     /** Toda chamada de tool do prompt tem o resultado logo depois, e nenhum resultado está solto. */
     private static void semChamadaSemResultado(Prompt prompt) {
         List<String> semResposta = new ArrayList<>();
@@ -422,8 +416,13 @@ class AgenteSpringAiTest {
 
         agente.responder(EMPRESA, CLIENTE, "e agora?");
         Prompt seguinte = prompts(2).get(1);
-        semToolUse(seguinte);
-        assertThat(resumo(seguinte)).containsExactly("user:e agora?");
+        semChamadaSemResultado(seguinte);
+        assertThat(resumo(seguinte)).containsExactly("user:quero uma", "assistant:tool_calls", "tool_result",
+                "user:e agora?");
+        // o texto da exceção interna não chega ao modelo, nem pelos resultados das tools
+        assertThat(enviadas(seguinte)).extracting(Message::getText).noneMatch(t -> t != null && t.contains("segredo"));
+        assertThat(resultados(seguinte)).extracting(ToolResponseMessage.ToolResponse::responseData)
+                .noneMatch(dado -> dado.contains("segredo"));
     }
 
     @Test
@@ -707,8 +706,9 @@ class AgenteSpringAiTest {
         when(chatModel.call(any(Prompt.class))).thenReturn(texto("ok"));
         agente.responder(EMPRESA, CLIENTE, "e agora?");
         Prompt seguinte = ultimoPrompt();
-        semToolUse(seguinte);
-        assertThat(resumo(seguinte)).containsExactly("user:e agora?");
+        semChamadaSemResultado(seguinte);
+        assertThat(resumo(seguinte)).containsExactly("user:meu carrinho", "assistant:tool_calls", "tool_result",
+                "assistant:tool_calls", "tool_result", "assistant:tool_calls", "tool_result", "user:e agora?");
     }
 
     // ---------- fim da memória ----------
