@@ -219,18 +219,19 @@ class MemoriaAgenteIT {
     }
 
     @Test
-    void naoDeveGravarNaMemoriaNova_quandoCompactacaoRodaDepoisDeAAnteriorVencer() {
-        modeloComExtrator(() -> {
-        });
+    void naoDeveGravarNaMemoriaNova_quandoAAnteriorVenceDuranteAExtracao() {
         UUID cliente = UUID.randomUUID();
         AgenteSpringAi agenteNovo = novoAgente();
+        modeloComExtrator(() -> {
+            jdbc.update("UPDATE ai_session_event SET \"timestamp\" = \"timestamp\" - interval '25 hours'");
+            agenteNovo.responder(UUID.randomUUID(), cliente, "voltei");
+        });
         conversar(agenteNovo, cliente, 10);
         String vencida = sessaoDe(cliente);
-        jdbc.update("UPDATE ai_session_event SET \"timestamp\" = \"timestamp\" - interval '25 hours'");
-        agenteNovo.responder(UUID.randomUUID(), cliente, "voltei");
 
         compactar();
 
+        assertThat(extracoes).isEqualTo(1);
         assertThat(sessaoDe(cliente)).isNotEqualTo(vencida);
         assertThat(agenteNovo.verMemoria(cliente).notas()).isNull();
         assertThat(linhas("ai_session")).isEqualTo(1);

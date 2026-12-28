@@ -3,8 +3,10 @@ package app.gestaoIAWpp.ai;
 import app.gestaoIAWpp.ai.NotasNaMemoria.Guardadas;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
@@ -13,6 +15,7 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.ChatOptions;
@@ -49,6 +52,11 @@ class ExtratorDeNotas implements CompactionSummarizer {
 
     private static final Logger log = LoggerFactory.getLogger(ExtratorDeNotas.class);
 
+    private static final MemoriaResponse.TokensExtracao SEM_TOKENS = new MemoriaResponse.TokensExtracao(0, 0);
+
+    /** Por sessão, os tokens gastos que ainda não foram gravados com as notas (tentativas que falharam). */
+    private final Map<String, MemoriaResponse.TokensExtracao> aGravar = new ConcurrentHashMap<>();
+
     private final ChatModel chatModel;
     private final ChatOptions opcoes;
     private final int tetoTurnos;
@@ -61,28 +69,32 @@ class ExtratorDeNotas implements CompactionSummarizer {
 
     @Override
     public List<Message> summarize(SummaryRequest pedido) {
+        String sessao = pedido.session().id();
         Optional<Guardadas> anteriores = NotasNaMemoria.ler(pedido.priorSummary());
-        MemoriaResponse.TokensExtracao tokens = anteriores.map(Guardadas::tokens)
-                .orElse(new MemoriaResponse.TokensExtracao(0, 0));
+        MemoriaResponse.TokensExtracao tokens = anteriores.map(Guardadas::tokens).orElse(SEM_TOKENS);
         Notas notasAtuais = anteriores.map(Guardadas::notas).orElse(Notas.VAZIAS);
-        ChatResponse resposta = null;
         try {
-            resposta = chatModel.call(new Prompt(List.of(new SystemMessage(INSTRUCOES),
+            ChatResponse resposta = chatModel.call(new Prompt(List.of(new SystemMessage(INSTRUCOES),
                     new UserMessage(entrada(notasAtuais, pedido.covered()))), opcoes));
+            Usage uso = resposta.getMetadata().getUsage();
+            aGravar.merge(sessao, new MemoriaResponse.TokensExtracao(uso.getPromptTokens(), uso.getCompletionTokens()),
+                    ExtratorDeNotas::somar);
             Notas notas = validar(NotasNaMemoria.interpretar(resposta.getResult().getOutput().getText()),
                     notasAtuais, pedido.covered());
-            return NotasNaMemoria.mensagens(new Guardadas(notas, somar(tokens, resposta)));
+            return gravar(sessao, notas, tokens);
         } catch (RuntimeException e) {
             int turnos = NotasNaMemoria.turnosLiterais(pedido.covered())
                     + NotasNaMemoria.turnosLiterais(pedido.preserved());
             // Só a classe da exceção: a mensagem e o stack trace de um JSON inválido citam o texto das notas.
             log.warn("Falha ao extrair as notas da sessão {}, com {} turnos literais: {}.",
-                    pedido.session().id(), turnos, e.getClass().getSimpleName());
-            if (turnos < tetoTurnos) {
-                return List.of();
-            }
-            return NotasNaMemoria.mensagens(new Guardadas(notasAtuais, somar(tokens, resposta)));
+                    sessao, turnos, e.getClass().getSimpleName());
+            return turnos < tetoTurnos ? List.of() : gravar(sessao, notasAtuais, tokens);
         }
+    }
+
+    private List<Message> gravar(String sessao, Notas notas, MemoriaResponse.TokensExtracao anteriores) {
+        MemoriaResponse.TokensExtracao novos = Objects.requireNonNullElse(aGravar.remove(sessao), SEM_TOKENS);
+        return NotasNaMemoria.mensagens(new Guardadas(notas, somar(anteriores, novos)));
     }
 
     /** As notas atuais e as falas do cliente e do bot; resultados de tools não vão. */
@@ -147,13 +159,8 @@ class ExtratorDeNotas implements CompactionSummarizer {
         return limitados.isEmpty() ? null : limitados;
     }
 
-    private static MemoriaResponse.TokensExtracao somar(MemoriaResponse.TokensExtracao anteriores,
-                                                        ChatResponse resposta) {
-        if (resposta == null) {
-            return anteriores;
-        }
-        var uso = resposta.getMetadata().getUsage();
-        return new MemoriaResponse.TokensExtracao(anteriores.entrada() + uso.getPromptTokens(),
-                anteriores.saida() + uso.getCompletionTokens());
+    private static MemoriaResponse.TokensExtracao somar(MemoriaResponse.TokensExtracao a,
+                                                        MemoriaResponse.TokensExtracao b) {
+        return new MemoriaResponse.TokensExtracao(a.entrada() + b.entrada(), a.saida() + b.saida());
     }
 }

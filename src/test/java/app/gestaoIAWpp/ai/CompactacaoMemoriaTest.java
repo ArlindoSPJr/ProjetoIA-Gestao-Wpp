@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.anthropic.models.messages.OutputConfig;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -214,7 +215,8 @@ class CompactacaoMemoriaTest {
 
         assertThat(decimo.texto()).isEqualTo("ok 10");
         assertThat(extracoes).isEmpty();
-        assertThat(emSegundoPlano).hasSize(1);
+        compactar();
+        assertThat(extracoes).hasSize(1);
     }
 
     @Test
@@ -338,6 +340,33 @@ class CompactacaoMemoriaTest {
                 .doesNotContain("R$ 89,90", "consultar_produto");
     }
 
+    @Test
+    void deveExtrairComOModeloDoAgenteESaidaNoSchemaDasNotas() {
+        conversarAte(10);
+
+        compactar();
+
+        AnthropicChatOptions opcoes = (AnthropicChatOptions) extracoes.get(0).getOptions();
+        assertThat(opcoes.getModel()).isEqualTo("claude-haiku-5-5");
+        assertThat(opcoes.getOutputConfig().effort()).hasValue(OutputConfig.Effort.LOW);
+        assertThat(opcoes.getOutputSchema()).contains("procura", "descartados", "formaEntrega", "formaPagamento",
+                "endereco", "perguntasSemResposta");
+    }
+
+    @Test
+    void deveSomarOsTokensDasTentativasQueFalharam_quandoAsNotasSaoGravadas() {
+        agente = novoAgente(10, 3, 11);
+        extrator = () -> texto("fora do formato");
+        conversarAte(10);
+        compactar(); // falha abaixo do teto: nada é gravado
+        conversar("mensagem 11");
+
+        compactar(); // falha no teto: corta e grava
+
+        assertThat(agente.verMemoria(CLIENTE).tokensExtracao())
+                .isEqualTo(new MemoriaResponse.TokensExtracao(200, 40));
+    }
+
     // ---------- o que entra nas notas ----------
 
     /** Conversa até o 10º turno, com esta 1ª mensagem, compacta e devolve as notas guardadas. */
@@ -429,32 +458,45 @@ class CompactacaoMemoriaTest {
         assertThat(doCliente(ultimoPrompt())).containsExactly("quero outra coisa", "e agora?");
     }
 
-    @Test
-    void deveDeixarAMemoriaNovaSemNotas_quandoCompactacaoRodaDepoisDoPrazoDeInatividade() {
+    /** Compacta 10 turnos e, com o extrator ainda respondendo, roda o que apaga a memória. */
+    private String compactarEnquanto(Runnable apagaAMemoria) {
         conversarAte(10);
         String antiga = idDaMemoria();
-        adiante = Duration.ofHours(25);
-        conversar("voltei");
-
+        extrator = () -> {
+            apagaAMemoria.run();
+            return texto("{\"procura\":\"camisa M\"}");
+        };
         compactar();
-
+        assertThat(extracoes).hasSize(1);
         assertThat(sessoes.findById(antiga)).isNull();
+        return antiga;
+    }
+
+    @Test
+    void naoDeveGravarNotasNaMemoriaNova_quandoOPedidoEhFinalizadoDuranteAExtracao() {
+        compactarEnquanto(() -> {
+            respostasDoAgente.add(comTool("t1", "finalizar_pedido"));
+            conversar("pode fechar");
+            conversar("quero outra coisa");
+        });
+
         semNotasNemMemoriaSemDono();
     }
 
     @Test
-    void naoDeveRecriarAMemoria_quandoElaEhApagadaDuranteAExtracao() {
-        conversarAte(10);
-        String antiga = idDaMemoria();
-        extrator = () -> {
-            agente.reiniciarConversas();
-            return texto("{\"procura\":\"camisa M\"}");
-        };
+    void naoDeveGravarNotasNaMemoriaNova_quandoAAnteriorVenceDuranteAExtracao() {
+        compactarEnquanto(() -> {
+            adiante = Duration.ofHours(25);
+            conversar("voltei");
+        });
 
-        compactar();
+        semNotasNemMemoriaSemDono();
+    }
 
-        assertThat(extracoes).hasSize(1);
-        assertThat(sessoes.findById(antiga)).isNull();
+    @Test
+    void naoDeveRecriarAMemoria_quandoOResetAconteceDuranteAExtracao() {
+        compactarEnquanto(() -> agente.reiniciarConversas());
+
         assertThat(sessoes.findByMetadata(SessionAttributes.AGENT_NAME, "atendimento")).isEmpty();
     }
 
