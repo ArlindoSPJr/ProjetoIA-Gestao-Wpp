@@ -291,6 +291,8 @@ RLS das tabelas novas: já conferido pelo `RlsIT` existente.
 | `textoEmBrancoRetornaFallbackSemSujarMemoria` | T22 |
 | `maxTokensRetornaFallbackSemSujarMemoria` | T23 |
 | `janelaCheiaComecaEmMensagemDoCliente` | T02 |
+| `deveInterromperTurno_quandoToolLancaExcecaoSemMarcador` (só o final; incluído em 2026-12-28) | RN12: o turno que falhou fica no histórico, sem chamada de tool sem resultado |
+| `limiteDeToolsSomandoRodadasRetornaFallback` (só o final; incluído em 2026-12-28) | RN12: idem |
 
   A montagem do agente no `@BeforeEach` também muda, porque o construtor recebe a memória. As asserções dos demais testes ficam iguais.
 - **Risco principal:** o encaixe dos advisors da Session API com o `LimiteIteracoesAdvisor` foi conferido só lendo o código. O ticket da troca começa pelos testes T19 a T21; se não encaixar, o worker para e escala.
