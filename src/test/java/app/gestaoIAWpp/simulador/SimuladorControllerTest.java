@@ -24,6 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import app.gestaoIAWpp.ai.AgenteAtendimento;
 import app.gestaoIAWpp.ai.IteracaoTurnoResponse;
 import app.gestaoIAWpp.ai.MemoriaResponse;
+import app.gestaoIAWpp.ai.Notas;
 import app.gestaoIAWpp.ai.AgenteResponse;
 import app.gestaoIAWpp.ai.ToolPedidaResponse;
 import app.gestaoIAWpp.atendimento.AtendimentoService;
@@ -246,6 +247,31 @@ class SimuladorControllerTest {
         mvc.perform(get("/api/simulador/memoria").param("telefone", "5511999990000"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.turnosLiterais").value(3));
+    }
+
+    @Test
+    @DisplayName("T34 memória compactada mostra as notas, os turnos literais e os tokens da extração")
+    void deveDevolverNotasETokens_quandoMemoriaFoiCompactada() throws Exception {
+        UUID empresa = UUID.randomUUID();
+        UUID cliente = UUID.randomUUID();
+        when(numeros.empresaDoNumero("simulador-loja-demo")).thenReturn(empresa);
+        when(clientes.buscar(empresa, "BR.SIM5511999990000")).thenReturn(Optional.of(
+                new ClienteResumo(cliente, "BR.SIM5511999990000", "5511999990000", null, null)));
+        var notas = new Notas("camisa M", List.of("polo azul, cara"), "Entrega em casa", "Pix",
+                List.of("Rua X, 10"), null);
+        when(agente.verMemoria(cliente))
+                .thenReturn(new MemoriaResponse(notas, 3, new MemoriaResponse.TokensExtracao(120, 30)));
+
+        mvc.perform(get("/api/simulador/memoria").param("telefone", "5511999990000"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.notas.procura").value("camisa M"))
+                .andExpect(jsonPath("$.notas.descartados[0]").value("polo azul, cara"))
+                .andExpect(jsonPath("$.notas.formaEntrega").value("Entrega em casa"))
+                .andExpect(jsonPath("$.notas.formaPagamento").value("Pix"))
+                .andExpect(jsonPath("$.notas.endereco[0]").value("Rua X, 10"))
+                .andExpect(jsonPath("$.turnosLiterais").value(3))
+                .andExpect(jsonPath("$.tokensExtracao.entrada").value(120))
+                .andExpect(jsonPath("$.tokensExtracao.saida").value(30));
     }
 
     @ParameterizedTest

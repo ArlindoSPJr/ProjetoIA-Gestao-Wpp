@@ -15,4 +15,7 @@ import java.util.List;
  */
 public record Notas(String procura, List<String> descartados, String formaEntrega, String formaPagamento,
                     List<String> endereco, List<String> perguntasSemResposta) {
+
+    /** Nada anotado: a memória antes da primeira extração que deu certo. */
+    static final Notas VAZIAS = new Notas(null, null, null, null, null, null);
 }

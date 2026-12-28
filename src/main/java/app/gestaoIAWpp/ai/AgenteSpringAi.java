@@ -17,15 +17,23 @@ import org.springframework.ai.anthropic.AnthropicChatOptions;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
+import org.springframework.ai.chat.client.advisor.api.BaseAdvisor;
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.ChatOptions;
+import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.ai.model.tool.ToolCallLimitExceededException;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.session.advisor.SessionAdvisors;
 import org.springframework.ai.session.advisor.SessionMemoryAdvisor;
+import org.springframework.ai.session.compaction.CompactionStrategy;
+import org.springframework.ai.session.compaction.CompactionTrigger;
 import org.springframework.ai.session.compaction.TurnCountTrigger;
 import org.springframework.ai.session.compaction.WindowCompactionStrategy;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
+import reactor.core.scheduler.Scheduler;
 
 /**
  * Agente de atendimento com o Spring AI: o loop de tool calling é do framework.
@@ -53,9 +61,6 @@ public class AgenteSpringAi implements AgenteAtendimento {
     private static final Logger log = LoggerFactory.getLogger(AgenteSpringAi.class);
     private static final int MAX_TOKENS = 16000;
 
-    /** Janela provisória, sem notas: a memória guarda os últimos turnos inteiros (até a compactação com notas). */
-    private static final int TURNOS_NA_MEMORIA = 5;
-
     /**
      * Prompt caching do histórico da conversa e dos resultados das tools, que senão seriam reenviados como
      * entrada cheia a cada chamada do turno. TTL e tamanho mínimo ficam nos padrões do Spring AI.
@@ -70,14 +75,22 @@ public class AgenteSpringAi implements AgenteAtendimento {
 
     private final MemoriaAgente memoria;
 
+    @Autowired
     public AgenteSpringAi(ChatClient.Builder builder, ToolCallingManager manager, ToolRegistry tools,
-                          AgenteProperties props, MemoriaAgente memoria) {
+                          AgenteProperties props, MemoriaAgente memoria, ChatModel chatModel) {
+        this(builder, manager, tools, props, memoria, chatModel, BaseAdvisor.DEFAULT_SCHEDULER);
+    }
+
+    /** @param emSegundoPlano onde a compactação da memória roda, depois da resposta */
+    AgenteSpringAi(ChatClient.Builder builder, ToolCallingManager manager, ToolRegistry tools,
+                   AgenteProperties props, MemoriaAgente memoria, ChatModel chatModel, Scheduler emSegundoPlano) {
         this.memoria = memoria;
         List<Advisor> advisors = new ArrayList<>();
         advisors.add(new LimiteIteracoesAdvisor(manager, props.maxIteracoes()));
         advisors.addAll(SessionAdvisors.builder(memoria.sessoes())
-                .compaction(new TurnCountTrigger(TURNOS_NA_MEMORIA),
-                        WindowCompactionStrategy.builder().lastTurns(TURNOS_NA_MEMORIA).build())
+                .compaction(gatilho(memoria, props.memoria()), compactacao(chatModel, props))
+                .asyncCompaction(true)
+                .scheduler(emSegundoPlano)
                 .build());
         advisors.add(new SimpleLoggerAdvisor(SessionMemoryAdvisor.DEFAULT_ORDER + 100));
         this.chatClient = builder
@@ -89,6 +102,29 @@ public class AgenteSpringAi implements AgenteAtendimento {
                         .cacheOptions(CACHE_CONVERSA))
                 .defaultToolCallbacks(ToolCallbackMonitorado.envolver(tools.callbacks()))
                 .defaultAdvisors(advisors)
+                .build();
+    }
+
+    /**
+     * Compacta ao fim do turno que chega ao número configurado, menos no que finalizou o pedido. O
+     * {@code TurnCountTrigger} dispara com MAIS turnos que o valor: para compactar no 10º, recebe 9.
+     */
+    private static CompactionTrigger gatilho(MemoriaAgente memoria, AgenteProperties.Memoria limites) {
+        CompactionTrigger turnos = new TurnCountTrigger(limites.turnosParaCompactar() - 1);
+        return pedido -> !memoria.compraTerminou(pedido.session().id()) && turnos.shouldCompact(pedido);
+    }
+
+    /** Os turnos mais novos ficam inteiros; os outros saem, trocados pelas notas do {@link ExtratorDeNotas}. */
+    private static CompactionStrategy compactacao(ChatModel chatModel, AgenteProperties props) {
+        ChatOptions opcoes = AnthropicChatOptions.builder()
+                .model(props.modelo())
+                .maxTokens(MAX_TOKENS)
+                .effort(OutputConfig.Effort.of(props.effort()))
+                .outputSchema(new BeanOutputConverter<>(Notas.class).getJsonSchema())
+                .build();
+        return WindowCompactionStrategy.builder()
+                .lastTurns(props.memoria().turnosMantidos())
+                .summarizer(new ExtratorDeNotas(chatModel, opcoes, props.memoria().tetoTurnos()))
                 .build();
     }
 
