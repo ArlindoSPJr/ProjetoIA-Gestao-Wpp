@@ -471,6 +471,40 @@ class CompactacaoMemoriaTest {
         assertThat(extracoes).isEmpty();
     }
 
+    // ---------- conversa longa ----------
+
+    /** O texto que vai ao modelo no 14º turno de uma conversa em que só o 1º diz o tamanho. */
+    private String textoDoDecimoQuartoTurno(int compactar, int teto) {
+        agente = novoAgente(compactar, 3, teto);
+        UUID cliente = UUID.randomUUID();
+        for (int i = 1; i <= 14; i++) {
+            respostasDoAgente.add(comTool("t" + i, "consultar_produto"));
+            agente.responder(EMPRESA, cliente, i == 1 ? "eu uso M" : "mensagem " + i);
+            compactar();
+        }
+        // o 14º turno chamou uma tool: a penúltima chamada é a que abre o turno
+        return prompts.get(prompts.size() - 2).getInstructions().stream()
+                .map(mensagem -> mensagem instanceof ToolResponseMessage resultado
+                        ? resultado.getResponses().toString() : mensagem.getText())
+                .collect(Collectors.joining("\n"));
+    }
+
+    @Test
+    void deveEnviarMenosTextoSemPerderOTamanho_quandoAConversaLongaEhCompactada() {
+        // o extrator só anota o tamanho se ele estiver nas falas que recebeu
+        extrator = () -> texto(extracoes.get(extracoes.size() - 1).getUserMessage().getText().contains("uso M")
+                ? "{\"procura\":\"camisa, uso M\"}" : "{}");
+
+        String comCompactacao = textoDoDecimoQuartoTurno(10, 15);
+        int extracoesFeitas = extracoes.size();
+        String semCompactacao = textoDoDecimoQuartoTurno(100, 101);
+
+        assertThat(extracoesFeitas).isEqualTo(1);
+        assertThat(extracoes).hasSize(1);
+        assertThat(comCompactacao.length()).isLessThan(semCompactacao.length());
+        assertThat(comCompactacao).contains("camisa, uso M").doesNotContain("eu uso M");
+    }
+
     private String idDaMemoria() {
         return sessoes.findByMetadata(SessionAttributes.PRINCIPAL_NAME, CLIENTE.toString()).get(0).id();
     }
