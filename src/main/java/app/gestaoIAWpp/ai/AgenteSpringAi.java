@@ -37,7 +37,6 @@ import org.springframework.stereotype.Service;
  * DEBUG).
  *
  * <p>O histórico só acrescenta: um turno que falha fica nele, sem chamada de tool pendente.
- *
  */
 @Service
 public class AgenteSpringAi implements AgenteAtendimento {

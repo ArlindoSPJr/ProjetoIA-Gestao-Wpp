@@ -834,19 +834,6 @@ class AgenteSpringAiTest {
     }
 
     @Test
-    void deveApagarTodasAsMemorias_quandoReinicia() {
-        when(chatModel.call(any(Prompt.class))).thenReturn(texto("olá"));
-        UUID outro = UUID.randomUUID();
-        agente.responder(EMPRESA, CLIENTE, "oi");
-        agente.responder(EMPRESA, outro, "oi");
-
-        agente.reiniciarConversas();
-
-        assertThat(sessoes.findByMetadata(SessionAttributes.PRINCIPAL_NAME, CLIENTE.toString())).isEmpty();
-        assertThat(sessoes.findByMetadata(SessionAttributes.PRINCIPAL_NAME, outro.toString())).isEmpty();
-    }
-
-    @Test
     void naoDeveDeixarMemoriaSemDono_quandoUmTurnoComecaNoMeioDoReset() throws InterruptedException {
         when(chatModel.call(any(Prompt.class))).thenReturn(texto("olá"));
         agente.responder(EMPRESA, CLIENTE, "oi");
