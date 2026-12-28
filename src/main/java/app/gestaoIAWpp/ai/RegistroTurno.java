@@ -9,6 +9,9 @@ public final class RegistroTurno {
 
     public static final String CHAVE = "registroTurno";
 
+    /** Nome da tool que termina a compra: com ela em status OK, a memória do agente é apagada. */
+    public static final String FINALIZAR_PEDIDO = "finalizar_pedido";
+
     private final List<IteracaoTurnoResponse> iteracoes = new ArrayList<>();
 
     public int iniciarIteracao() {
@@ -57,6 +60,13 @@ public final class RegistroTurno {
                 return;
             }
         }
+    }
+
+    /** Verdadeiro se o pedido foi finalizado neste turno. */
+    public boolean pedidoFinalizado() {
+        return iteracoes.stream()
+                .flatMap(i -> i.toolsPedidas().stream())
+                .anyMatch(t -> t.nome().equals(FINALIZAR_PEDIDO) && t.status() == StatusTool.OK);
     }
 
     public int iteracoesIniciadas() {

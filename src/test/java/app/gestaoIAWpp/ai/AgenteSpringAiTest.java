@@ -4,7 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -16,9 +19,15 @@ import static org.mockito.Mockito.when;
 import app.gestaoIAWpp.ai.tools.CarrinhoTool;
 import app.gestaoIAWpp.ai.tools.ProdutoTool;
 import app.gestaoIAWpp.carrinho.CarrinhoTeste;
+import app.gestaoIAWpp.comum.ErroDeNegocio;
 import app.gestaoIAWpp.produto.CatalogoTeste;
 import app.gestaoIAWpp.produto.ProdutoService;
 import com.anthropic.models.messages.OutputConfig;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -47,8 +56,13 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
+import org.springframework.ai.session.CreateSessionRequest;
 import org.springframework.ai.session.DefaultSessionService;
+import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.InMemorySessionRepository;
+import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionAttributes;
+import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionService;
 import org.springframework.ai.session.advisor.SessionTurnAdvisor;
 
@@ -56,10 +70,15 @@ class AgenteSpringAiTest {
 
     private static final UUID EMPRESA = UUID.randomUUID();
     private static final UUID CLIENTE = UUID.randomUUID();
+    private static final AgenteProperties PROPS = new AgenteProperties("claude-haiku-5-5", "low", 5,
+            new AgenteProperties.Memoria(Duration.ofHours(24), Duration.ofHours(1)));
 
     private ChatModel chatModel;
     private ProdutoService produtos;
     private String pretaM;
+    private SessionService sessoes;
+    private RelogioAjustavel relogio;
+    private MemoriaAgente memoria;
     private AgenteSpringAi agente;
 
     @BeforeEach
@@ -71,15 +90,37 @@ class AgenteSpringAiTest {
         pretaM = catalogo.idDaVariante("Camisa Básica (Preta / M)").toString();
         var carrinho = CarrinhoTeste.servico(produtos);
         var tools = new ToolRegistry(List.of(new ProdutoTool(produtos), new CarrinhoTool(carrinho)));
-        agente = new AgenteSpringAi(ChatClient.builder(chatModel),
-                ToolCallingManager.builder().maxTotalToolCalls(10).build(), tools,
-                new AgenteProperties("claude-haiku-5-5", "low", 5), sessoesEmMemoria());
+        sessoes = spy(DefaultSessionService.builder()
+                .sessionRepository(InMemorySessionRepository.builder().build())
+                .build());
+        relogio = new RelogioAjustavel();
+        memoria = new MemoriaAgente(sessoes, PROPS, relogio);
+        agente = novoAgente(tools);
     }
 
-    private static SessionService sessoesEmMemoria() {
-        return DefaultSessionService.builder()
-                .sessionRepository(InMemorySessionRepository.builder().build())
-                .build();
+    private AgenteSpringAi novoAgente(ToolRegistry tools) {
+        return new AgenteSpringAi(ChatClient.builder(chatModel),
+                ToolCallingManager.builder().maxTotalToolCalls(10).build(), tools, PROPS, memoria);
+    }
+
+    /** Segue o relógio do sistema até o teste fixar um instante. */
+    private static final class RelogioAjustavel extends Clock {
+        private Instant fixo;
+
+        @Override
+        public Instant instant() {
+            return fixo == null ? Instant.now() : fixo;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            throw new UnsupportedOperationException();
+        }
     }
 
     // ---------- helpers ----------
@@ -495,9 +536,7 @@ class AgenteSpringAiTest {
     void deveEntregarEmpresaECliente_noToolContextDaTool() {
         var capturadora = new ToolCapturadora();
         var tools = new ToolRegistry(List.of(capturadora));
-        var ag = new AgenteSpringAi(ChatClient.builder(chatModel),
-                ToolCallingManager.builder().maxTotalToolCalls(10).build(), tools,
-                new AgenteProperties("claude-haiku-5-5", "low", 5), sessoesEmMemoria());
+        var ag = novoAgente(tools);
         when(chatModel.call(any(Prompt.class))).thenReturn(comTool("t1", "capturar", "{}"), texto("ok"));
 
         ag.responder(EMPRESA, CLIENTE, "oi");
@@ -666,6 +705,196 @@ class AgenteSpringAiTest {
         Prompt seguinte = ultimoPrompt();
         semToolUse(seguinte);
         assertThat(resumo(seguinte)).containsExactly("user:e agora?");
+    }
+
+    // ---------- fim da memória ----------
+
+    public static class FinalizarFalso implements AgentTool {
+        boolean recusa;
+
+        @Tool(name = "finalizar_pedido", description = "finaliza")
+        public String finalizar() {
+            if (recusa) {
+                throw new PedidoRecusado();
+            }
+            return "pedido 1";
+        }
+    }
+
+    private static final class PedidoRecusado extends RuntimeException implements ErroDeNegocio {
+        PedidoRecusado() {
+            super("Falta o endereço.");
+        }
+    }
+
+    private AgenteSpringAi agenteQueFinaliza(FinalizarFalso finalizar) {
+        return novoAgente(new ToolRegistry(List.of(finalizar)));
+    }
+
+    private Session memoriaDe(UUID cliente) {
+        List<Session> memorias = sessoes.findByMetadata(SessionAttributes.PRINCIPAL_NAME, cliente.toString());
+        assertThat(memorias).hasSize(1);
+        return memorias.get(0);
+    }
+
+    private Instant ultimaAtividade(UUID cliente) {
+        return sessoes.getEvents(memoriaDe(cliente).id()).getLast().getTimestamp();
+    }
+
+    @Test
+    void deveApagarAMemoria_quandoPedidoFinalizado() {
+        var ag = agenteQueFinaliza(new FinalizarFalso());
+        when(chatModel.call(any(Prompt.class)))
+                .thenReturn(comTool("t1", "finalizar_pedido", "{}"), texto("pedido feito"), texto("olá"));
+
+        ag.responder(EMPRESA, CLIENTE, "pode fechar");
+        ag.responder(EMPRESA, CLIENTE, "oi de novo");
+
+        assertThat(resumo(ultimoPrompt())).containsExactly("user:oi de novo");
+    }
+
+    @Test
+    void deveManterAMemoria_quandoFinalizarPedidoEhRecusado() {
+        var finalizar = new FinalizarFalso();
+        finalizar.recusa = true;
+        var ag = agenteQueFinaliza(finalizar);
+        when(chatModel.call(any(Prompt.class)))
+                .thenReturn(comTool("t1", "finalizar_pedido", "{}"), texto("qual o endereço?"), texto("ok"));
+
+        ag.responder(EMPRESA, CLIENTE, "pode fechar");
+        ag.responder(EMPRESA, CLIENTE, "Rua X");
+
+        assertThat(resumo(ultimoPrompt())).startsWith("user:pode fechar").endsWith("user:Rua X");
+    }
+
+    @Test
+    void deveApagarAMemoria_quandoPedidoFinalizadoETurnoCaiNoFallback() {
+        var ag = agenteQueFinaliza(new FinalizarFalso());
+        when(chatModel.call(any(Prompt.class)))
+                .thenReturn(comTool("t1", "finalizar_pedido", "{}"))
+                .thenThrow(new RuntimeException("falha simulada"))
+                .thenReturn(texto("olá"));
+
+        assertThat(ag.responder(EMPRESA, CLIENTE, "pode fechar").fallback()).isTrue();
+        ag.responder(EMPRESA, CLIENTE, "oi de novo");
+
+        assertThat(resumo(ultimoPrompt())).containsExactly("user:oi de novo");
+    }
+
+    @Test
+    void deveResponderNormalmente_quandoNaoConsegueApagarAMemoria() {
+        var ag = agenteQueFinaliza(new FinalizarFalso());
+        doThrow(new IllegalStateException("banco fora")).when(sessoes).delete(anyString());
+        when(chatModel.call(any(Prompt.class)))
+                .thenReturn(comTool("t1", "finalizar_pedido", "{}"), texto("pedido feito"));
+
+        AgenteResponse r = ag.responder(EMPRESA, CLIENTE, "pode fechar");
+
+        assertThat(r.texto()).isEqualTo("pedido feito");
+        assertThat(r.fallback()).isFalse();
+    }
+
+    @Test
+    void deveManterAMemoria_quandoParadaHa24HorasExatas() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(texto("olá"), texto("oi"));
+        agente.responder(EMPRESA, CLIENTE, "quero uma camisa");
+        relogio.fixo = ultimaAtividade(CLIENTE).plus(Duration.ofHours(24));
+
+        agente.responder(EMPRESA, CLIENTE, "voltei");
+
+        assertThat(resumo(ultimoPrompt()))
+                .containsExactly("user:quero uma camisa", "assistant:olá", "user:voltei");
+    }
+
+    @Test
+    void deveApagarAMemoriaAntesDoTurno_quandoParadaHaMaisDe24Horas() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(texto("olá"), texto("oi"));
+        agente.responder(EMPRESA, CLIENTE, "quero uma camisa");
+        String anterior = memoriaDe(CLIENTE).id();
+        relogio.fixo = ultimaAtividade(CLIENTE).plus(Duration.ofHours(24)).plusSeconds(1);
+
+        agente.responder(EMPRESA, CLIENTE, "voltei");
+
+        assertThat(resumo(ultimoPrompt())).containsExactly("user:voltei");
+        assertThat(memoriaDe(CLIENTE).id()).isNotEqualTo(anterior);
+    }
+
+    @Test
+    void deveCairNoFallback_quandoNaoConsegueLerAMemoria() {
+        doThrow(new IllegalStateException("banco fora")).when(sessoes).findByMetadata(anyString(), anyString());
+
+        AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "oi");
+
+        assertThat(r.fallback()).isTrue();
+        verify(chatModel, never()).call(any(Prompt.class));
+    }
+
+    @Test
+    void deveApagarTodasAsMemorias_quandoReinicia() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(texto("olá"));
+        UUID outro = UUID.randomUUID();
+        agente.responder(EMPRESA, CLIENTE, "oi");
+        agente.responder(EMPRESA, outro, "oi");
+
+        agente.reiniciarConversas();
+
+        assertThat(sessoes.findByMetadata(SessionAttributes.PRINCIPAL_NAME, CLIENTE.toString())).isEmpty();
+        assertThat(sessoes.findByMetadata(SessionAttributes.PRINCIPAL_NAME, outro.toString())).isEmpty();
+    }
+
+    @Test
+    void deveApagarAsDemaisVencidas_quandoUmaExclusaoFalha() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(texto("olá"));
+        UUID primeiro = UUID.randomUUID();
+        UUID segundo = UUID.randomUUID();
+        agente.responder(EMPRESA, primeiro, "oi");
+        agente.responder(EMPRESA, segundo, "oi");
+        String presa = memoriaDe(primeiro).id();
+        doThrow(new IllegalStateException("banco fora")).when(sessoes).delete(presa);
+        relogio.fixo = Instant.now().plus(Duration.ofHours(25));
+
+        memoria.apagarVencidas();
+
+        assertThat(memoriaDe(primeiro).id()).isEqualTo(presa);
+        assertThat(sessoes.findByMetadata(SessionAttributes.PRINCIPAL_NAME, segundo.toString())).isEmpty();
+    }
+
+    @Test
+    void deveManterAMemoria_quandoLimpezaAchaAtividadeRecente() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(texto("olá"));
+        agente.responder(EMPRESA, CLIENTE, "oi");
+        String id = memoriaDe(CLIENTE).id();
+
+        memoria.apagarVencidas();
+
+        assertThat(memoriaDe(CLIENTE).id()).isEqualTo(id);
+    }
+
+    @Test
+    void deveConferirOPrazoDeNovo_quandoUmTurnoAconteceEntreAListaEOLock() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(texto("olá"));
+        agente.responder(EMPRESA, CLIENTE, "oi");
+        String id = memoriaDe(CLIENTE).id();
+        var antiga = SessionEvent.builder().sessionId(id).message(new UserMessage("velha"))
+                .timestamp(Instant.now().minus(Duration.ofHours(30))).build();
+        // a 1ª leitura da limpeza vê a memória vencida; a 2ª, já com o lock, vê o turno novo
+        doReturn(List.of(antiga)).doCallRealMethod().when(sessoes).getEvents(eq(id), any(EventFilter.class));
+
+        memoria.apagarVencidas();
+
+        assertThat(memoriaDe(CLIENTE).id()).isEqualTo(id);
+    }
+
+    @Test
+    void deveContarAPartirDaCriacao_quandoMemoriaNaoTemEventos() {
+        sessoes.create(CreateSessionRequest.builder().id("vazia")
+                .metadata(SessionAttributes.PRINCIPAL_NAME, CLIENTE.toString())
+                .metadata(SessionAttributes.AGENT_NAME, "atendimento").build());
+        relogio.fixo = Instant.now().plus(Duration.ofHours(25));
+
+        memoria.apagarVencidas();
+
+        assertThat(sessoes.findById("vazia")).isNull();
     }
 
     private static List<AssistantMessage.ToolCall> verCarrinho(int inicio, int quantas) {

@@ -35,6 +35,13 @@ spring:
   ai:
     anthropic:
       api-key: ${ANTHROPIC_API_KEY:}
+    session:
+      repository:
+        jdbc:
+          # As tabelas são criadas pela migration V13, não pela biblioteca.
+          initialize-schema: never
+          # agentName indexado: o reset e a limpeza listam por ele todas as memórias do agente.
+          indexed-attributes: agentName
     tools:
       limits:
         # Rede de segurança. O limite principal é agente.max-iteracoes (chamadas à API por turno).
@@ -56,6 +63,9 @@ agente:
   modelo: claude-haiku-5-5
   effort: low
   max-iteracoes: 5 # chamadas à API por turno
+  memoria:
+    inatividade: 24h # sem atividade há mais que isso, a memória do agente é apagada
+    intervalo-limpeza: 1h
 
 # Base de conhecimento da loja (RAG). Os padrões ficam no ConhecimentoProperties (@DefaultValue);
 # este bloco só sobrescreve o que muda por ambiente.

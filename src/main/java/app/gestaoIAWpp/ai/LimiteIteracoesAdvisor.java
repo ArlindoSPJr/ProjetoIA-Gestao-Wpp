@@ -20,9 +20,9 @@ import org.springframework.ai.model.tool.ToolCallingManager;
  * Loop de tool calling do Spring AI com um teto próprio de chamadas à API por turno, e o registro
  * de cada iteração no {@link RegistroTurno} (lido do contexto pela chave {@link RegistroTurno#CHAVE}).
  *
- * <p>A cadeia exige um {@code MessageChatMemoryAdvisor} downstream (com {@code order} maior que o deste
- * advisor): como o histórico não é gerido aqui ({@code conversationHistoryEnabled = false}), é ele quem
- * guarda as mensagens a cada iteração.
+ * <p>A cadeia exige um advisor de memória (o {@code SessionMemoryAdvisor}) downstream, com {@code order}
+ * maior que o deste advisor: como o histórico não é gerido aqui ({@code conversationHistoryEnabled =
+ * false}), é ele quem guarda as mensagens a cada iteração.
  */
 public class LimiteIteracoesAdvisor extends ToolCallingAdvisor {
 

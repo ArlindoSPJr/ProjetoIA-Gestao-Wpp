@@ -1,0 +1,162 @@
+package app.gestaoIAWpp.ai;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.ai.session.CreateSessionRequest;
+import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionAttributes;
+import org.springframework.ai.session.SessionEvent;
+import org.springframework.ai.session.SessionService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+/**
+ * A memória do agente de cada cliente na Session API: quando nasce, vence e é apagada.
+ *
+ * <p>Cada memória é uma sessão com id novo e o {@code clienteId} como dono: o isolamento entre empresas vem
+ * dele, que é único e vem sempre do sistema (ADR 0008). A memória é apagada inteira quando o pedido é
+ * finalizado, depois do prazo de inatividade (na chegada da mensagem e na limpeza periódica) e no reset.
+ */
+@Component
+class MemoriaAgente {
+
+    /** Valor de {@link SessionAttributes#AGENT_NAME}, indexado, para o reset e a limpeza acharem todas. */
+    private static final String AGENTE = "atendimento";
+
+    private static final Logger log = LoggerFactory.getLogger(MemoriaAgente.class);
+
+    private final SessionService sessoes;
+    private final Duration inatividade;
+    private final Clock relogio;
+
+    /** Um lock por cliente: turnos do mesmo cliente e a limpeza não podem intercalar na memória. */
+    private final Map<String, Object> locks = new ConcurrentHashMap<>();
+
+    /** Memórias de turnos em andamento: o reset não as apaga, o próprio turno apaga ao terminar. */
+    private final Set<String> emUso = ConcurrentHashMap.newKeySet();
+
+    /** Incrementada a cada reset: o turno que começou antes dele não deixa memória. */
+    private final AtomicLong geracao = new AtomicLong();
+
+    @Autowired
+    MemoriaAgente(SessionService sessoes, AgenteProperties props, ObjectProvider<Clock> relogio) {
+        this(sessoes, props, relogio.getIfAvailable(Clock::systemUTC));
+    }
+
+    MemoriaAgente(SessionService sessoes, AgenteProperties props, Clock relogio) {
+        this.sessoes = sessoes;
+        this.inatividade = props.memoria().inatividade();
+        this.relogio = relogio;
+    }
+
+    SessionService sessoes() {
+        return sessoes;
+    }
+
+    /**
+     * Roda o turno com a memória do cliente, sob o lock dele. Ao fim, mesmo com falha, apaga a memória se a
+     * compra terminou ou se houve reset durante o turno.
+     *
+     * @param turno recebe o id da memória
+     */
+    <T> T noTurno(UUID clienteId, BooleanSupplier compraTerminou, Function<String, T> turno) {
+        synchronized (lockDe(clienteId.toString())) {
+            long geracaoDoTurno = geracao.get();
+            String id = idDaMemoria(clienteId);
+            emUso.add(id);
+            try {
+                return turno.apply(id);
+            } finally {
+                emUso.remove(id);
+                if (compraTerminou.getAsBoolean() || geracao.get() != geracaoDoTurno) {
+                    apagarSemFalhar(clienteId, id);
+                }
+            }
+        }
+    }
+
+    void apagarTodas() {
+        geracao.incrementAndGet();
+        for (Session memoria : todas()) {
+            if (!emUso.contains(memoria.id())) {
+                sessoes.delete(memoria.id());
+            }
+        }
+    }
+
+    @Scheduled(fixedDelayString = "${agente.memoria.intervalo-limpeza:1h}",
+            initialDelayString = "${agente.memoria.intervalo-limpeza:1h}")
+    void apagarVencidas() {
+        for (Session memoria : todas()) {
+            try {
+                apagarSeVencida(memoria);
+            } catch (RuntimeException e) {
+                log.warn("Falha ao limpar a memória do cliente {}.", SessionAttributes.principalName(memoria), e);
+            }
+        }
+    }
+
+    private void apagarSeVencida(Session memoria) {
+        if (!vencida(memoria)) {
+            return;
+        }
+        synchronized (lockDe(SessionAttributes.principalName(memoria))) {
+            // um turno pode ter rodado entre a listagem e o lock
+            if (vencida(memoria)) {
+                sessoes.delete(memoria.id());
+            }
+        }
+    }
+
+    /** O id da memória atual do cliente; apaga a vencida e cria uma se não houver. */
+    private String idDaMemoria(UUID clienteId) {
+        for (Session memoria : sessoes.findByMetadata(SessionAttributes.PRINCIPAL_NAME, clienteId.toString())) {
+            if (!vencida(memoria)) {
+                return memoria.id();
+            }
+            sessoes.delete(memoria.id());
+        }
+        return sessoes.create(CreateSessionRequest.builder()
+                .id(UUID.randomUUID().toString())
+                .metadata(SessionAttributes.PRINCIPAL_NAME, clienteId.toString())
+                .metadata(SessionAttributes.AGENT_NAME, AGENTE)
+                .build()).id();
+    }
+
+    private List<Session> todas() {
+        return sessoes.findByMetadata(SessionAttributes.AGENT_NAME, AGENTE);
+    }
+
+    /** Sem atividade há mais que o prazo. A atividade é o evento mais novo (D10), não a criação da sessão. */
+    private boolean vencida(Session memoria) {
+        List<SessionEvent> ultimos = sessoes.getEvents(memoria.id(), EventFilter.lastN(1));
+        Instant ultima = ultimos.isEmpty() ? memoria.createdAt() : ultimos.get(ultimos.size() - 1).getTimestamp();
+        return Duration.between(ultima, relogio.instant()).compareTo(inatividade) > 0;
+    }
+
+    private void apagarSemFalhar(UUID clienteId, String id) {
+        try {
+            sessoes.delete(id);
+        } catch (RuntimeException e) {
+            log.warn("Falha ao apagar a memória do cliente {}.", clienteId, e);
+        }
+    }
+
+    private Object lockDe(String cliente) {
+        return locks.computeIfAbsent(cliente, c -> new Object());
+    }
+}
