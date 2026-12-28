@@ -99,6 +99,11 @@ public class AgenteSpringAi implements AgenteAtendimento {
     }
 
     @Override
+    public MemoriaResponse verMemoria(UUID clienteId) {
+        return memoria.ver(clienteId);
+    }
+
+    @Override
     public AgenteResponse responder(UUID empresaId, UUID clienteId, String mensagem) {
         RegistroTurno registro = new RegistroTurno();
 

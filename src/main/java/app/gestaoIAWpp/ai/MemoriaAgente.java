@@ -25,7 +25,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * A memória do agente de cada cliente na Session API: quando nasce, vence e é apagada.
+ * A memória do agente de cada cliente na Session API: quando nasce, vence e é apagada, e como lê-la.
  *
  * <p>Cada memória é uma sessão com id novo e o {@code clienteId} como dono: o isolamento entre empresas vem
  * dele, que é único e vem sempre do sistema (ADR 0008). A memória é apagada inteira quando o pedido é
@@ -89,6 +89,15 @@ class MemoriaAgente {
         }
     }
 
+    MemoriaResponse ver(UUID clienteId) {
+        int turnos = (int) memoriasDe(clienteId).stream()
+                .flatMap(memoria -> sessoes.getEvents(memoria.id(), EventFilter.active()).stream())
+                .filter(SessionEvent::isTurnStart)
+                .count();
+        // sem compactação com notas, não há notas nem extração a somar
+        return new MemoriaResponse(null, turnos, new MemoriaResponse.TokensExtracao(0, 0));
+    }
+
     void apagarTodas() {
         geracao.incrementAndGet();
         for (Session memoria : todas()) {
@@ -124,7 +133,7 @@ class MemoriaAgente {
 
     /** O id da memória atual do cliente; apaga a vencida e cria uma se não houver. */
     private String idDaMemoria(UUID clienteId) {
-        for (Session memoria : sessoes.findByMetadata(SessionAttributes.PRINCIPAL_NAME, clienteId.toString())) {
+        for (Session memoria : memoriasDe(clienteId)) {
             if (!vencida(memoria)) {
                 return memoria.id();
             }
@@ -135,6 +144,10 @@ class MemoriaAgente {
                 .metadata(SessionAttributes.PRINCIPAL_NAME, clienteId.toString())
                 .metadata(SessionAttributes.AGENT_NAME, AGENTE)
                 .build()).id();
+    }
+
+    private List<Session> memoriasDe(UUID clienteId) {
+        return sessoes.findByMetadata(SessionAttributes.PRINCIPAL_NAME, clienteId.toString());
     }
 
     private List<Session> todas() {

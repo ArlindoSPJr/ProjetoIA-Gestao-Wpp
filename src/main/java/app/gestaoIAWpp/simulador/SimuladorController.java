@@ -2,6 +2,7 @@ package app.gestaoIAWpp.simulador;
 
 import app.gestaoIAWpp.ai.AgenteAtendimento;
 import app.gestaoIAWpp.ai.AgenteResponse;
+import app.gestaoIAWpp.ai.MemoriaResponse;
 import app.gestaoIAWpp.atendimento.AtendimentoService;
 import app.gestaoIAWpp.carrinho.CarrinhoResumo;
 import app.gestaoIAWpp.carrinho.CarrinhoService;
@@ -93,12 +94,18 @@ public class SimuladorController {
         return atendimento.processarMensagem(phoneNumberId, userId, telefone, request.texto());
     }
 
+    @GetMapping("/memoria")
+    public MemoriaResponse memoria(@RequestParam String telefone) {
+        String userId = userIdObrigatorio(telefone);
+        UUID empresaId = numeros.empresaDoNumero(phoneNumberId);
+        return clientes.buscar(empresaId, userId)
+                .map(c -> agente.verMemoria(c.id()))
+                .orElseGet(MemoriaResponse::vazia);
+    }
+
     @GetMapping("/estado")
     public EstadoSimulador estado(@RequestParam String telefone) {
-        String userId = userIdDoSimulador(telefone);
-        if (userId == null) {
-            throw new IllegalArgumentException("Telefone é obrigatório.");
-        }
+        String userId = userIdObrigatorio(telefone);
         UUID empresaId = numeros.empresaDoNumero(phoneNumberId);
         List<ItemEstoqueView> itens = produtos.listarVariantes(empresaId).stream()
                 .map(v -> new ItemEstoqueView(v.varianteId(), v.nome(), v.preco(), v.quantidadeDisponivel()))
@@ -107,6 +114,14 @@ public class SimuladorController {
                 .map(c -> carrinho.ver(empresaId, c.id()))
                 .orElseGet(() -> new CarrinhoResumo(List.of(), new BigDecimal("0.00")));
         return new EstadoSimulador(resumo, itens);
+    }
+
+    private static String userIdObrigatorio(String telefone) {
+        String userId = userIdDoSimulador(telefone);
+        if (userId == null) {
+            throw new IllegalArgumentException("Telefone é obrigatório.");
+        }
+        return userId;
     }
 
     /** Só dígitos, de 10 a 15; nulo se em branco. O user_id do simulador leva o prefixo BR.SIM. */

@@ -84,6 +84,8 @@ class MemoriaAgenteIT {
 
         agente.responder(empresaA, clienteA, "voltei");
         assertThat(textosDoUltimoPrompt()).containsExactly("sou da loja A", "olá", "voltei");
+        assertThat(agente.verMemoria(clienteA).turnosLiterais()).isEqualTo(2);
+        assertThat(agente.verMemoria(clienteB).turnosLiterais()).isEqualTo(1);
     }
 
     @Test

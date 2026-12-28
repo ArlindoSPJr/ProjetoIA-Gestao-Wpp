@@ -897,6 +897,30 @@ class AgenteSpringAiTest {
         assertThat(sessoes.findById("vazia")).isNull();
     }
 
+    // ---------- o que o simulador mostra ----------
+
+    @Test
+    void deveContarOsTurnosLiteraisDaJanela_quandoClienteTemMemoria() {
+        when(chatModel.call(any(Prompt.class)))
+                .thenReturn(comTool("t1", "ver_carrinho", "{}"), texto("vazio"), texto("ok"));
+
+        agente.responder(EMPRESA, CLIENTE, "meu carrinho");
+        assertThat(agente.verMemoria(CLIENTE))
+                .isEqualTo(new MemoriaResponse(null, 1, new MemoriaResponse.TokensExtracao(0, 0)));
+        for (int i = 0; i < 5; i++) {
+            agente.responder(EMPRESA, CLIENTE, "mensagem " + i);
+        }
+
+        // 6 turnos, mas a janela guarda 5
+        assertThat(agente.verMemoria(CLIENTE).turnosLiterais()).isEqualTo(5);
+    }
+
+    @Test
+    void deveDevolverMemoriaVazia_semCriarNada_quandoClienteNaoConversou() {
+        assertThat(agente.verMemoria(CLIENTE)).isEqualTo(MemoriaResponse.vazia());
+        assertThat(sessoes.findByMetadata(SessionAttributes.PRINCIPAL_NAME, CLIENTE.toString())).isEmpty();
+    }
+
     private static List<AssistantMessage.ToolCall> verCarrinho(int inicio, int quantas) {
         List<AssistantMessage.ToolCall> calls = new ArrayList<>();
         for (int i = inicio; i < inicio + quantas; i++) {
