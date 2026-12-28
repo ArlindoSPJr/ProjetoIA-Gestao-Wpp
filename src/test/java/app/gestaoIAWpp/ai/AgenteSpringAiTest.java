@@ -4,7 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -16,12 +20,20 @@ import static org.mockito.Mockito.when;
 import app.gestaoIAWpp.ai.tools.CarrinhoTool;
 import app.gestaoIAWpp.ai.tools.ProdutoTool;
 import app.gestaoIAWpp.carrinho.CarrinhoTeste;
+import app.gestaoIAWpp.comum.ErroDeNegocio;
 import app.gestaoIAWpp.produto.CatalogoTeste;
 import app.gestaoIAWpp.produto.ProdutoService;
 import com.anthropic.models.messages.OutputConfig;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -47,15 +59,30 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
+import org.springframework.ai.session.CreateSessionRequest;
+import org.springframework.ai.session.DefaultSessionService;
+import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.InMemorySessionRepository;
+import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionAttributes;
+import org.springframework.ai.session.SessionEvent;
+import org.springframework.ai.session.SessionService;
+import org.springframework.ai.session.advisor.SessionTurnAdvisor;
+import org.springframework.scheduling.config.ScheduledTaskRegistrar;
 
 class AgenteSpringAiTest {
 
     private static final UUID EMPRESA = UUID.randomUUID();
     private static final UUID CLIENTE = UUID.randomUUID();
+    private static final AgenteProperties PROPS = new AgenteProperties("claude-haiku-5-5", "low", 5,
+            new AgenteProperties.Memoria(Duration.ofHours(24), Duration.ofHours(1)));
 
     private ChatModel chatModel;
     private ProdutoService produtos;
     private String pretaM;
+    private SessionService sessoes;
+    private RelogioAjustavel relogio;
+    private MemoriaAgente memoria;
     private AgenteSpringAi agente;
 
     @BeforeEach
@@ -67,9 +94,37 @@ class AgenteSpringAiTest {
         pretaM = catalogo.idDaVariante("Camisa Básica (Preta / M)").toString();
         var carrinho = CarrinhoTeste.servico(produtos);
         var tools = new ToolRegistry(List.of(new ProdutoTool(produtos), new CarrinhoTool(carrinho)));
-        agente = new AgenteSpringAi(ChatClient.builder(chatModel),
-                ToolCallingManager.builder().maxTotalToolCalls(10).build(), tools,
-                new AgenteProperties("claude-haiku-5-5", "low", 5));
+        sessoes = spy(DefaultSessionService.builder()
+                .sessionRepository(InMemorySessionRepository.builder().build())
+                .build());
+        relogio = new RelogioAjustavel();
+        memoria = new MemoriaAgente(sessoes, PROPS, relogio);
+        agente = novoAgente(tools);
+    }
+
+    private AgenteSpringAi novoAgente(ToolRegistry tools) {
+        return new AgenteSpringAi(ChatClient.builder(chatModel),
+                ToolCallingManager.builder().maxTotalToolCalls(10).build(), tools, PROPS, memoria);
+    }
+
+    /** Segue o relógio do sistema até o teste fixar um instante. */
+    private static final class RelogioAjustavel extends Clock {
+        private Instant fixo;
+
+        @Override
+        public Instant instant() {
+            return fixo == null ? Instant.now() : fixo;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            throw new UnsupportedOperationException();
+        }
     }
 
     // ---------- helpers ----------
@@ -130,10 +185,27 @@ class AgenteSpringAiTest {
         return r;
     }
 
-    private static void semToolUse(Prompt prompt) {
-        assertThat(enviadas(prompt)).noneMatch(m -> m instanceof ToolResponseMessage);
-        assertThat(enviadas(prompt))
-                .noneMatch(m -> m instanceof AssistantMessage a && a.hasToolCalls());
+    /** Toda chamada de tool do prompt tem o resultado logo depois, e nenhum resultado está solto. */
+    private static void semChamadaSemResultado(Prompt prompt) {
+        List<String> semResposta = new ArrayList<>();
+        for (Message m : enviadas(prompt)) {
+            if (m instanceof ToolResponseMessage resposta) {
+                resposta.getResponses().forEach(r -> assertThat(semResposta.remove(r.id())).isTrue());
+                continue;
+            }
+            assertThat(semResposta).isEmpty();
+            if (m instanceof AssistantMessage a) {
+                a.getToolCalls().forEach(c -> semResposta.add(c.id()));
+            }
+        }
+        assertThat(semResposta).isEmpty();
+    }
+
+    private static List<ToolResponseMessage.ToolResponse> resultados(Prompt prompt) {
+        return enviadas(prompt).stream()
+                .filter(ToolResponseMessage.class::isInstance)
+                .flatMap(m -> ((ToolResponseMessage) m).getResponses().stream())
+                .toList();
     }
 
     private static ToolResponseMessage toolResult(Prompt prompt) {
@@ -217,7 +289,7 @@ class AgenteSpringAiTest {
     }
 
     @Test
-    void limiteDeIteracoesNaoDeixaToolUseNaMemoria() {
+    void limiteDeIteracoesNaoDeixaChamadaSemResultado() {
         when(chatModel.call(any(Prompt.class)))
                 .thenReturn(texto("olá"))
                 .thenReturn(comTool("t", "ver_carrinho", "{}"), comTool("t", "ver_carrinho", "{}"),
@@ -230,12 +302,18 @@ class AgenteSpringAiTest {
         agente.responder(EMPRESA, CLIENTE, "e agora?");
 
         Prompt terceiro = prompts(7).get(6);
-        semToolUse(terceiro);
-        assertThat(resumo(terceiro)).containsExactly("user:oi", "assistant:olá", "user:e agora?");
+        semChamadaSemResultado(terceiro);
+        assertThat(resumo(terceiro)).containsExactly("user:oi", "assistant:olá", "user:meu carrinho",
+                "assistant:tool_calls", "tool_result", "assistant:tool_calls", "tool_result",
+                "assistant:tool_calls", "tool_result", "assistant:tool_calls", "tool_result",
+                "assistant:tool_calls", "tool_result", "user:e agora?");
+        // a 5ª tool não rodou: a biblioteca responde a chamada no turno seguinte
+        assertThat(resultados(terceiro)).last().extracting(ToolResponseMessage.ToolResponse::responseData)
+                .isEqualTo(SessionTurnAdvisor.UNANSWERED_TOOL_RESULT);
     }
 
     @Test
-    void limiteDeToolsNaoDeixaToolUseNaMemoria() {
+    void limiteDeToolsNaoDeixaChamadaSemResultado() {
         List<AssistantMessage.ToolCall> onze = new ArrayList<>();
         for (int i = 0; i < 11; i++) {
             onze.add(new AssistantMessage.ToolCall("t" + i, "function", "ver_carrinho", "{}"));
@@ -248,8 +326,10 @@ class AgenteSpringAiTest {
         agente.responder(EMPRESA, CLIENTE, "e agora?");
 
         Prompt terceiro = prompts(3).get(2);
-        semToolUse(terceiro);
-        assertThat(resumo(terceiro)).containsExactly("user:oi", "assistant:olá", "user:e agora?");
+        semChamadaSemResultado(terceiro);
+        assertThat(resultados(terceiro)).hasSize(11);
+        assertThat(resumo(terceiro)).containsExactly("user:oi", "assistant:olá", "user:meu carrinho",
+                "assistant:tool_calls", "tool_result", "user:e agora?");
     }
 
     @Test
@@ -336,8 +416,13 @@ class AgenteSpringAiTest {
 
         agente.responder(EMPRESA, CLIENTE, "e agora?");
         Prompt seguinte = prompts(2).get(1);
-        semToolUse(seguinte);
-        assertThat(resumo(seguinte)).containsExactly("user:e agora?");
+        semChamadaSemResultado(seguinte);
+        assertThat(resumo(seguinte)).containsExactly("user:quero uma", "assistant:tool_calls", "tool_result",
+                "user:e agora?");
+        // o texto da exceção interna não chega ao modelo, nem pelos resultados das tools
+        assertThat(enviadas(seguinte)).extracting(Message::getText).noneMatch(t -> t != null && t.contains("segredo"));
+        assertThat(resultados(seguinte)).extracting(ToolResponseMessage.ToolResponse::responseData)
+                .noneMatch(dado -> dado.contains("segredo"));
     }
 
     @Test
@@ -394,7 +479,7 @@ class AgenteSpringAiTest {
     }
 
     @Test
-    void turnoComFalhaNaoAlteraMemoria() {
+    void turnoComFalhaDaApiFicaNoHistorico() {
         when(chatModel.call(any(Prompt.class)))
                 .thenReturn(texto("olá"))
                 .thenThrow(new RuntimeException("falha simulada"))
@@ -405,11 +490,12 @@ class AgenteSpringAiTest {
         agente.responder(EMPRESA, CLIENTE, "e agora?");
 
         assertThat(falha.texto()).isEqualTo(AgenteSpringAi.MENSAGEM_FALLBACK);
-        assertThat(resumo(prompts(3).get(2))).containsExactly("user:oi", "assistant:olá", "user:e agora?");
+        assertThat(resumo(prompts(3).get(2)))
+                .containsExactly("user:oi", "assistant:olá", "user:tudo bem?", "user:e agora?");
     }
 
     @Test
-    void falhaDepoisDeToolNaoDeixaToolUseNaMemoria() {
+    void falhaDepoisDeToolNaoDeixaChamadaSemResultado() {
         when(chatModel.call(any(Prompt.class)))
                 .thenReturn(comTool("t1", "ver_carrinho", "{}"))
                 .thenThrow(new RuntimeException("falha simulada"))
@@ -419,12 +505,13 @@ class AgenteSpringAiTest {
         agente.responder(EMPRESA, CLIENTE, "e agora?");
 
         Prompt seguinte = prompts(3).get(2);
-        semToolUse(seguinte);
-        assertThat(resumo(seguinte)).containsExactly("user:e agora?");
+        semChamadaSemResultado(seguinte);
+        assertThat(resumo(seguinte)).containsExactly("user:meu carrinho", "assistant:tool_calls",
+                "tool_result", "user:e agora?");
     }
 
     @Test
-    void textoEmBrancoRetornaFallbackSemSujarMemoria() {
+    void textoEmBrancoRetornaFallbackSemRespostaVaziaNaMemoria() {
         when(chatModel.call(any(Prompt.class))).thenReturn(texto("   "), texto("olá"));
 
         AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "oi");
@@ -433,7 +520,7 @@ class AgenteSpringAiTest {
         assertThat(r.texto()).isEqualTo(AgenteSpringAi.MENSAGEM_FALLBACK);
         assertThat(r.fallback()).isTrue();
         assertThat(r.iteracoes()).last().extracting(IteracaoTurnoResponse::observacao).asString().contains("sem texto");
-        assertThat(resumo(prompts(2).get(1))).containsExactly("user:oi de novo");
+        assertThat(resumo(prompts(2).get(1))).containsExactly("user:oi", "user:oi de novo");
     }
 
     @Test
@@ -452,9 +539,7 @@ class AgenteSpringAiTest {
     void deveEntregarEmpresaECliente_noToolContextDaTool() {
         var capturadora = new ToolCapturadora();
         var tools = new ToolRegistry(List.of(capturadora));
-        var ag = new AgenteSpringAi(ChatClient.builder(chatModel),
-                ToolCallingManager.builder().maxTotalToolCalls(10).build(), tools,
-                new AgenteProperties("claude-haiku-5-5", "low", 5));
+        var ag = novoAgente(tools);
         when(chatModel.call(any(Prompt.class))).thenReturn(comTool("t1", "capturar", "{}"), texto("ok"));
 
         ag.responder(EMPRESA, CLIENTE, "oi");
@@ -512,17 +597,20 @@ class AgenteSpringAiTest {
             respostas.add(comTool("t" + i, "ver_carrinho", "{}"));
             respostas.add(texto("resposta " + i));
         }
+        respostas.add(texto("resposta 5"));
         respostas.add(texto("fim"));
         when(chatModel.call(any(Prompt.class))).thenReturn(respostas.get(0),
                 respostas.subList(1, respostas.size()).toArray(ChatResponse[]::new));
 
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < 7; i++) {
             agente.responder(EMPRESA, CLIENTE, "mensagem " + i);
         }
 
-        List<Message> sexto = enviadas(ultimoPrompt());
-        assertThat(sexto.get(0)).isInstanceOf(UserMessage.class);
-        assertThat(sexto.size()).isLessThanOrEqualTo(21);
+        // janela provisória: os últimos 5 turnos, inteiros (1 a 5), mais a mensagem nova
+        List<String> setimo = resumo(ultimoPrompt());
+        assertThat(setimo).startsWith("user:mensagem 1", "assistant:tool_calls", "tool_result")
+                .endsWith("user:mensagem 5", "assistant:resposta 5", "user:mensagem 6")
+                .hasSize(4 * 4 + 2 + 1);
     }
 
     @Test
@@ -556,7 +644,7 @@ class AgenteSpringAiTest {
     }
 
     @Test
-    void maxTokensRetornaFallbackSemSujarMemoria() {
+    void respostaCortadaRetornaFallbackEMantemAMensagemDoCliente() {
         when(chatModel.call(any(Prompt.class))).thenReturn(
                 texto("olá"), resposta(new AssistantMessage("resposta cortada"), "max_tokens"), texto("tudo certo"));
 
@@ -566,7 +654,8 @@ class AgenteSpringAiTest {
 
         assertThat(r.texto()).isEqualTo(AgenteSpringAi.MENSAGEM_FALLBACK);
         assertThat(r.iteracoes()).last().extracting(IteracaoTurnoResponse::observacao).asString().contains("max_tokens");
-        assertThat(resumo(prompts(3).get(2))).containsExactly("user:oi", "assistant:olá", "user:e agora?");
+        assertThat(resumo(prompts(3).get(2))).containsExactly("user:oi", "assistant:olá", "user:conta uma história",
+                "assistant:resposta cortada", "user:e agora?");
     }
 
     @ParameterizedTest
@@ -617,8 +706,259 @@ class AgenteSpringAiTest {
         when(chatModel.call(any(Prompt.class))).thenReturn(texto("ok"));
         agente.responder(EMPRESA, CLIENTE, "e agora?");
         Prompt seguinte = ultimoPrompt();
-        semToolUse(seguinte);
-        assertThat(resumo(seguinte)).containsExactly("user:e agora?");
+        semChamadaSemResultado(seguinte);
+        assertThat(resumo(seguinte)).containsExactly("user:meu carrinho", "assistant:tool_calls", "tool_result",
+                "assistant:tool_calls", "tool_result", "assistant:tool_calls", "tool_result", "user:e agora?");
+    }
+
+    // ---------- fim da memória ----------
+
+    public static class FinalizarFalso implements AgentTool {
+        boolean recusa;
+
+        @Tool(name = "finalizar_pedido", description = "finaliza")
+        public String finalizar() {
+            if (recusa) {
+                throw new PedidoRecusado();
+            }
+            return "pedido 1";
+        }
+    }
+
+    private static final class PedidoRecusado extends RuntimeException implements ErroDeNegocio {
+        PedidoRecusado() {
+            super("Falta o endereço.");
+        }
+    }
+
+    private AgenteSpringAi agenteQueFinaliza(FinalizarFalso finalizar) {
+        return novoAgente(new ToolRegistry(List.of(finalizar)));
+    }
+
+    private Session memoriaDe(UUID cliente) {
+        List<Session> memorias = sessoes.findByMetadata(SessionAttributes.PRINCIPAL_NAME, cliente.toString());
+        assertThat(memorias).hasSize(1);
+        return memorias.get(0);
+    }
+
+    private Instant ultimaAtividade(UUID cliente) {
+        return sessoes.getEvents(memoriaDe(cliente).id()).getLast().getTimestamp();
+    }
+
+    @Test
+    void deveApagarAMemoria_quandoPedidoFinalizado() {
+        var ag = agenteQueFinaliza(new FinalizarFalso());
+        when(chatModel.call(any(Prompt.class)))
+                .thenReturn(comTool("t1", "finalizar_pedido", "{}"), texto("pedido feito"), texto("olá"));
+
+        ag.responder(EMPRESA, CLIENTE, "pode fechar");
+        ag.responder(EMPRESA, CLIENTE, "oi de novo");
+
+        assertThat(resumo(ultimoPrompt())).containsExactly("user:oi de novo");
+    }
+
+    @Test
+    void deveManterAMemoria_quandoFinalizarPedidoEhRecusado() {
+        var finalizar = new FinalizarFalso();
+        finalizar.recusa = true;
+        var ag = agenteQueFinaliza(finalizar);
+        when(chatModel.call(any(Prompt.class)))
+                .thenReturn(comTool("t1", "finalizar_pedido", "{}"), texto("qual o endereço?"), texto("ok"));
+
+        ag.responder(EMPRESA, CLIENTE, "pode fechar");
+        ag.responder(EMPRESA, CLIENTE, "Rua X");
+
+        assertThat(resumo(ultimoPrompt())).startsWith("user:pode fechar").endsWith("user:Rua X");
+    }
+
+    @Test
+    void deveApagarAMemoria_quandoPedidoFinalizadoETurnoCaiNoFallback() {
+        var ag = agenteQueFinaliza(new FinalizarFalso());
+        when(chatModel.call(any(Prompt.class)))
+                .thenReturn(comTool("t1", "finalizar_pedido", "{}"))
+                .thenThrow(new RuntimeException("falha simulada"))
+                .thenReturn(texto("olá"));
+
+        assertThat(ag.responder(EMPRESA, CLIENTE, "pode fechar").fallback()).isTrue();
+        ag.responder(EMPRESA, CLIENTE, "oi de novo");
+
+        assertThat(resumo(ultimoPrompt())).containsExactly("user:oi de novo");
+    }
+
+    @Test
+    void deveResponderNormalmente_quandoNaoConsegueApagarAMemoria() {
+        var ag = agenteQueFinaliza(new FinalizarFalso());
+        doThrow(new IllegalStateException("banco fora")).when(sessoes).delete(anyString());
+        when(chatModel.call(any(Prompt.class)))
+                .thenReturn(comTool("t1", "finalizar_pedido", "{}"), texto("pedido feito"));
+
+        AgenteResponse r = ag.responder(EMPRESA, CLIENTE, "pode fechar");
+
+        assertThat(r.texto()).isEqualTo("pedido feito");
+        assertThat(r.fallback()).isFalse();
+    }
+
+    @Test
+    void deveManterAMemoria_quandoParadaHa24HorasExatas() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(texto("olá"), texto("oi"));
+        agente.responder(EMPRESA, CLIENTE, "quero uma camisa");
+        relogio.fixo = ultimaAtividade(CLIENTE).plus(Duration.ofHours(24));
+
+        agente.responder(EMPRESA, CLIENTE, "voltei");
+
+        assertThat(resumo(ultimoPrompt()))
+                .containsExactly("user:quero uma camisa", "assistant:olá", "user:voltei");
+    }
+
+    @Test
+    void deveApagarAMemoriaAntesDoTurno_quandoParadaHaMaisDe24Horas() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(texto("olá"), texto("oi"));
+        agente.responder(EMPRESA, CLIENTE, "quero uma camisa");
+        String anterior = memoriaDe(CLIENTE).id();
+        relogio.fixo = ultimaAtividade(CLIENTE).plus(Duration.ofHours(24)).plusSeconds(1);
+
+        agente.responder(EMPRESA, CLIENTE, "voltei");
+
+        assertThat(resumo(ultimoPrompt())).containsExactly("user:voltei");
+        assertThat(memoriaDe(CLIENTE).id()).isNotEqualTo(anterior);
+    }
+
+    @Test
+    void deveCairNoFallback_quandoNaoConsegueLerAMemoria() {
+        doThrow(new IllegalStateException("banco fora")).when(sessoes).findByMetadata(anyString(), anyString());
+
+        AgenteResponse r = agente.responder(EMPRESA, CLIENTE, "oi");
+
+        assertThat(r.fallback()).isTrue();
+        verify(chatModel, never()).call(any(Prompt.class));
+    }
+
+    @Test
+    void naoDeveDeixarMemoriaSemDono_quandoUmTurnoComecaNoMeioDoReset() throws InterruptedException {
+        when(chatModel.call(any(Prompt.class))).thenReturn(texto("olá"));
+        agente.responder(EMPRESA, CLIENTE, "oi");
+        String anterior = memoriaDe(CLIENTE).id();
+        var resetListou = new CountDownLatch(1);
+        var turnoAchouAMemoria = new CountDownLatch(1);
+        var resetTerminou = new CountDownLatch(1);
+        // o reset já listou as memórias, e o turno tenta achar a dele antes de o reset apagá-las
+        doAnswer(chamada -> {
+            Object memorias = chamada.callRealMethod();
+            resetListou.countDown();
+            turnoAchouAMemoria.await(500, TimeUnit.MILLISECONDS);
+            return memorias;
+        }).when(sessoes).findByMetadata(eq(SessionAttributes.AGENT_NAME), anyString());
+        doAnswer(chamada -> {
+            Object memorias = chamada.callRealMethod();
+            turnoAchouAMemoria.countDown();
+            resetTerminou.await(2, TimeUnit.SECONDS);
+            return memorias;
+        }).doCallRealMethod().when(sessoes).findByMetadata(eq(SessionAttributes.PRINCIPAL_NAME), anyString());
+        var reset = new Thread(() -> {
+            agente.reiniciarConversas();
+            resetTerminou.countDown();
+        });
+
+        reset.start();
+        resetListou.await();
+        agente.responder(EMPRESA, CLIENTE, "oi de novo");
+        reset.join();
+
+        // recriada pela biblioteca, a sessão apagada ficaria sem dono e nada a limparia
+        assertThat(sessoes.findById(anterior)).isNull();
+    }
+
+    @Test
+    void deveAgendarALimpezaNoIntervaloConfigurado() {
+        var props = new AgenteProperties("claude-haiku-5-5", "low", 5,
+                new AgenteProperties.Memoria(Duration.ofHours(24), Duration.ofMinutes(5)));
+        var agendamentos = new ScheduledTaskRegistrar();
+
+        new MemoriaAgente(sessoes, props, relogio).configureTasks(agendamentos);
+
+        assertThat(agendamentos.getFixedDelayTaskList()).singleElement().satisfies(tarefa -> {
+            assertThat(tarefa.getIntervalDuration()).isEqualTo(Duration.ofMinutes(5));
+            assertThat(tarefa.getInitialDelayDuration()).isEqualTo(Duration.ofMinutes(5));
+        });
+    }
+
+    @Test
+    void deveApagarAsDemaisVencidas_quandoUmaExclusaoFalha() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(texto("olá"));
+        UUID primeiro = UUID.randomUUID();
+        UUID segundo = UUID.randomUUID();
+        agente.responder(EMPRESA, primeiro, "oi");
+        agente.responder(EMPRESA, segundo, "oi");
+        String presa = memoriaDe(primeiro).id();
+        doThrow(new IllegalStateException("banco fora")).when(sessoes).delete(presa);
+        relogio.fixo = Instant.now().plus(Duration.ofHours(25));
+
+        memoria.apagarVencidas();
+
+        assertThat(memoriaDe(primeiro).id()).isEqualTo(presa);
+        assertThat(sessoes.findByMetadata(SessionAttributes.PRINCIPAL_NAME, segundo.toString())).isEmpty();
+    }
+
+    @Test
+    void deveManterAMemoria_quandoLimpezaAchaAtividadeRecente() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(texto("olá"));
+        agente.responder(EMPRESA, CLIENTE, "oi");
+        String id = memoriaDe(CLIENTE).id();
+
+        memoria.apagarVencidas();
+
+        assertThat(memoriaDe(CLIENTE).id()).isEqualTo(id);
+    }
+
+    @Test
+    void deveConferirOPrazoDeNovo_quandoUmTurnoAconteceEntreAListaEOLock() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(texto("olá"));
+        agente.responder(EMPRESA, CLIENTE, "oi");
+        String id = memoriaDe(CLIENTE).id();
+        var antiga = SessionEvent.builder().sessionId(id).message(new UserMessage("velha"))
+                .timestamp(Instant.now().minus(Duration.ofHours(30))).build();
+        // a 1ª leitura da limpeza vê a memória vencida; a 2ª, já com o lock, vê o turno novo
+        doReturn(List.of(antiga)).doCallRealMethod().when(sessoes).getEvents(eq(id), any(EventFilter.class));
+
+        memoria.apagarVencidas();
+
+        assertThat(memoriaDe(CLIENTE).id()).isEqualTo(id);
+    }
+
+    @Test
+    void deveContarAPartirDaCriacao_quandoMemoriaNaoTemEventos() {
+        sessoes.create(CreateSessionRequest.builder().id("vazia")
+                .metadata(SessionAttributes.PRINCIPAL_NAME, CLIENTE.toString())
+                .metadata(SessionAttributes.AGENT_NAME, "atendimento").build());
+        relogio.fixo = Instant.now().plus(Duration.ofHours(25));
+
+        memoria.apagarVencidas();
+
+        assertThat(sessoes.findById("vazia")).isNull();
+    }
+
+    // ---------- o que o simulador mostra ----------
+
+    @Test
+    void deveContarOsTurnosLiteraisDaJanela_quandoClienteTemMemoria() {
+        when(chatModel.call(any(Prompt.class)))
+                .thenReturn(comTool("t1", "ver_carrinho", "{}"), texto("vazio"), texto("ok"));
+
+        agente.responder(EMPRESA, CLIENTE, "meu carrinho");
+        assertThat(agente.verMemoria(CLIENTE))
+                .isEqualTo(new MemoriaResponse(null, 1, new MemoriaResponse.TokensExtracao(0, 0)));
+        for (int i = 0; i < 5; i++) {
+            agente.responder(EMPRESA, CLIENTE, "mensagem " + i);
+        }
+
+        // 6 turnos, mas a janela guarda 5
+        assertThat(agente.verMemoria(CLIENTE).turnosLiterais()).isEqualTo(5);
+    }
+
+    @Test
+    void deveDevolverMemoriaVazia_semCriarNada_quandoClienteNaoConversou() {
+        assertThat(agente.verMemoria(CLIENTE)).isEqualTo(MemoriaResponse.vazia());
+        assertThat(sessoes.findByMetadata(SessionAttributes.PRINCIPAL_NAME, CLIENTE.toString())).isEmpty();
     }
 
     private static List<AssistantMessage.ToolCall> verCarrinho(int inicio, int quantas) {

@@ -4,41 +4,39 @@ import com.anthropic.models.messages.OutputConfig;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.anthropic.AnthropicCacheOptions;
 import org.springframework.ai.anthropic.AnthropicCacheStrategy;
 import org.springframework.ai.anthropic.AnthropicChatOptions;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
-import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
-import org.springframework.ai.chat.memory.ChatMemory;
-import org.springframework.ai.chat.memory.InMemoryChatMemoryRepository;
-import org.springframework.ai.chat.memory.MessageWindowChatMemory;
-import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.model.tool.ToolCallLimitExceededException;
 import org.springframework.ai.model.tool.ToolCallingManager;
+import org.springframework.ai.session.advisor.SessionAdvisors;
+import org.springframework.ai.session.advisor.SessionMemoryAdvisor;
+import org.springframework.ai.session.compaction.TurnCountTrigger;
+import org.springframework.ai.session.compaction.WindowCompactionStrategy;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 
 /**
  * Agente de atendimento com o Spring AI: o loop de tool calling é do framework.
  *
- * <p>A cadeia de advisors, em ordem: {@link LimiteIteracoesAdvisor} (o loop, com teto de chamadas à API
- * e registro de cada iteração), {@link MessageChatMemoryAdvisor} (histórico por cliente, salvo a cada
- * iteração) e {@link SimpleLoggerAdvisor} (requisição e resposta em DEBUG).
+ * <p>A cadeia de advisors, de fora para dentro: o {@code SessionTurnAdvisor} (uma vez por turno: responde
+ * chamadas de tool que ficaram sem resultado e compacta ao fim), o {@link LimiteIteracoesAdvisor} (o loop,
+ * com teto de chamadas à API e registro de cada iteração), o {@code SessionMemoryAdvisor} (histórico da
+ * {@link MemoriaAgente}, gravado a cada iteração) e o {@link SimpleLoggerAdvisor} (requisição e resposta em
+ * DEBUG).
  *
- * <p>Como a memória é gravada durante o turno, um turno que termina mal deixaria nela mensagens
- * incompletas (ex.: um tool_use sem o tool_result). Por isso o turno tira um snapshot antes e, em
- * qualquer desfecho de falha, restaura a memória para ele.
+ * <p>O histórico só acrescenta: um turno que falha fica nele, sem chamada de tool pendente.
  */
 @Service
 public class AgenteSpringAi implements AgenteAtendimento {
@@ -55,6 +53,9 @@ public class AgenteSpringAi implements AgenteAtendimento {
     private static final Logger log = LoggerFactory.getLogger(AgenteSpringAi.class);
     private static final int MAX_TOKENS = 16000;
 
+    /** Janela provisória, sem notas: a memória guarda os últimos turnos inteiros (até a compactação com notas). */
+    private static final int TURNOS_NA_MEMORIA = 5;
+
     /**
      * Prompt caching do histórico da conversa e dos resultados das tools, que senão seriam reenviados como
      * entrada cheia a cada chamada do turno. TTL e tamanho mínimo ficam nos padrões do Spring AI.
@@ -66,20 +67,19 @@ public class AgenteSpringAi implements AgenteAtendimento {
     private static final String CAMINHO_PROMPT = "prompts/sistema-atendimento.txt";
 
     private final ChatClient chatClient;
-    private final InMemoryChatMemoryRepository repositorio = new InMemoryChatMemoryRepository();
-    private final ChatMemory memoria = MessageWindowChatMemory.builder().chatMemoryRepository(repositorio).build();
 
-    /** Um lock por cliente: dois turnos do mesmo cliente não podem intercalar escritas na memória. */
-    private final Map<String, Object> locks = new ConcurrentHashMap<>();
-
-    /**
-     * Geração da memória, incrementada a cada reset. Um turno em andamento durante um reset não pode
-     * gravar de volta (nem restaurar) o histórico anterior, senão ressuscitaria a conversa.
-     */
-    private final AtomicLong geracao = new AtomicLong();
+    private final MemoriaAgente memoria;
 
     public AgenteSpringAi(ChatClient.Builder builder, ToolCallingManager manager, ToolRegistry tools,
-                          AgenteProperties props) {
+                          AgenteProperties props, MemoriaAgente memoria) {
+        this.memoria = memoria;
+        List<Advisor> advisors = new ArrayList<>();
+        advisors.add(new LimiteIteracoesAdvisor(manager, props.maxIteracoes()));
+        advisors.addAll(SessionAdvisors.builder(memoria.sessoes())
+                .compaction(new TurnCountTrigger(TURNOS_NA_MEMORIA),
+                        WindowCompactionStrategy.builder().lastTurns(TURNOS_NA_MEMORIA).build())
+                .build());
+        advisors.add(new SimpleLoggerAdvisor(SessionMemoryAdvisor.DEFAULT_ORDER + 100));
         this.chatClient = builder
                 .defaultSystem(lerPrompt())
                 .defaultOptions(AnthropicChatOptions.builder()
@@ -88,47 +88,37 @@ public class AgenteSpringAi implements AgenteAtendimento {
                         .effort(OutputConfig.Effort.of(props.effort()))
                         .cacheOptions(CACHE_CONVERSA))
                 .defaultToolCallbacks(ToolCallbackMonitorado.envolver(tools.callbacks()))
-                .defaultAdvisors(
-                        new LimiteIteracoesAdvisor(manager, props.maxIteracoes()),
-                        MessageChatMemoryAdvisor.builder(memoria).order(ToolCallingAdvisor.DEFAULT_ORDER + 100).build(),
-                        new SimpleLoggerAdvisor(ToolCallingAdvisor.DEFAULT_ORDER + 200))
+                .defaultAdvisors(advisors)
                 .build();
     }
 
     @Override
-    public AgenteResponse responder(UUID empresaId, UUID clienteId, String mensagem) {
-        Object lock = locks.computeIfAbsent(clienteId.toString(), c -> new Object());
-        synchronized (lock) {
-            return executarTurno(empresaId, clienteId, mensagem);
-        }
+    public void reiniciarConversas() {
+        memoria.apagarTodas();
     }
 
     @Override
-    public void reiniciarConversas() {
-        geracao.incrementAndGet();
-        for (String id : repositorio.findConversationIds()) {
-            repositorio.deleteByConversationId(id);
-        }
+    public MemoriaResponse verMemoria(UUID clienteId) {
+        return memoria.ver(clienteId);
     }
 
-    private AgenteResponse executarTurno(UUID empresaId, UUID clienteId, String mensagem) {
-        String conversa = clienteId.toString();
-        long geracaoDoTurno = geracao.get();
-        List<Message> snapshot = List.copyOf(memoria.get(conversa));
+    @Override
+    public AgenteResponse responder(UUID empresaId, UUID clienteId, String mensagem) {
         RegistroTurno registro = new RegistroTurno();
 
         ChatResponse resposta;
         try {
-            resposta = chatClient.prompt()
+            resposta = memoria.noTurno(clienteId, registro::pedidoFinalizado, idDaMemoria -> chatClient.prompt()
                     .user(mensagem)
                     .toolContext(Map.of(ContextoTool.CHAVE_EMPRESA_ID, empresaId,
                             ContextoTool.CHAVE_CLIENTE_ID, clienteId, RegistroTurno.CHAVE, registro))
-                    .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversa).param(RegistroTurno.CHAVE, registro))
+                    .advisors(a -> a.param(SessionMemoryAdvisor.SESSION_ID_CONTEXT_KEY, idDaMemoria)
+                            .param(RegistroTurno.CHAVE, registro))
                     .call()
-                    .chatResponse();
+                    .chatResponse());
         } catch (RuntimeException e) {
             registrarFalha(e, clienteId, registro);
-            return fallback(conversa, snapshot, geracaoDoTurno, registro);
+            return fallback(registro);
         }
 
         Optional<String> motivo = motivoDeFalha(resposta);
@@ -136,12 +126,7 @@ public class AgenteSpringAi implements AgenteAtendimento {
             if (!motivo.get().isEmpty()) {
                 registro.observar(motivo.get());
             }
-            return fallback(conversa, snapshot, geracaoDoTurno, registro);
-        }
-
-        // Houve reset durante o turno: a resposta vai ao cliente, mas a conversa não volta à memória.
-        if (geracao.get() != geracaoDoTurno) {
-            memoria.clear(conversa);
+            return fallback(registro);
         }
         return new AgenteResponse(textoDe(resposta), registro.iteracoes(), false);
     }
@@ -195,18 +180,8 @@ public class AgenteSpringAi implements AgenteAtendimento {
                 ? null : resposta.getResult().getOutput().getText();
     }
 
-    private AgenteResponse fallback(String conversa, List<Message> snapshot, long geracaoDoTurno,
-                                    RegistroTurno registro) {
-        restaurar(conversa, snapshot, geracaoDoTurno);
+    private static AgenteResponse fallback(RegistroTurno registro) {
         return new AgenteResponse(MENSAGEM_FALLBACK, registro.iteracoes(), true);
-    }
-
-    /** Volta a memória ao estado de antes do turno (ou só a limpa, se houve reset no meio). */
-    private void restaurar(String conversa, List<Message> snapshot, long geracaoDoTurno) {
-        memoria.clear(conversa);
-        if (geracao.get() == geracaoDoTurno && !snapshot.isEmpty()) {
-            memoria.add(conversa, snapshot);
-        }
     }
 
     private static String lerPrompt() {

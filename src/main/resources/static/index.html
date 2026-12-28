@@ -89,6 +89,10 @@
       <div id="estoque"></div>
     </section>
     <section class="painel">
+      <h2>Memória do agente</h2>
+      <div id="memoria"></div>
+    </section>
+    <section class="painel">
       <h2>Iterações do último turno</h2>
       <div id="iteracoes"><span class="vazio">Nenhuma iteração ainda.</span></div>
     </section>
@@ -216,6 +220,37 @@ function mostrarIteracoes(iteracoes) {
   iteracoes.forEach(it => div.appendChild(caixaIteracao(it)));
 }
 
+const ROTULOS_NOTAS = {
+  procura: 'Procura', descartados: 'Descartados', formaEntrega: 'Entrega', formaPagamento: 'Pagamento',
+  endereco: 'Endereço', perguntasSemResposta: 'Perguntas sem resposta'
+};
+
+function mostrarMemoria(memoria) {
+  const div = $('memoria');
+  div.replaceChildren();
+  const tokens = memoria.tokensExtracao || {};
+  div.appendChild(el('div', memoria.turnosLiterais + ' turno(s) literal(is) · extração de notas: '
+    + (tokens.entrada || 0) + ' tokens de entrada / ' + (tokens.saida || 0) + ' de saída', 'resumo-turno'));
+  if (!memoria.notas) {
+    div.appendChild(el('span', 'Sem notas ainda.', 'vazio'));
+    return;
+  }
+  Object.entries(ROTULOS_NOTAS).forEach(([campo, rotulo]) => {
+    const valor = [].concat(memoria.notas[campo] || []).join('; ');
+    if (valor) div.appendChild(el('div', rotulo + ': ' + valor));
+  });
+}
+
+async function carregarMemoria() {
+  try {
+    const r = await fetch('/api/simulador/memoria?telefone=' + encodeURIComponent($('telefone').value.trim()));
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    mostrarMemoria(await r.json());
+  } catch (e) {
+    console.error('Falha ao carregar a memória', e);
+  }
+}
+
 async function carregarEstado() {
   try {
     const r = await fetch('/api/simulador/estado?telefone=' + encodeURIComponent($('telefone').value.trim()));
@@ -258,6 +293,7 @@ async function enviar(evento) {
     $('reiniciar').disabled = false;
     $('texto').focus();
     carregarEstado();
+    carregarMemoria();
   }
 }
 
@@ -276,6 +312,7 @@ async function reiniciar() {
   $('chat').replaceChildren();
   mostrarIteracoes([]);
   carregarEstado();
+  carregarMemoria();
 }
 
 // ---- Base de conhecimento (erros e estado ficam na própria seção, não no chat) ----
@@ -416,6 +453,7 @@ $('kbCadastrar').addEventListener('click', kbCadastrar);
 $('form').addEventListener('submit', enviar);
 $('reiniciar').addEventListener('click', reiniciar);
 carregarEstado();
+carregarMemoria();
 kbCarregarLista();
 </script>
 </body>

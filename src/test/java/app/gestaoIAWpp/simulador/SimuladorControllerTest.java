@@ -2,6 +2,7 @@ package app.gestaoIAWpp.simulador;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.inOrder;
@@ -10,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -21,6 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import app.gestaoIAWpp.ai.AgenteAtendimento;
 import app.gestaoIAWpp.ai.IteracaoTurnoResponse;
+import app.gestaoIAWpp.ai.MemoriaResponse;
 import app.gestaoIAWpp.ai.AgenteResponse;
 import app.gestaoIAWpp.ai.ToolPedidaResponse;
 import app.gestaoIAWpp.atendimento.AtendimentoService;
@@ -209,6 +212,62 @@ class SimuladorControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.erro").value("Telefone é obrigatório."));
         verify(numeros, never()).empresaDoNumero(anyString());
+    }
+
+    @Test
+    @DisplayName("T35 memória de telefone sem cliente: notas nulas e zeros, sem criar cliente")
+    void deveDevolverMemoriaVazia_quandoTelefoneSemCliente() throws Exception {
+        UUID empresa = UUID.randomUUID();
+        when(numeros.empresaDoNumero("simulador-loja-demo")).thenReturn(empresa);
+        when(clientes.buscar(empresa, "BR.SIM5511999990000")).thenReturn(Optional.empty());
+
+        mvc.perform(get("/api/simulador/memoria").param("telefone", "+55 11 99999-0000"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.notas").value(nullValue()))
+                .andExpect(jsonPath("$.turnosLiterais").value(0))
+                .andExpect(jsonPath("$.tokensExtracao.entrada").value(0))
+                .andExpect(jsonPath("$.tokensExtracao.saida").value(0));
+
+        verify(clientes, never()).identificar(any(), any(), any());
+        verifyNoInteractions(agente);
+    }
+
+    @Test
+    @DisplayName("Memória de um cliente vem do agente, pelo id resolvido pelo telefone")
+    void deveDevolverAMemoriaDoAgente_quandoTelefoneTemCliente() throws Exception {
+        UUID empresa = UUID.randomUUID();
+        UUID cliente = UUID.randomUUID();
+        when(numeros.empresaDoNumero("simulador-loja-demo")).thenReturn(empresa);
+        when(clientes.buscar(empresa, "BR.SIM5511999990000")).thenReturn(Optional.of(
+                new ClienteResumo(cliente, "BR.SIM5511999990000", "5511999990000", null, null)));
+        when(agente.verMemoria(cliente))
+                .thenReturn(new MemoriaResponse(null, 3, new MemoriaResponse.TokensExtracao(0, 0)));
+
+        mvc.perform(get("/api/simulador/memoria").param("telefone", "5511999990000"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.turnosLiterais").value(3));
+    }
+
+    @ParameterizedTest
+    @MethodSource("telefonesInvalidosDaMemoria")
+    @DisplayName("T36 memória com telefone ausente ou inválido retorna 400")
+    void deveRetornar400_quandoMemoriaSemTelefoneValido(String telefone, String mensagem) throws Exception {
+        var requisicao = get("/api/simulador/memoria");
+        if (telefone != null) {
+            requisicao.param("telefone", telefone);
+        }
+
+        mvc.perform(requisicao)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erro").value(mensagem));
+        verify(numeros, never()).empresaDoNumero(anyString());
+    }
+
+    static Stream<Arguments> telefonesInvalidosDaMemoria() {
+        return Stream.of(
+                Arguments.of(null, "Requisição inválida."),
+                Arguments.of(" ", "Telefone é obrigatório."),
+                Arguments.of("123", "Telefone inválido: use só números com DDI, ex.: 5511999990000."));
     }
 
     @Test

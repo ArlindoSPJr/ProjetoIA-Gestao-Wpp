@@ -2,6 +2,7 @@ package app.gestaoIAWpp.ai.tools;
 
 import app.gestaoIAWpp.ai.AgentTool;
 import app.gestaoIAWpp.ai.ContextoTool;
+import app.gestaoIAWpp.ai.RegistroTurno;
 import app.gestaoIAWpp.ai.tools.dto.ConsultarFormasResponse;
 import app.gestaoIAWpp.ai.tools.dto.FormaEntregaResponse;
 import app.gestaoIAWpp.ai.tools.dto.FormaPagamentoResponse;
@@ -57,7 +58,7 @@ public class PedidoTool implements AgentTool {
                         .toList());
     }
 
-    @Tool(name = "finalizar_pedido", description = DESCRICAO_FINALIZAR)
+    @Tool(name = RegistroTurno.FINALIZAR_PEDIDO, description = DESCRICAO_FINALIZAR)
     public PedidoFinalizadoResponse finalizarPedido(
             @ToolParam(description = "Forma de entrega escolhida." + DESCRICAO_ID_FORMA, required = false)
             String formaEntregaId,
