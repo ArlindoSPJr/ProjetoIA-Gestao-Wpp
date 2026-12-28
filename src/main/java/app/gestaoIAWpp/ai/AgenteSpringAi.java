@@ -55,9 +55,13 @@ public class AgenteSpringAi implements AgenteAtendimento {
     private static final Logger log = LoggerFactory.getLogger(AgenteSpringAi.class);
     private static final int MAX_TOKENS = 16000;
 
-    /** Prompt caching do histórico da conversa; TTL e tamanho mínimo ficam nos padrões do Spring AI. */
+    /**
+     * Prompt caching do histórico da conversa e dos resultados das tools, que senão seriam reenviados como
+     * entrada cheia a cada chamada do turno. TTL e tamanho mínimo ficam nos padrões do Spring AI.
+     */
     private static final AnthropicCacheOptions CACHE_CONVERSA = AnthropicCacheOptions.builder()
             .strategy(AnthropicCacheStrategy.CONVERSATION_HISTORY)
+            .cacheToolResults(true)
             .build();
     private static final String CAMINHO_PROMPT = "prompts/sistema-atendimento.txt";
 
