@@ -20,6 +20,18 @@ _Evitar_: erro de infraestrutura, erro interno
 A mensagem fixa que o cliente recebe quando o turno não termina bem, avisando que um atendente vai ajudar.
 _Evitar_: mensagem de erro
 
+**Memória do agente**:
+O que o agente enxerga da conversa com um cliente ao responder: as notas e os turnos recentes, palavra por palavra. É apagada inteira quando o pedido é finalizado ou quando o cliente fica muito tempo sem escrever. Não é o registro de mensagens que o atendente lê.
+_Evitar_: histórico, contexto, sessão
+
+**Notas**:
+O que o agente guarda, em campos fixos, da parte da conversa que saiu da memória (ex.: o que o cliente procura, o que descartou, entrega, pagamento e endereço informados). Fazem parte da memória do agente e são apagadas junto com ela: nada passa para a próxima compra. Nunca têm preço, estoque, carrinho nem situação do pedido, que vêm sempre do sistema de gestão.
+_Evitar_: resumo (resumo do pedido é outra coisa), anotações, preferências
+
+**Compactação**:
+Trocar os turnos mais antigos da memória do agente por notas, mantendo os mais recentes palavra por palavra.
+_Evitar_: sumarização, limpeza
+
 ## Conhecimento da loja
 
 **Dono da loja**:

@@ -543,13 +543,16 @@ class AgenteSpringAiTest {
     }
 
     @Test
-    void deveEnviarEstrategiaConversationHistory_quandoTurnoChamaModelo() {
-        when(chatModel.call(any(Prompt.class))).thenReturn(texto("olá"));
+    void deveEnviarCacheDoHistoricoEDosResultadosDasTools_quandoTurnoUsaTool() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(comTool("t1", "ver_carrinho", "{}"), texto("olá"));
 
         agente.responder(EMPRESA, CLIENTE, "oi");
 
-        AnthropicChatOptions opcoes = (AnthropicChatOptions) prompts(1).get(0).getOptions();
-        assertThat(opcoes.getCacheOptions().getStrategy()).isEqualTo(AnthropicCacheStrategy.CONVERSATION_HISTORY);
+        assertThat(prompts(2)).extracting(p -> ((AnthropicChatOptions) p.getOptions()).getCacheOptions())
+                .allSatisfy(cache -> {
+                    assertThat(cache.getStrategy()).isEqualTo(AnthropicCacheStrategy.CONVERSATION_HISTORY);
+                    assertThat(cache.isCacheToolResults()).isTrue();
+                });
     }
 
     @Test
