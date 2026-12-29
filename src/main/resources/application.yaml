@@ -66,6 +66,9 @@ agente:
   memoria:
     inatividade: 24h # sem atividade há mais que isso, a memória do agente é apagada
     intervalo-limpeza: 1h
+    turnos-para-compactar: 10 # ao fim do 10º turno literal, os antigos viram notas
+    turnos-mantidos: 3 # turnos que continuam literais depois da compactação
+    teto-turnos: 15 # com a extração falhando, os antigos saem mesmo assim
 
 # Base de conhecimento da loja (RAG). Os padrões ficam no ConhecimentoProperties (@DefaultValue);
 # este bloco só sobrescreve o que muda por ambiente.

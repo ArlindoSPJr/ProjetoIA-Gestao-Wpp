@@ -54,6 +54,9 @@ class MemoriaAgente implements SchedulingConfigurer {
     /** Memórias de turnos em andamento: o reset não as apaga, o próprio turno apaga ao terminar. */
     private final Set<String> emUso = ConcurrentHashMap.newKeySet();
 
+    /** Por memória de turno em andamento, se a compra terminou nele. */
+    private final Map<String, BooleanSupplier> compraDoTurno = new ConcurrentHashMap<>();
+
     /** Incrementada a cada reset: o turno que começou antes dele não deixa memória. */
     private final AtomicLong geracao = new AtomicLong();
 
@@ -94,6 +97,7 @@ class MemoriaAgente implements SchedulingConfigurer {
         synchronized (lockDe(clienteId.toString())) {
             long geracaoDoTurno = geracao.get();
             String id = reservarMemoria(clienteId);
+            compraDoTurno.put(id, compraTerminou);
             try {
                 return turno.apply(id);
             } finally {
@@ -101,17 +105,28 @@ class MemoriaAgente implements SchedulingConfigurer {
                 if (compraTerminou.getAsBoolean() || geracao.get() != geracaoDoTurno) {
                     apagarSemFalhar(clienteId, id);
                 }
+                compraDoTurno.remove(id);
             }
         }
     }
 
+    /**
+     * Se o turno em andamento nesta memória finalizou o pedido, ou seja, ela vai ser apagada ao fim dele e não
+     * vale a pena compactá-la. A compactação roda em segundo plano e pode chegar antes da exclusão.
+     */
+    boolean compraTerminou(String idDaMemoria) {
+        BooleanSupplier compra = compraDoTurno.get(idDaMemoria);
+        return compra != null && compra.getAsBoolean();
+    }
+
     MemoriaResponse ver(UUID clienteId) {
-        int turnos = (int) memoriasDe(clienteId).stream()
+        List<SessionEvent> eventos = memoriasDe(clienteId).stream()
                 .flatMap(memoria -> sessoes.getEvents(memoria.id(), EventFilter.active()).stream())
-                .filter(SessionEvent::isTurnStart)
-                .count();
-        // sem compactação com notas, não há notas nem extração a somar
-        return new MemoriaResponse(null, turnos, new MemoriaResponse.TokensExtracao(0, 0));
+                .toList();
+        int turnos = NotasNaMemoria.turnosLiterais(eventos);
+        return NotasNaMemoria.ler(eventos)
+                .map(guardadas -> new MemoriaResponse(guardadas.notas(), turnos, guardadas.tokens()))
+                .orElseGet(() -> new MemoriaResponse(null, turnos, new MemoriaResponse.TokensExtracao(0, 0)));
     }
 
     void apagarTodas() {

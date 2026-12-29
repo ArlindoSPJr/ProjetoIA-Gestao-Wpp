@@ -29,8 +29,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -69,13 +71,14 @@ import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionService;
 import org.springframework.ai.session.advisor.SessionTurnAdvisor;
 import org.springframework.scheduling.config.ScheduledTaskRegistrar;
+import reactor.core.scheduler.Schedulers;
 
 class AgenteSpringAiTest {
 
     private static final UUID EMPRESA = UUID.randomUUID();
     private static final UUID CLIENTE = UUID.randomUUID();
     private static final AgenteProperties PROPS = new AgenteProperties("claude-haiku-5-5", "low", 5,
-            new AgenteProperties.Memoria(Duration.ofHours(24), Duration.ofHours(1)));
+            new AgenteProperties.Memoria(Duration.ofHours(24), Duration.ofHours(1), 10, 3, 15));
 
     private ChatModel chatModel;
     private ProdutoService produtos;
@@ -84,6 +87,7 @@ class AgenteSpringAiTest {
     private RelogioAjustavel relogio;
     private MemoriaAgente memoria;
     private AgenteSpringAi agente;
+    private final Queue<Runnable> emSegundoPlano = new ArrayDeque<>();
 
     @BeforeEach
     void preparar() {
@@ -104,7 +108,15 @@ class AgenteSpringAiTest {
 
     private AgenteSpringAi novoAgente(ToolRegistry tools) {
         return new AgenteSpringAi(ChatClient.builder(chatModel),
-                ToolCallingManager.builder().maxTotalToolCalls(10).build(), tools, PROPS, memoria);
+                ToolCallingManager.builder().maxTotalToolCalls(10).build(), tools, PROPS, memoria, chatModel,
+                Schedulers.fromExecutor(emSegundoPlano::add));
+    }
+
+    /** Roda as compactações que o agente agendou. */
+    private void compactar() {
+        while (!emSegundoPlano.isEmpty()) {
+            emSegundoPlano.poll().run();
+        }
     }
 
     /** Segue o relógio do sistema até o teste fixar um instante. */
@@ -593,24 +605,31 @@ class AgenteSpringAiTest {
     @Test
     void janelaCheiaComecaEmMensagemDoCliente() {
         List<ChatResponse> respostas = new ArrayList<>();
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < 10; i++) {
             respostas.add(comTool("t" + i, "ver_carrinho", "{}"));
             respostas.add(texto("resposta " + i));
         }
-        respostas.add(texto("resposta 5"));
+        respostas.add(texto("{\"procura\":\"camisa M\"}")); // o extrator
         respostas.add(texto("fim"));
         when(chatModel.call(any(Prompt.class))).thenReturn(respostas.get(0),
                 respostas.subList(1, respostas.size()).toArray(ChatResponse[]::new));
-
-        for (int i = 0; i < 7; i++) {
+        for (int i = 0; i < 10; i++) {
             agente.responder(EMPRESA, CLIENTE, "mensagem " + i);
         }
+        compactar();
 
-        // janela provisória: os últimos 5 turnos, inteiros (1 a 5), mais a mensagem nova
-        List<String> setimo = resumo(ultimoPrompt());
-        assertThat(setimo).startsWith("user:mensagem 1", "assistant:tool_calls", "tool_result")
-                .endsWith("user:mensagem 5", "assistant:resposta 5", "user:mensagem 6")
-                .hasSize(4 * 4 + 2 + 1);
+        agente.responder(EMPRESA, CLIENTE, "mensagem 10");
+
+        // as notas no lugar dos 7 primeiros turnos, os turnos 8 a 10 inteiros e a mensagem nova
+        List<String> decimoPrimeiro = resumo(ultimoPrompt());
+        assertThat(decimoPrimeiro).hasSize(2 + 3 * 4 + 1);
+        assertThat(decimoPrimeiro.get(0)).startsWith("user:" + NotasNaMemoria.CABECALHO).contains("camisa M");
+        assertThat(decimoPrimeiro.subList(2, 6)).containsExactly("user:mensagem 7", "assistant:tool_calls",
+                "tool_result", "assistant:resposta 7");
+        assertThat(decimoPrimeiro).endsWith("user:mensagem 9", "assistant:tool_calls", "tool_result",
+                "assistant:resposta 9", "user:mensagem 10");
+        assertThat(decimoPrimeiro).noneMatch(m -> m.equals("user:mensagem 6"));
+        semChamadaSemResultado(ultimoPrompt());
     }
 
     @Test
@@ -871,7 +890,7 @@ class AgenteSpringAiTest {
     @Test
     void deveAgendarALimpezaNoIntervaloConfigurado() {
         var props = new AgenteProperties("claude-haiku-5-5", "low", 5,
-                new AgenteProperties.Memoria(Duration.ofHours(24), Duration.ofMinutes(5)));
+                new AgenteProperties.Memoria(Duration.ofHours(24), Duration.ofMinutes(5), 10, 3, 15));
         var agendamentos = new ScheduledTaskRegistrar();
 
         new MemoriaAgente(sessoes, props, relogio).configureTasks(agendamentos);
@@ -940,7 +959,7 @@ class AgenteSpringAiTest {
     // ---------- o que o simulador mostra ----------
 
     @Test
-    void deveContarOsTurnosLiteraisDaJanela_quandoClienteTemMemoria() {
+    void deveContarOsTurnosLiterais_quandoClienteTemMemoria() {
         when(chatModel.call(any(Prompt.class)))
                 .thenReturn(comTool("t1", "ver_carrinho", "{}"), texto("vazio"), texto("ok"));
 
@@ -951,8 +970,16 @@ class AgenteSpringAiTest {
             agente.responder(EMPRESA, CLIENTE, "mensagem " + i);
         }
 
-        // 6 turnos, mas a janela guarda 5
-        assertThat(agente.verMemoria(CLIENTE).turnosLiterais()).isEqualTo(5);
+        assertThat(agente.verMemoria(CLIENTE).turnosLiterais()).isEqualTo(6);
+
+        for (int i = 5; i < 9; i++) {
+            agente.responder(EMPRESA, CLIENTE, "mensagem " + i);
+        }
+        when(chatModel.call(any(Prompt.class))).thenReturn(texto("{}")); // o extrator
+        compactar();
+
+        // do 10º turno em diante, as notas e os 3 últimos; a mensagem das notas não conta como turno
+        assertThat(agente.verMemoria(CLIENTE).turnosLiterais()).isEqualTo(3);
     }
 
     @Test
