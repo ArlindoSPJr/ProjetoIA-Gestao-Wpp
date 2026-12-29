@@ -23,6 +23,8 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.anthropic.AnthropicChatOptions;
 import org.springframework.ai.chat.client.ChatClient;
@@ -427,6 +429,15 @@ class CompactacaoMemoriaTest {
     @Test
     void deveAceitarOEndereco_quandoSoOsEspacosSaoDiferentes() {
         Notas notas = extrair("entrega na Rua  X,\n10", "{\"endereco\":[\"Rua X, 10\"]}");
+
+        assertThat(notas.endereco()).containsExactly("Rua X, 10");
+    }
+
+    /** O 2º caso tem um espaço não separável (U+00A0), que também é espaço em branco. */
+    @ParameterizedTest
+    @ValueSource(strings = {"entrega na Rua X,10", "entrega na Rua X,\u00a010"})
+    void deveAceitarOEndereco_quandoOEspacoFaltaOuNaoEhOComum(String fala) {
+        Notas notas = extrair(fala, "{\"endereco\":[\"Rua X, 10\"]}");
 
         assertThat(notas.endereco()).containsExactly("Rua X, 10");
     }

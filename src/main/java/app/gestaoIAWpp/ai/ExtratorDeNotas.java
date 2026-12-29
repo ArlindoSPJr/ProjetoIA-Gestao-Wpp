@@ -114,17 +114,17 @@ class ExtratorDeNotas implements CompactionSummarizer {
 
     /**
      * Aplica os limites dos campos e a trava do endereço: um trecho só entra se aparece numa fala do cliente
-     * que está saindo ou se já estava nas notas. A comparação só ignora diferença de espaços.
+     * que está saindo ou se já estava nas notas. A comparação desconsidera todos os espaços em branco.
      */
     private static Notas validar(Notas extraidas, Notas atuais, List<SessionEvent> saindo) {
         Stream<String> falasDoCliente = saindo.stream()
                 .filter(evento -> evento.getMessageType() == MessageType.USER)
                 .map(evento -> evento.getMessage().getText());
         List<String> fontes = Stream.concat(falasDoCliente, semNulo(atuais.endereco()).stream())
-                .map(ExtratorDeNotas::espacosSimples)
+                .map(ExtratorDeNotas::semEspacos)
                 .toList();
         List<String> endereco = semNulo(extraidas.endereco()).stream()
-                .filter(trecho -> trecho != null && fontes.stream().anyMatch(f -> f.contains(espacosSimples(trecho))))
+                .filter(trecho -> trecho != null && fontes.stream().anyMatch(f -> f.contains(semEspacos(trecho))))
                 .toList();
         return new Notas(texto(extraidas.procura()), lista(extraidas.descartados()), texto(extraidas.formaEntrega()),
                 texto(extraidas.formaPagamento()), lista(endereco), lista(extraidas.perguntasSemResposta()));
@@ -134,8 +134,8 @@ class ExtratorDeNotas implements CompactionSummarizer {
         return lista == null ? List.of() : lista;
     }
 
-    private static String espacosSimples(String texto) {
-        return texto.strip().replaceAll("\\s+", " ");
+    private static String semEspacos(String texto) {
+        return texto.replaceAll("(?U)\\s", "");
     }
 
     /** Texto em branco é campo ausente; o que passa do limite é cortado sem partir um emoji ao meio. */
