@@ -58,6 +58,7 @@ class CompactacaoMemoriaTest {
     private final List<Prompt> prompts = new ArrayList<>();
     private final List<Prompt> extracoes = new ArrayList<>();
     private final Queue<ChatResponse> respostasDoAgente = new ArrayDeque<>();
+    private boolean apiForaDoAr;
     /** O que o extrator falso responde; o teste troca para simular falha. */
     private Supplier<ChatResponse> extrator = () -> texto("{\"procura\":\"camisa M\"}");
 
@@ -81,6 +82,9 @@ class CompactacaoMemoriaTest {
                 return extrator.get();
             }
             prompts.add(prompt);
+            if (apiForaDoAr) {
+                throw new IllegalStateException("fora do ar");
+            }
             ChatResponse resposta = respostasDoAgente.poll();
             return resposta != null ? resposta : texto("ok " + prompts.size());
         });
@@ -234,6 +238,35 @@ class CompactacaoMemoriaTest {
 
         assertThat(agente.verMemoria(CLIENTE).tokensExtracao())
                 .isEqualTo(new MemoriaResponse.TokensExtracao(200, 40));
+    }
+
+    @Test
+    void deveCompactarSoNoTurnoSeguinte_quandoOTurnoDoGatilhoEhInterrompidoPorExcecao() {
+        conversarAte(9);
+        compactar(); // esvazia a fila: daqui em diante só roda o que os próximos turnos agendarem
+        apiForaDoAr = true;
+        conversar("mensagem 10");
+        apiForaDoAr = false;
+        compactar();
+        assertThat(extracoes).isEmpty();
+
+        conversar("mensagem 11");
+        compactar();
+
+        assertThat(pedidoAoExtrator(0)).contains("Cliente: mensagem 8").doesNotContain("Cliente: mensagem 9");
+    }
+
+    @Test
+    void deveCompactar_quandoOTurnoDoGatilhoCaiNoFallbackSemExcecao() {
+        conversarAte(9);
+        compactar();
+        IntStream.rangeClosed(1, 5).forEach(i -> respostasDoAgente.add(comTool("t" + i, "consultar_produto")));
+
+        AgenteResponse decimo = agente.responder(EMPRESA, CLIENTE, "mensagem 10");
+        compactar();
+
+        assertThat(decimo.fallback()).isTrue();
+        assertThat(extracoes).hasSize(1);
     }
 
     // ---------- extração que falha ----------
