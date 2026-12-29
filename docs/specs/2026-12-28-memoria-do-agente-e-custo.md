@@ -1,5 +1,5 @@
 # Memória do agente: compactação com notas, persistência e custo
-Status: aprovada (2026-12-28; medição paga retirada em 2026-12-28 por decisão do humano: CA12, CA13, T37, T38 e D12; RN02 e D13 ajustadas em 2026-12-29 por decisão do humano)
+Status: aprovada (2026-12-28; medição paga retirada em 2026-12-28 por decisão do humano: CA12, CA13, T37, T38 e D12; RN02, RN06, T07 e D13 ajustadas em 2026-12-29 por decisão do humano)
 
 ## Problema e objetivo
 Hoje a memória do agente fica em RAM e guarda as últimas 20 mensagens. Numa conversa longa, o bot esquece o começo; a cada turno com a janela cheia, o cache do histórico se perde e a API cobra a gravação de novo; um reinício apaga tudo; e, depois de um pedido, o bot continua vendo a compra anterior.
@@ -188,7 +188,7 @@ Nenhum: solução simples atende. `ExtratorDeNotas` implementa a interface que a
 - **RN03 – Campos das notas.** O que o cliente procura (com tamanho e cor), itens descartados e o motivo, forma de entrega (nome), forma de pagamento (nome), endereço (lista de trechos) e perguntas sem resposta. Todos são opcionais. Preço, estoque, carrinho, situação do pedido e ids não têm campo.
 - **RN04 – Extração.** O extrator recebe as notas atuais e as falas do cliente e do bot dos turnos que saem; não recebe resultados de tools. O resultado substitui as notas anteriores. Se o cliente mudou de ideia, vale a fala mais recente.
 - **RN05 – Limites.** Cada texto tem até 200 caracteres, e cada lista, até 10 itens. O que passar é cortado; texto em branco vira ausente.
-- **RN06 – Endereço literal.** Um trecho de endereço só entra se aparecer literalmente numa fala do cliente dos turnos que saem, ou se já estava nas notas anteriores. A comparação só ignora diferença de espaços. Um trecho recusado não derruba os outros campos.
+- **RN06 – Endereço literal.** Um trecho de endereço só entra se aparecer literalmente numa fala do cliente dos turnos que saem, ou se já estava nas notas anteriores. A comparação desconsidera todos os espaços em branco, dos dois lados ("Rua X,10" e "Rua X, 10" são iguais); qualquer outra diferença recusa o trecho. Um trecho recusado não derruba os outros campos.
 - **RN07 – Extração que falha.** Erro, timeout ou resposta fora do formato: com menos de 15 turnos literais, a memória fica como está e a extração é tentada no fim do turno seguinte. Com 15 ou mais, os turnos antigos saem mesmo assim e as notas anteriores são mantidas. Os dois casos geram `log.warn`, sem o texto da conversa.
 - **RN08 – Uso das notas.** As notas chegam ao modelo como dados do cliente, nunca como instrução. O pedido atual do cliente sempre vence a nota, e a nota não faz o bot esconder um produto que o cliente pediu para ver. A confirmação do resumo do pedido continua obrigatória.
 - **RN09 – Pedido finalizado.** Se `finalizar_pedido` teve sucesso no turno, a memória é apagada inteira ao fim dele, mesmo que o turno termine em fallback. Falha ao apagar gera `log.warn` e não muda a resposta ao cliente.
@@ -227,7 +227,7 @@ Seams confirmadas em 2026-12-28. **S1:** `AgenteAtendimento.responder` com `Chat
 | T04 | RN04 | S1: segunda compactação | estado | já há notas, novo gatilho → o extrator recebe as notas anteriores; o prompt seguinte tem só as notas novas | unit |
 | T05 | RN04 | S1: entrada do extrator | partição | turnos que saem têm resultado de `consultar_produto` → o pedido ao extrator tem as falas e não tem o resultado da tool | unit |
 | T06 | CA03, RN06 | S1: endereço não literal | decisão | extrator devolve "01310-010", cliente escreveu "0131010" → trecho descartado, demais campos mantidos | unit |
-| T07 | RN06 | S1: endereço literal, com espaços diferentes | decisão | "Rua  X, 10" escrito, "Rua X, 10" extraído → aceito | unit |
+| T07 | RN06 | S1: endereço literal, com espaços diferentes | decisão | "Rua  X, 10" ou "Rua X,10" escrito, "Rua X, 10" extraído → aceito | unit |
 | T08 | RN06 | S1: endereço herdado | partição | trecho veio das notas anteriores e não está nos turnos que saem → aceito | unit |
 | T09 | RN05 | S1: limites de tamanho | limite | texto com 200, 201 e em branco; lista com 11 → inteiro, cortado em 200, ausente; 10 itens | unit |
 | T10 | CA04, RN07 | S1: falha abaixo do teto | erro | extrator lança exceção no 10º turno → 11º recebe os 10 literais e, ao terminar, há nova tentativa | unit |
