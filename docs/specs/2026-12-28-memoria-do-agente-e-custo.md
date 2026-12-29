@@ -1,5 +1,5 @@
 # Memória do agente: compactação com notas, persistência e custo
-Status: aprovada (2026-12-28; medição paga retirada em 2026-12-28 por decisão do humano: CA12, CA13, T37, T38 e D12)
+Status: aprovada (2026-12-28; medição paga retirada em 2026-12-28 por decisão do humano: CA12, CA13, T37, T38 e D12; RN02 e D13 ajustadas em 2026-12-29 por decisão do humano)
 
 ## Problema e objetivo
 Hoje a memória do agente fica em RAM e guarda as últimas 20 mensagens. Numa conversa longa, o bot esquece o começo; a cada turno com a janela cheia, o cache do histórico se perde e a API cobra a gravação de novo; um reinício apaga tudo; e, depois de um pedido, o bot continua vendo a compra anterior.
@@ -34,7 +34,9 @@ flowchart TD
     G --> I{finalizar_pedido teve status OK<br/>neste turno?}
     H --> I
     I -- sim --> J[Apaga a memória inteira]
-    I -- não --> K{10 turnos literais ou mais?}
+    I -- não --> N{Turno interrompido<br/>por exceção?}
+    N -- sim, a compactação fica para<br/>o próximo turno sem exceção --> R
+    N -- não --> K{10 turnos literais ou mais?}
     J --> R[Devolve a resposta]
     K -- não --> R
     K -- sim --> L[Agenda a compactação em segundo plano] --> R
@@ -130,7 +132,7 @@ sequenceDiagram
         AG->>M: apagar(cliente)
     end
     AG-->>AT: AgenteResponse
-    opt 10 turnos literais ou mais (segundo plano)
+    opt 10 turnos literais ou mais e turno sem exceção (segundo plano)
         CC->>E: summarize(notas atuais, turnos que saem)
         E-->>CC: notas novas, ou vazio se falhou
     end
@@ -178,10 +180,11 @@ Nenhum: solução simples atende. `ExtratorDeNotas` implementa a interface que a
 | D10 | Prazo de 24h | expiração da biblioteca; regra nossa | regra nossa, pela última atividade | A expiração da biblioteca conta desde a criação da sessão e apagaria uma conversa ativa. | sim |
 | D11 | Endereço nas notas | não guardar; guardar com trava | guardar só trechos literais do cliente | O prompt exige o endereço exatamente como o cliente escreveu. | sim |
 | D12 | `cacheToolResults` | junto da memória; ticket próprio | ticket próprio, antes da memória | É pequeno e independente: entra sozinho e, se der problema, sai sozinho. | sim |
+| D13 | Compactação no turno interrompido por exceção (2026-12-29) | disparar também no nosso `catch`; deixar para o próximo turno | deixar para o próximo turno | A biblioteca só dispara depois de uma resposta. Nada se perde, só atrasa, e a extração usa a mesma API que pode ter acabado de falhar. | sim |
 
 ## Regras de negócio
 - **RN01 – O que é a memória.** A memória do agente de um cliente é formada pelas notas (se já houve compactação) e pelos turnos recentes, literais, incluindo as chamadas de tools. Cada cliente tem no máximo uma. Ela fica no banco e sobrevive a um reinício.
-- **RN02 – Compactação.** Quando um turno termina com 10 ou mais turnos literais na memória, os 3 últimos ficam literais e os demais saem, substituídos pelas notas. Um turno nunca é cortado ao meio. A compactação roda depois da resposta, sem o cliente esperar.
+- **RN02 – Compactação.** Quando um turno termina com 10 ou mais turnos literais na memória, os 3 últimos ficam literais e os demais saem, substituídos pelas notas. Um turno nunca é cortado ao meio. A compactação roda depois da resposta, sem o cliente esperar. Exceção: o turno interrompido por uma exceção (API fora do ar, falha técnica numa tool) não dispara a compactação, nem o corte do teto (RN07); ela acontece no fim do próximo turno que não for interrompido assim. O fallback sem exceção (limite de iterações ou de tools, resposta em branco ou cortada) compacta normalmente.
 - **RN03 – Campos das notas.** O que o cliente procura (com tamanho e cor), itens descartados e o motivo, forma de entrega (nome), forma de pagamento (nome), endereço (lista de trechos) e perguntas sem resposta. Todos são opcionais. Preço, estoque, carrinho, situação do pedido e ids não têm campo.
 - **RN04 – Extração.** O extrator recebe as notas atuais e as falas do cliente e do bot dos turnos que saem; não recebe resultados de tools. O resultado substitui as notas anteriores. Se o cliente mudou de ideia, vale a fala mais recente.
 - **RN05 – Limites.** Cada texto tem até 200 caracteres, e cada lista, até 10 itens. O que passar é cortado; texto em branco vira ausente.
